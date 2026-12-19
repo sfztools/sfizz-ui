@@ -42,6 +42,7 @@ option_ex(PLUGIN_VST3              "Enable VST3 plug-in build" ON)
 option_ex(SFIZZ_USE_SYSTEM_LV2     "Use LV2 headers preinstalled on system" OFF)
 option_ex(SFIZZ_USE_SYSTEM_VST3SDK "Use VST3SDK source files preinstalled on system" OFF)
 option_ex(SFIZZ_USE_SYSTEM_DEPS    "Prefer system packages for CPM dependencies" OFF)
+option_ex(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY "Only download dependencies into CPM cache, skip build configuration" OFF)
 option_ex(ENABLE_LTO               "Enable Link Time Optimization" ON)
 
 # This is useful with some IDE like QtCreator to avoid them to create additional virtual directories
@@ -61,6 +62,10 @@ endif()
 include(SfizzUiConfig)
 include(CheckIPO)
 include(SfizzUiDeps)
+if(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    message(STATUS "Dependencies downloaded; stopping because SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY is ON")
+    return()
+endif()
 include(BundleDylibs)
 
 add_subdirectory(plugins)
