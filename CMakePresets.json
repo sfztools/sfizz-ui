@@ -42,16 +42,8 @@
         {
             "name": "windows-x64",
             "displayName": "Windows (x64)",
-            "description": "Windows MSVC x64 + Ninja builds",
+            "description": "Windows MSVC x64 + Ninja builds (requires MSVC x64 environment)",
             "inherits": "base",
-            "architecture": {
-                "value": "x64",
-                "strategy": "external"
-            },
-            "toolset": {
-                "value": "host=x64",
-                "strategy": "external"
-            },
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
@@ -61,16 +53,8 @@
         {
             "name": "windows-x86",
             "displayName": "Windows (x86)",
-            "description": "Windows MSVC x86 + Ninja builds",
+            "description": "Windows MSVC x86 + Ninja builds (requires MSVC x86 environment)",
             "inherits": "base",
-            "architecture": {
-                "value": "x86",
-                "strategy": "external"
-            },
-            "toolset": {
-                "value": "host=x64",
-                "strategy": "external"
-            },
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",

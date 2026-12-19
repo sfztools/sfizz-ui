@@ -252,6 +252,10 @@ jobs:
       run: |
         choco install ninja --yes
         echo "C:\ProgramData\chocolatey\bin" >> "${env:GITHUB_PATH}"
+    - name: Setup MSVC ${{ matrix.release_arch }}
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: ${{ matrix.release_arch }}
     - name: Configure CMake
       run: |
         cmake --preset ${{ matrix.preset }}
