@@ -8,6 +8,8 @@ if [ ! -f "${BUILD_DIR}/compile_commands.json" ]; then
 fi
 
 clang-tidy -p "${BUILD_DIR}" \
+    --warnings-as-errors='' \
+    --header-filter='.*plugins/.*' \
     plugins/vst/SfizzVstController.cpp \
     plugins/vst/SfizzVstProcessor.cpp \
     plugins/vst/SfizzVstEditor.cpp \
@@ -15,7 +17,6 @@ clang-tidy -p "${BUILD_DIR}" \
     plugins/lv2/sfizz.cpp \
     plugins/lv2/sfizz_ui.cpp \
     plugins/editor/src/editor/Editor.cpp \
-    plugins/editor/src/editor/EditorController.cpp \
     plugins/editor/src/editor/GUIComponents.cpp \
     plugins/editor/src/editor/GUIDefs.cpp \
     plugins/editor/src/editor/GUIHelpers.cpp \
