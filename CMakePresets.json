@@ -44,6 +44,9 @@
             "displayName": "Windows (x64)",
             "description": "Windows MSVC x64 + Ninja builds (requires MSVC x64 environment)",
             "inherits": "base",
+            "cacheVariables": {
+                "PLUGIN_PUREDATA": "ON"
+            },
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
@@ -55,6 +58,9 @@
             "displayName": "Windows (x86)",
             "description": "Windows MSVC x86 + Ninja builds (requires MSVC x86 environment)",
             "inherits": "base",
+            "cacheVariables": {
+                "PLUGIN_PUREDATA": "ON"
+            },
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
