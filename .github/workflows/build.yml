@@ -41,7 +41,22 @@ jobs:
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Install dependencies
-      run: sudo apt-get update && sudo apt-get install clang-tidy ninja-build
+      run: |
+        packages=(
+          clang-tidy
+          ninja-build
+          libcairo2-dev
+          libfontconfig1-dev
+          libpango1.0-dev
+          libx11-xcb-dev
+          libxcb-cursor-dev
+          libxcb-keysyms1-dev
+          libxcb-util-dev
+          libxcb-xkb-dev
+          libxkbcommon-dev
+          libxkbcommon-x11-dev
+        )
+        sudo apt-get update && sudo apt-get install ${packages[@]}
     - name: Run
       run: ./scripts/run_clang_tidy.sh
 
@@ -101,7 +116,7 @@ jobs:
       run: |
         sudo apt-get install \
           libabsl-dev \
-          libabsl20220623
+          libabsl20210324
     - name: Configure CMake
       run: |
         extra_args=()
