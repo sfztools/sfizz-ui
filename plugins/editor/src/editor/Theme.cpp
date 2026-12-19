@@ -10,7 +10,7 @@
 #include "plugin/SfizzSettings.h"
 #include "sfizz/utility/StringViewHelpers.h"
 #include <pugixml.hpp>
-#include <ghc/fs_std.hpp>
+#include "plugin/Filesystem.h"
 #include <algorithm>
 #include <iostream>
 

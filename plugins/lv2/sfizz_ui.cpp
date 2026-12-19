@@ -51,7 +51,7 @@
 #define LV2_UI__scaleFactor LV2_UI_PREFIX "scaleFactor"
 #endif
 
-#include <ghc/fs_std.hpp>
+#include "plugin/Filesystem.h"
 #include <string>
 #include <memory>
 #include <cstring>

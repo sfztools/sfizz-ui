@@ -2,7 +2,7 @@ set(VST2_PLUGIN_PRJ_NAME "${PROJECT_NAME}_vst2")
 set(VST2_PLUGIN_BUNDLE_NAME "${PROJECT_NAME}.vst2")
 
 set(VST2SDK_BASEDIR "${CMAKE_CURRENT_SOURCE_DIR}/external/vstsdk2.4")
-set(VST2WRAPPER_BASEDIR "${CMAKE_CURRENT_SOURCE_DIR}/external/VST_SDK/VST3_SDK/public.sdk/source/vst/vst2wrapper")
+set(VST2WRAPPER_BASEDIR "${VST3SDK_PUBLIC_SDK_DIR}/source/vst/vst2wrapper")
 
 if(NOT EXISTS "${VST2SDK_BASEDIR}/pluginterfaces/vst2.x/aeffect.h")
     message(FATAL_ERROR "VST SDK 2.4 is missing. Make it available in the following folder: ${VST2SDK_BASEDIR}")

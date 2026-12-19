@@ -1,3 +1,14 @@
+# VSTGUI base directory (populated by CPM in SfizzUiDeps.cmake or system)
+if(NOT DEFINED VSTGUI_BASEDIR)
+    if(SFIZZ_USE_SYSTEM_VST3SDK)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(VST3SDK "vst3sdk" REQUIRED)
+        set(VSTGUI_BASEDIR "${VST3SDK_INCLUDE_DIRS}/vstgui4")
+    else()
+        set(VSTGUI_BASEDIR "${vstgui_SOURCE_DIR}")
+    endif()
+endif()
+
 # Find vstgui version
 FILE(READ ${VSTGUI_BASEDIR}/vstgui/lib/vstguibase.h VSTGUIBASE_HEADER)
 string(REGEX MATCH "\#define VSTGUI_VERSION_MAJOR  ([0-9]*)" _ ${VSTGUIBASE_HEADER})

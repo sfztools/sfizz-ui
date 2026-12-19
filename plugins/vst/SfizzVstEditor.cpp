@@ -18,7 +18,7 @@
 #include "X11RunLoop.h"
 #endif
 #include "base/source/fstring.h"
-#include <ghc/fs_std.hpp>
+#include "plugin/Filesystem.h"
 #include <atomic>
 
 using namespace VSTGUI;

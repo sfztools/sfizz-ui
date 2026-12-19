@@ -1,13 +1,6 @@
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH}"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake"
 )
-if(SFIZZ_USE_SYSTEM_VST3SDK)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(VST3SDK "vst3sdk" REQUIRED)
-    set(VST3SDK_BASEDIR "${VST3SDK_INCLUDE_DIRS}")
-else()
-    set(VST3SDK_BASEDIR "${CMAKE_CURRENT_SOURCE_DIR}/external/VST_SDK/VST3_SDK")
-endif()
 
 # VST plugin specific settings
 include(VSTConfig)
@@ -63,7 +56,7 @@ target_link_libraries(plugins_vst3_core PRIVATE
     sfizz::sfizz
     sfizz::filesystem
     sfizz::import
-    sfizz::pugixml
+    pugixml::pugixml
     plugins::common
     plugins::editor
     plugins::ring-buffer

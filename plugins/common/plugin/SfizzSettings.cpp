@@ -87,7 +87,7 @@ bool SfizzSettings::store(const char* name, absl::string_view value)
     // implementation in SfizzSettings.mm
 #else
 #include <pugixml.hpp>
-#include <ghc/fs_std.hpp>
+#include "Filesystem.h"
 
 static const fs::path getSettingsPath()
 {

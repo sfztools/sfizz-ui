@@ -1,0 +1,229 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 21,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "displayName": "Base Configuration",
+            "description": "Default build using Ninja Multi-Config generator",
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "PLUGIN_LV2": "ON",
+                "PLUGIN_LV2_UI": "ON",
+                "PLUGIN_VST3": "ON",
+                "PLUGIN_PUREDATA": "OFF"
+            }
+        },
+        {
+            "name": "ci",
+            "hidden": true,
+            "displayName": "CI Configuration",
+            "description": "Common CI configuration using system dependencies",
+            "cacheVariables": {
+                "SFIZZ_USE_SYSTEM_DEPS": "ON"
+            }
+        },
+        {
+            "name": "system-deps",
+            "hidden": true,
+            "displayName": "System Dependencies Configuration",
+            "description": "Use system packages for dependencies",
+            "cacheVariables": {
+                "SFIZZ_USE_SYSTEM_DEPS": "ON",
+                "SFIZZ_USE_SYSTEM_LV2": "ON"
+            }
+        },
+        {
+            "name": "windows-x64",
+            "displayName": "Windows (x64)",
+            "description": "Windows MSVC x64 + Ninja builds",
+            "inherits": "base",
+            "architecture": {
+                "value": "x64",
+                "strategy": "external"
+            },
+            "toolset": {
+                "value": "host=x64",
+                "strategy": "external"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "windows-x86",
+            "displayName": "Windows (x86)",
+            "description": "Windows MSVC x86 + Ninja builds",
+            "inherits": "base",
+            "architecture": {
+                "value": "x86",
+                "strategy": "external"
+            },
+            "toolset": {
+                "value": "host=x64",
+                "strategy": "external"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "linux",
+            "displayName": "Linux",
+            "description": "Linux builds",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "linux-ci",
+            "displayName": "Linux CI",
+            "description": "Linux CI builds with system dependencies",
+            "inherits": ["linux", "ci"]
+        },
+        {
+            "name": "linux-system-deps",
+            "displayName": "Linux System Deps",
+            "description": "Linux builds with system dependencies",
+            "inherits": ["linux", "system-deps"]
+        },
+        {
+            "name": "macos",
+            "displayName": "macOS",
+            "description": "macOS native builds",
+            "inherits": "base",
+            "cacheVariables": {
+                "PLUGIN_AU": "ON"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            }
+        },
+        {
+            "name": "macos-universal",
+            "displayName": "macOS Universal (arm64 + x86_64)",
+            "description": "macOS Universal Binary builds",
+            "inherits": "macos",
+            "cacheVariables": {
+                "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "linux-debug",
+            "configurePreset": "linux",
+            "configuration": "Debug",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "linux-release",
+            "configurePreset": "linux",
+            "configuration": "Release",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "linux-ci-release",
+            "configurePreset": "linux-ci",
+            "configuration": "Release",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "linux-system-deps-release",
+            "configurePreset": "linux-system-deps",
+            "configuration": "Release",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "windows-x64-release",
+            "configurePreset": "windows-x64",
+            "configuration": "Release",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "windows-x64-debug",
+            "configurePreset": "windows-x64",
+            "configuration": "Debug",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "windows-x86-release",
+            "configurePreset": "windows-x86",
+            "configuration": "Release",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "macos-release",
+            "configurePreset": "macos",
+            "configuration": "Release",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            }
+        },
+        {
+            "name": "macos-debug",
+            "configurePreset": "macos",
+            "configuration": "Debug",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            }
+        },
+        {
+            "name": "macos-universal-release",
+            "configurePreset": "macos-universal",
+            "configuration": "Release",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            }
+        }
+    ]
+}

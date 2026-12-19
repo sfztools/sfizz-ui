@@ -8,7 +8,7 @@
 #include "plugin/NativeHelpers.h"
 
 #if defined(_WIN32)
-#include "ghc/fs_std.hpp"
+#include "plugin/Filesystem.h"
 #include <windows.h>
 #include <cstring>
 

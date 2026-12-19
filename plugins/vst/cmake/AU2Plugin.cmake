@@ -1,5 +1,5 @@
-#set(AUWRAPPER_BASEDIR "${VST3SDK_BASEDIR}/public.sdk/source/vst/auwrapper")
-set(AUWRAPPER_BASEDIR "${CMAKE_CURRENT_SOURCE_DIR}/external/sfzt_auwrapper")
+#set(AUWRAPPER_BASEDIR "${VST3SDK_PUBLIC_SDK_DIR}/source/vst/auwrapper")
+set(AUWRAPPER_BASEDIR "${sfzt_auwrapper_SOURCE_DIR}")
 set(AU_PLUGIN_PRJ_NAME "plugins_au")
 set(AU_PLUGIN_BUNDLE_NAME "${PROJECT_NAME}.component")
 
@@ -12,7 +12,7 @@ add_library(${AU_PLUGIN_PRJ_NAME} MODULE
     "${AUWRAPPER_BASEDIR}/NSDataIBStream.mm")
 target_include_directories(${AU_PLUGIN_PRJ_NAME} PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}"
-    "${VST3SDK_BASEDIR}")
+    ${VST3SDK_INCLUDE_DIRS})
 target_link_libraries(${AU_PLUGIN_PRJ_NAME} PRIVATE
     "${APPLE_FOUNDATION_LIBRARY}"
     "${APPLE_COCOA_LIBRARY}"

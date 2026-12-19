@@ -1,0 +1,150 @@
+include(CheckCXXCompilerFlag)
+include(CheckCXXSourceCompiles)
+
+# Automatically pick up bundled offline CPM cache in release tarballs if present
+if(NOT CPM_SOURCE_CACHE AND NOT DEFINED ENV{CPM_SOURCE_CACHE})
+    if(EXISTS "${PROJECT_SOURCE_DIR}/external/cpm-cache")
+        set(CPM_SOURCE_CACHE "${PROJECT_SOURCE_DIR}/external/cpm-cache" CACHE PATH "Bundled CPM source cache")
+        message(STATUS "Using bundled CPM source cache: ${CPM_SOURCE_CACHE}")
+    endif()
+endif()
+
+include(CPM)
+
+if(SFIZZ_USE_SYSTEM_DEPS)
+    set(CPM_USE_LOCAL_PACKAGES ON)
+endif()
+
+# ---------------------------------------------------------------------------
+# sfizz library (core DSP engine)
+# ---------------------------------------------------------------------------
+CPMAddPackage(
+    NAME sfizz
+    GITHUB_REPOSITORY sfztools/sfizz
+    GIT_TAG develop
+    EXCLUDE_FROM_ALL YES
+    SYSTEM YES
+    OPTIONS
+        "SFIZZ_JACK OFF"
+        "SFIZZ_RENDER OFF"
+        "SFIZZ_TESTS OFF"
+        "SFIZZ_DEMOS OFF"
+        "SFIZZ_DEVTOOLS OFF"
+        "SFIZZ_BENCHMARKS OFF"
+        "SFIZZ_SHARED OFF"
+        "SFIZZ_STATIC ON"
+        "SFIZZ_INSTALL OFF"
+)
+
+# ---------------------------------------------------------------------------
+# VSTGUI (sfztools fork)
+# ---------------------------------------------------------------------------
+if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
+    CPMAddPackage(
+        NAME vstgui
+        GITHUB_REPOSITORY sfztools/vstgui
+        GIT_TAG vstgui4_9
+        DOWNLOAD_ONLY YES
+    )
+endif()
+
+# ---------------------------------------------------------------------------
+# VST3 SDK (three separate steinbergmedia repositories)
+# ---------------------------------------------------------------------------
+if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
+    CPMAddPackage(
+        NAME vst3_base
+        GITHUB_REPOSITORY steinbergmedia/vst3_base
+        GIT_TAG v3.7.10_build_14
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME vst3_pluginterfaces
+        GITHUB_REPOSITORY steinbergmedia/vst3_pluginterfaces
+        GIT_TAG v3.7.10_build_14
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME vst3_public_sdk
+        GITHUB_REPOSITORY steinbergmedia/vst3_public_sdk
+        GIT_TAG v3.7.10_build_14
+        DOWNLOAD_ONLY YES
+    )
+endif()
+
+# ---------------------------------------------------------------------------
+# AU wrapper (sfztools)
+# ---------------------------------------------------------------------------
+CPMAddPackage(
+    NAME sfzt_auwrapper
+    GITHUB_REPOSITORY sfztools/sfzt_auwrapper
+    GIT_TAG 4ad0429a38b8aad3d823ca398ec7e72874a2f236
+    DOWNLOAD_ONLY YES
+)
+
+# ---------------------------------------------------------------------------
+# stb_image (single-header image loader)
+# ---------------------------------------------------------------------------
+CPMAddPackage(
+    NAME stb
+    GITHUB_REPOSITORY nothings/stb
+    GIT_TAG master
+    DOWNLOAD_ONLY YES
+)
+
+# ---------------------------------------------------------------------------
+# LV2 headers (plugin specification)
+# ---------------------------------------------------------------------------
+if(NOT SFIZZ_USE_SYSTEM_LV2)
+    CPMAddPackage(
+        NAME lv2
+        GITHUB_REPOSITORY lv2/lv2
+        GIT_TAG v1.18.10
+        DOWNLOAD_ONLY YES
+    )
+endif()
+
+# ---------------------------------------------------------------------------
+# PureData headers (m_pd.h)
+# ---------------------------------------------------------------------------
+CPMAddPackage(
+    NAME pure-data
+    GITHUB_REPOSITORY pure-data/pure-data
+    GIT_TAG 0.57-1
+    DOWNLOAD_ONLY YES
+)
+
+# ---------------------------------------------------------------------------
+# Interface targets for header-only dependencies
+# ---------------------------------------------------------------------------
+
+# stb_image
+add_library(sfizz_ui_stb_image INTERFACE)
+add_library(plugins::stb_image ALIAS sfizz_ui_stb_image)
+target_include_directories(sfizz_ui_stb_image SYSTEM INTERFACE "${stb_SOURCE_DIR}")
+
+# LV2 headers
+add_library(sfizz_ui_lv2 INTERFACE)
+add_library(plugins::lv2 ALIAS sfizz_ui_lv2)
+if(SFIZZ_USE_SYSTEM_LV2)
+    find_path(LV2_INCLUDE_DIR "lv2.h" PATH_SUFFIXES "lv2")
+    if(NOT LV2_INCLUDE_DIR)
+        message(FATAL_ERROR "Cannot find lv2 include directory")
+    endif()
+    message(STATUS "Found system lv2: ${LV2_INCLUDE_DIR}")
+    target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${LV2_INCLUDE_DIR}")
+else()
+    target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${lv2_SOURCE_DIR}/include")
+endif()
+
+# PureData headers
+add_library(sfizz_ui_pd INTERFACE)
+add_library(plugins::pd ALIAS sfizz_ui_pd)
+find_path(PD_INCLUDE_BASEDIR "m_pd.h" PATH_SUFFIXES "pd")
+if(PD_INCLUDE_BASEDIR)
+    message(STATUS "Puredata headers: ${PD_INCLUDE_BASEDIR}")
+    target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${PD_INCLUDE_BASEDIR}")
+else()
+    message(STATUS "Puredata headers not found, using CPM source")
+    target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${pure-data_SOURCE_DIR}/src")
+endif()

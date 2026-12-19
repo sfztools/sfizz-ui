@@ -4,15 +4,8 @@
 # license. You should have receive a LICENSE.md file along with the code.
 # If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
-find_path(PD_INCLUDE_BASEDIR "m_pd.h" PATH_SUFFIXES "pd")
+# This option is for MIDI CC support in absence of host midi:binding support
 set(PD_IMP_DEF "${PROJECT_SOURCE_DIR}/plugins/puredata/external/pd/bin/pd.def")
-
-if(PD_INCLUDE_BASEDIR)
-    message(STATUS "Puredata headers: ${PUREDATA_INCLUDE_DIR}")
-else()
-    message(STATUS "Puredata headers not found, using our own")
-    set(PD_INCLUDE_BASEDIR "${PROJECT_SOURCE_DIR}/plugins/puredata/external/pd/include")
-endif()
 
 if(WIN32)
     set(PUREDATA_SUFFIX ".dll")
@@ -38,7 +31,7 @@ if(WIN32)
     if(MSVC)
         add_custom_command(
             OUTPUT "pd.lib"
-            COMMAND "lib" "/out:pd.lib" "/def:${PD_IMP_DEF}" "/machine:${MSVC_C_ARCHITECTURE_ID}"
+            COMMAND lib "/out:pd.lib" "/def:${PD_IMP_DEF}" "/machine:${MSVC_C_ARCHITECTURE_ID}"
             DEPENDS "${PD_IMP_DEF}")
         add_custom_target(pdex-implib-generated
             DEPENDS "pd.lib")
@@ -63,7 +56,7 @@ endif()
 
 function(add_pd_external TARGET)
     add_library("${TARGET}" MODULE ${ARGN})
-    target_include_directories("${TARGET}" PRIVATE "${PD_INCLUDE_BASEDIR}")
+    target_link_libraries("${TARGET}" PRIVATE plugins::pd)
     set_target_properties("${TARGET}" PROPERTIES
         PREFIX ""
         SUFFIX "${PUREDATA_SUFFIX}")

@@ -17,7 +17,7 @@
 #include "base/source/updatehandler.h"
 #include "pluginterfaces/vst/ivstevents.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
-#include <ghc/fs_std.hpp>
+#include "plugin/Filesystem.h"
 #include <chrono>
 #include <cstring>
 

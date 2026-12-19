@@ -48,45 +48,25 @@ Sfizz is still very much alpha, and we're refactoring large parts of the code on
 We try to keep the public API documented, and most of the internal APIs are also documented, but this can be in flux from time to time.
 If you want to add things we encourage you to ask around through an issue, on Discord, IRC, or by email, so that we may be able to guide you and discuss about how and what to implement.
 
-### Handling the repository and its submodules
+### Handling the repository and its dependencies
 
-Sfizz uses a number of submodules, namely abseil and the VST sdk.
-These submodules are purely consumed by sfizz, and the maintainers will manage updating them when needed.
-As such, they should *not* pose too much issues.
-They are all pinned to specific branches or commits in their original repository.
+Sfizz-ui uses [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) to manage external dependencies.
+No Git submodules are required — a plain clone is sufficient:
 
-To clone the sfizz repository, the recommended way is to do
 ```bash
-git clone https://github.com/sfztools/sfizz.git --recursive
-# Other possibility
-git clone https://github.com/sfztools/sfizz.git
-cd sfizz
-git submodule update --init
+git clone https://github.com/sfztools/sfizz-ui.git
+cd sfizz-ui
 ```
 
-If after some time you happen to see something like this:
-```
-❯ git status
-On branch develop
-Your branch is up to date with 'origin/develop'.
+Dependencies (the sfizz library, VSTGUI, VST3 SDK, and others) are downloaded automatically
+at CMake configure time. To speed up repeated builds, set the `CPM_SOURCE_CACHE` environment
+variable so dependencies are shared across build directories:
 
-Changes not staged for commit:
-  (use "git add <file>..." to update what will be committed)
-  (use "git checkout -- <file>..." to discard changes in working directory)
-
-	modified:   external/abseil-cpp (new commits)
-
-no changes added to commit (use "git add" and/or "git commit -a")
-```
-Then it means that the abseil submodule *on your disk* differs from the one expected by sfizz.
-This usually happens if i) you modified one of abseil's files, in which case the repository will be dirty, or ii) sfizz updated abseil's and pinned it to another commit.
-Assuming you were not adding relevant changes to abseil in order to push them upstream, you can usually resolve this issue through
 ```bash
-git submodule update
+export CPM_SOURCE_CACHE="${HOME}/.cache/CPM"
 ```
-**All changes in the submodule will be lost**.
-If you were in fact modifying abseil for some reason, then consider either pushing your changes upstream or find an alternative.
-Same goes for the VST SDK.
+
+See [BUILDING.md](BUILDING.md) for detailed build instructions and CMake presets.
 
 ### Building sfizz from source
 

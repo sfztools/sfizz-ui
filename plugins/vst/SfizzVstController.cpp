@@ -13,7 +13,7 @@
 #include "base/source/fstring.h"
 #include "base/source/updatehandler.h"
 #include <absl/strings/match.h>
-#include <ghc/fs_std.hpp>
+#include "plugin/Filesystem.h"
 #include <atomic>
 #include <cassert>
 
