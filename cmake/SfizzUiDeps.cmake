@@ -34,6 +34,7 @@ CPMAddPackage(
         "SFIZZ_SHARED OFF"
         "SFIZZ_STATIC ON"
         "SFIZZ_INSTALL OFF"
+        "SFIZZ_DOWNLOAD_DEPENDENCIES_ONLY ${SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY}"
 )
 
 # ---------------------------------------------------------------------------
@@ -43,7 +44,7 @@ if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
     CPMAddPackage(
         NAME vstgui
         GITHUB_REPOSITORY sfztools/vstgui
-        GIT_TAG vstgui4_9
+        GIT_TAG 6ab1209ac82fc7af0fd3904cd9095036cc1403f7
         DOWNLOAD_ONLY YES
     )
 endif()
