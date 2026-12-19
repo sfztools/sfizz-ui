@@ -12,7 +12,7 @@ add_library(${AU_PLUGIN_PRJ_NAME} MODULE
     "${AUWRAPPER_BASEDIR}/NSDataIBStream.mm")
 target_include_directories(${AU_PLUGIN_PRJ_NAME} PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}"
-    ${VST3SDK_INCLUDE_DIRS})
+    "${VST3SDK_BASEDIR}")
 target_link_libraries(${AU_PLUGIN_PRJ_NAME} PRIVATE
     "${APPLE_FOUNDATION_LIBRARY}"
     "${APPLE_COCOA_LIBRARY}"

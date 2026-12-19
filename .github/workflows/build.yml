@@ -36,7 +36,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v2-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
@@ -73,7 +73,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v2-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
@@ -164,7 +164,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v2-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
@@ -244,7 +244,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v2-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
