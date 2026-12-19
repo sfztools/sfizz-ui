@@ -75,6 +75,24 @@ if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
         GIT_TAG v3.7.10_build_14
         DOWNLOAD_ONLY YES
     )
+
+    # The VST3 SDK sources use includes like "pluginterfaces/base/funknown.h"
+    # which assume all three repos sit as siblings under one root directory.
+    # The individual repos' CMakeLists.txt depend on the full SDK build system
+    # (smtg_target_setup_universal_binary etc.), so we can't use their targets
+    # directly. Instead we recreate the expected directory layout with symlinks
+    # and compile the sources manually in plugins/vst/cmake/VST3SDK.cmake.
+    set(VST3SDK_BASEDIR "${CMAKE_BINARY_DIR}/vst3sdk" CACHE PATH "VST3 SDK merged source directory")
+    file(MAKE_DIRECTORY "${VST3SDK_BASEDIR}")
+    if(NOT EXISTS "${VST3SDK_BASEDIR}/base")
+        file(CREATE_LINK "${vst3_base_SOURCE_DIR}" "${VST3SDK_BASEDIR}/base" SYMBOLIC)
+    endif()
+    if(NOT EXISTS "${VST3SDK_BASEDIR}/pluginterfaces")
+        file(CREATE_LINK "${vst3_pluginterfaces_SOURCE_DIR}" "${VST3SDK_BASEDIR}/pluginterfaces" SYMBOLIC)
+    endif()
+    if(NOT EXISTS "${VST3SDK_BASEDIR}/public.sdk")
+        file(CREATE_LINK "${vst3_public_sdk_SOURCE_DIR}" "${VST3SDK_BASEDIR}/public.sdk" SYMBOLIC)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

@@ -1,19 +1,13 @@
 find_package(Threads REQUIRED)
 
-# VST3 SDK source directories (populated by CPM in SfizzUiDeps.cmake)
-# The VST3 SDK source files use includes like "pluginterfaces/base/funknown.h"
-# which expect a merged directory structure. We recreate this by creating
-# symlinks (or directory copies on Windows) in the build tree.
+# VST3SDK_BASEDIR is set by cmake/SfizzUiDeps.cmake:
+# - For CPM builds: a merged directory with symlinks to the three
+#   steinbergmedia repos (base/, pluginterfaces/, public.sdk/)
+# - For system builds: the system VST3 SDK include directory
 if(SFIZZ_USE_SYSTEM_VST3SDK)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(VST3SDK "vst3sdk" REQUIRED)
     set(VST3SDK_BASEDIR "${VST3SDK_INCLUDE_DIRS}")
-else()
-    set(VST3SDK_BASEDIR "${CMAKE_CURRENT_BINARY_DIR}/vst3sdk-merged")
-    file(MAKE_DIRECTORY "${VST3SDK_BASEDIR}")
-    file(CREATE_LINK "${vst3_base_SOURCE_DIR}" "${VST3SDK_BASEDIR}/base" SYMBOLIC)
-    file(CREATE_LINK "${vst3_pluginterfaces_SOURCE_DIR}" "${VST3SDK_BASEDIR}/pluginterfaces" SYMBOLIC)
-    file(CREATE_LINK "${vst3_public_sdk_SOURCE_DIR}" "${VST3SDK_BASEDIR}/public.sdk" SYMBOLIC)
 endif()
 
 # Derived directory variables for source file references
