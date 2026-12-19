@@ -8,6 +8,7 @@
 //
 #include "reader.h"
 #include <absl/strings/string_view.h>
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 
