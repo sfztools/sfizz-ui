@@ -61,8 +61,8 @@ jobs:
       run: ./scripts/run_clang_tidy.sh
 
   build_for_linux:
-    name: Linux Ubuntu 22.04
-    runs-on: ubuntu-22.04
+    name: Linux Ubuntu 24.04
+    runs-on: ubuntu-24.04
     steps:
     - name: Checkout
       uses: actions/checkout@v4
@@ -86,7 +86,7 @@ jobs:
     - name: Python Setup # lv2lint
       uses: actions/setup-python@v5
       with:
-        python-version: '3.11'
+        python-version: '3.12'
     - name: Install dependencies
       run: |
         lv2lint_packages=(
@@ -96,6 +96,7 @@ jobs:
           lv2-dev
         )
         packages=(
+          libabsl-dev
           libcairo2-dev
           libfontconfig1-dev
           libjack-jackd2-dev
@@ -110,20 +111,10 @@ jobs:
           ninja-build
         )
         sudo apt-get update && sudo apt-get install ${packages[@]} ${lv2lint_packages[@]}
-        pip3 install meson
-    - name: Install abseil
-      if: ${{ github.ref_type == 'branch' }}
-      run: |
-        sudo apt-get install \
-          libabsl-dev \
-          libabsl20210324
+        pip3 install meson --break-system-packages
     - name: Configure CMake
       run: |
-        extra_args=()
-        if [[ ${{ github.ref_type }} == 'branch' ]]; then
-          extra_args+=("-DSFIZZ_USE_SYSTEM_DEPS=ON")
-        fi
-        cmake --preset linux ${extra_args[@]}
+        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
@@ -219,13 +210,13 @@ jobs:
           preset: windows-x86
           build_preset: windows-x86-release
           pkg_platform: Win32
-          release_arch: Win32
+          msvc_arch: amd64_x86
           bits: 32
         - platform: x64
           preset: windows-x64
           build_preset: windows-x64-release
           pkg_platform: Win64
-          release_arch: x64
+          msvc_arch: amd64
           bits: 64
     steps:
     - name: Set install name
@@ -237,6 +228,15 @@ jobs:
         echo "install_name: $env:install_name"
     - name: Checkout
       uses: actions/checkout@v4
+    - name: Setup MSVC developer prompt
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: ${{ matrix.msvc_arch }}
+    - name: Ensure Ninja is installed
+      run: |
+        if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+          choco install ninja -y
+        }
     - name: Set CPM cache path
       run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "${env:GITHUB_ENV}"
     - name: Cache CPM dependencies
@@ -248,14 +248,6 @@ jobs:
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
-    - name: Install Ninja
-      run: |
-        choco install ninja --yes
-        echo "C:\ProgramData\chocolatey\bin" >> "${env:GITHUB_PATH}"
-    - name: Setup MSVC ${{ matrix.release_arch }}
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: ${{ matrix.release_arch }}
     - name: Configure CMake
       run: |
         cmake --preset ${{ matrix.preset }}
