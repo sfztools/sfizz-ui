@@ -23,7 +23,7 @@ env:
 jobs:
   clang_tidy:
     name: Clang Tidy
-    if: github.event_name == 'pull_request'
+    if: false # DISABLED: needs rework for CPM dependency structure
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
