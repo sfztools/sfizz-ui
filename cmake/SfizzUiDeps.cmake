@@ -15,6 +15,11 @@ if(SFIZZ_USE_SYSTEM_DEPS)
     set(CPM_USE_LOCAL_PACKAGES ON)
 endif()
 
+# Propagate download-only mode to sfizz library's own CPM dependencies
+if(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    set(SFIZZ_DOWNLOAD_DEPENDENCIES_ONLY ON CACHE BOOL "" FORCE)
+endif()
+
 # ---------------------------------------------------------------------------
 # sfizz library (core DSP engine)
 # ---------------------------------------------------------------------------
@@ -34,7 +39,6 @@ CPMAddPackage(
         "SFIZZ_SHARED OFF"
         "SFIZZ_STATIC ON"
         "SFIZZ_INSTALL OFF"
-        "SFIZZ_DOWNLOAD_DEPENDENCIES_ONLY ${SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY}"
 )
 
 # ---------------------------------------------------------------------------
