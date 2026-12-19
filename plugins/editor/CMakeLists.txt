@@ -1,11 +1,3 @@
-if(SFIZZ_USE_SYSTEM_VST3SDK)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(VST3SDK "vst3sdk" REQUIRED)
-    set(VSTGUI_BASEDIR "${VST3SDK_INCLUDE_DIRS}/vstgui4")
-else()
-    set(VSTGUI_BASEDIR "${CMAKE_CURRENT_SOURCE_DIR}/external/vstgui4")
-endif()
-
 include("cmake/Vstgui.cmake")
 
 set(EDITOR_THEMES
@@ -126,14 +118,10 @@ if(APPLE)
     target_compile_options(plugins_editor PRIVATE "-fobjc-arc")
 endif()
 
-# dependencies
+# dependencies (color-spaces stays vendored as a C++ port not available upstream)
 add_library(plugins_colorspaces INTERFACE)
 add_library(plugins::colorspaces ALIAS plugins_colorspaces)
 target_include_directories(plugins_colorspaces INTERFACE "external/color-spaces")
-
-add_library(plugins_stb_image INTERFACE)
-add_library(plugins::stb_image ALIAS plugins_stb_image)
-target_include_directories(plugins_stb_image INTERFACE "external/stb_image")
 
 if(WIN32)
     #
@@ -150,7 +138,7 @@ target_link_libraries(plugins_editor PRIVATE
     plugins::stb_image
     sfizz::bit_array
     sfizz::filesystem
-    sfizz::pugixml
+    pugixml::pugixml
 )
 # layout tool
 if(NOT CMAKE_CROSSCOMPILING)

@@ -24,36 +24,54 @@ jobs:
   clang_tidy:
     name: Clang Tidy
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Set CPM cache path
+      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
+    - name: Cache CPM dependencies
+      id: cpm-cache
+      uses: actions/cache@v4
       with:
-        submodules: recursive
+        path: ${{ env.CPM_SOURCE_CACHE }}
+        key: cpm-v1-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+    - name: Populate CPM cache on miss
+      if: steps.cpm-cache.outputs.cache-hit != 'true'
+      run: cmake --preset linux -DCMAKE_BUILD_TYPE=Release
     - name: Install dependencies
-      run: sudo apt-get update && sudo apt-get install clang-tidy
+      run: sudo apt-get update && sudo apt-get install clang-tidy ninja-build
     - name: Run
       run: ./scripts/run_clang_tidy.sh
 
   build_for_linux:
     name: Linux Ubuntu 22.04
-    runs-on: ubuntu-22.04 # abseil (libabsl) is not available in 20.04 repository
+    runs-on: ubuntu-22.04
     steps:
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Set CPM cache path
+      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
+    - name: Cache CPM dependencies
+      id: cpm-cache
+      uses: actions/cache@v4
       with:
-        submodules: recursive
+        path: ${{ env.CPM_SOURCE_CACHE }}
+        key: cpm-v1-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+    - name: Populate CPM cache on miss
+      if: steps.cpm-cache.outputs.cache-hit != 'true'
+      run: cmake --preset linux
     - name: Checkout lv2lint
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         repository: sfztools/lv2lint
         path: lv2lint
         ref: '0.16.2'
     - name: Python Setup # lv2lint
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
-        python-version: 3.9
+        python-version: '3.11'
     - name: Install dependencies
       run: |
         lv2lint_packages=(
@@ -83,40 +101,17 @@ jobs:
       run: |
         sudo apt-get install \
           libabsl-dev \
-          libabsl20210324
+          libabsl20220623
     - name: Configure CMake
       run: |
-        options=(
-          -G Ninja
-          -B build
-          -S .
-          -D CMAKE_BUILD_TYPE=${{ env.build_type }}
-          -D SFIZZ_JACK=OFF
-          -D SFIZZ_RENDER=OFF
-          -D SFIZZ_SHARED=OFF
-          -D PLUGIN_LV2=ON
-          -D PLUGIN_LV2_UI=ON
-          -D PLUGIN_PUREDATA=ON
-          -D PLUGIN_VST3=ON
-        )
+        extra_args=()
         if [[ ${{ github.ref_type }} == 'branch' ]]; then
-          options=(
-            ${options[@]}
-            -D SFIZZ_USE_SYSTEM_ABSEIL=ON
-          )
+          extra_args+=("-DSFIZZ_USE_SYSTEM_DEPS=ON")
         fi
-        cmake "${options[@]}"
-        echo "-- github.workspace: ${{ github.workspace }}"
-        echo "-- runner.workspace: ${{ runner.workspace }}"
+        cmake --preset linux ${extra_args[@]}
     - name: Build
       run: |
-        options=(
-          --build build
-          --config ${{ env.build_type }}
-          --parallel 2
-          --verbose
-        )
-        cmake "${options[@]}"
+        cmake --build --preset linux-release --parallel 2 --verbose
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
       run: |
@@ -125,15 +120,12 @@ jobs:
         ninja
         sudo ninja install
     - name: Run lv2lint
-      run: lv2lint -I build/sfizz.lv2 "http://sfztools.github.io/sfizz"
-    # No custom Linux packages, build from sources or provided in distro
+      run: lv2lint -I build/linux/sfizz.lv2 "http://sfztools.github.io/sfizz"
 
   build_for_macos:
-    name: macOS 11
-    runs-on: macos-11
+    name: macOS 13
+    runs-on: macos-13
     steps:
-    - name: Update bash
-      run: brew install bash
     - name: Set install_name
       run: |
         ghref=${{ github.ref_name }}
@@ -141,7 +133,6 @@ jobs:
     - name: Show summary
       run: |
         echo "install_name: ${{ env.install_name }}"
-        echo "BASH_VERSION: $BASH_VERSION"
         system_profiler SPSoftwareDataType
         cmake --version
         gcc -v
@@ -150,49 +141,31 @@ jobs:
       if: ${{ github.ref_type == 'branch' }}
       run: brew install abseil
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Set CPM cache path
+      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
+    - name: Cache CPM dependencies
+      id: cpm-cache
+      uses: actions/cache@v4
       with:
-        submodules: recursive
+        path: ${{ env.CPM_SOURCE_CACHE }}
+        key: cpm-v1-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+    - name: Populate CPM cache on miss
+      if: steps.cpm-cache.outputs.cache-hit != 'true'
+      run: cmake --preset macos-universal
     - name: Configure CMake
       run: |
-        options=(
-          -B build
-          -S .
-          -D CMAKE_BUILD_TYPE=${{ env.build_type }}
-          -D SFIZZ_SHARED=OFF
-          -D PLUGIN_AU=ON
-          -D PLUGIN_LV2=ON
-          -D PLUGIN_LV2_UI=ON
-          -D PLUGIN_VST3=ON
-        )
+        extra_args=()
         if [[ ${{ github.ref_type }} == 'branch' ]]; then
-          options=(
-            ${options[@]}
-            -D SFIZZ_USE_SYSTEM_ABSEIL=ON
-          )
-        else
-          options=(
-            ${options[@]}
-            # FIXME: Find out why https://github.com/sfztools/sfizz/commit/d6f8a558607472ce222d0e2448bbe852028b4a39 is not working
-            -D CMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-            -D WAVPACK_ENABLE_ASM=OFF
-          )
+          extra_args+=("-DSFIZZ_USE_SYSTEM_DEPS=ON")
         fi
-        cmake "${options[@]}"
-        echo "-- runner.workspace: ${{ runner.workspace }}"
-        echo "-- github.workspace: ${{ github.workspace }}"
+        cmake --preset macos-universal ${extra_args[@]}
     - name: Build
       run: |
-        options=(
-          --build build
-          --config ${{ env.build_type }}
-          --parallel 2
-          --verbose
-        )
-        cmake "${options[@]}"
-        lipo -i ./build/sfizz.component/Contents/MacOS/sfizz
+        cmake --build --preset macos-universal-release --parallel 2 --verbose
+        lipo -i ./build/macos-universal/sfizz.component/Contents/MacOS/sfizz
     - name: Validate AU
-      working-directory: ${{ github.workspace }}/build
+      working-directory: ${{ github.workspace }}/build/macos-universal
       # Force a rescan after copy (thank you @PythonBlue), see
       # https://gist.github.com/olilarkin/8f378d212b0a59944d84f9f47061d70f#v2-audiounits
       run: |
@@ -204,34 +177,38 @@ jobs:
       run: ./scripts/package-osx-bundles.sh
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      working-directory: ${{ github.workspace }}/build
+      working-directory: ${{ github.workspace }}/build/macos-universal
       run: |
         options=(
           --distribution ${{ github.workspace }}/scripts/plugin.pkg/package.xml
           --identifier "sfz.tools.sfizz"
-          --package-path "${{ github.workspace }}/build"
+          --package-path "${{ github.workspace }}/build/macos-universal"
           --version 0
           ${{ env.install_name }}.pkg
         )
         productbuild "${options[@]}"
     - name: Upload
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: macOS package
-        path: "${{ github.workspace }}/build/${{ env.install_name }}.pkg"
+        path: "${{ github.workspace }}/build/macos-universal/${{ env.install_name }}.pkg"
 
   build_for_windows:
-    name: Windows 2019
-    runs-on: windows-2019
+    name: Windows 2022
+    runs-on: windows-2022
     strategy:
       matrix:
         include:
         - platform: x86
+          preset: windows-x86
+          build_preset: windows-x86-release
           pkg_platform: Win32
           release_arch: Win32
           bits: 32
         - platform: x64
+          preset: windows-x64
+          build_preset: windows-x64-release
           pkg_platform: Win64
           release_arch: x64
           bits: 64
@@ -244,29 +221,28 @@ jobs:
       run: |
         echo "install_name: $env:install_name"
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Set CPM cache path
+      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "${env:GITHUB_ENV}"
+    - name: Cache CPM dependencies
+      id: cpm-cache
+      uses: actions/cache@v4
       with:
-        submodules: recursive
+        path: ${{ env.CPM_SOURCE_CACHE }}
+        key: cpm-v1-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+    - name: Populate CPM cache on miss
+      if: steps.cpm-cache.outputs.cache-hit != 'true'
+      run: cmake --preset ${{ matrix.preset }}
+    - name: Install Ninja
+      run: |
+        choco install ninja --yes
+        echo "C:\ProgramData\chocolatey\bin" >> "${env:GITHUB_PATH}"
     - name: Configure CMake
       run: |
-        cmake `
-          -G "Visual Studio 16 2019" `
-          -A "${{ matrix.release_arch }}" `
-          -B build `
-          -S . `
-          -D CMAKE_BUILD_TYPE=${{ env.build_type }} `
-          -D PLUGIN_LV2=ON `
-          -D PLUGIN_PUREDATA=ON `
-          -D PLUGIN_VST3=ON
-        echo "-- runner.workspace: ${{ runner.workspace }}"
-        echo "-- github.workspace: ${{ github.workspace }}"
+        cmake --preset ${{ matrix.preset }}
     - name: Build
       run: |
-        cmake `
-          --build build `
-          --config ${{ env.build_type }} `
-          --parallel 2 `
-          --verbose `
+        cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
     - name: Install pluginval
       if: ${{ matrix.platform == 'x64' }}
       run: |
@@ -281,30 +257,28 @@ jobs:
         pluginval\pluginval --version
     - name: Validate VST3
       if: ${{ matrix.platform == 'x64' }}
-      working-directory: ${{ github.workspace }}/build
+      working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}
       run: pluginval --validate-in-process --validate sfizz.vst3
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      working-directory: ${{ github.workspace }}/build
+      working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}
       run: iscc /O"." /F"${{ env.install_name }}" /dARCH="${{ matrix.platform }}" innosetup.iss
     - name: Upload
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: ${{ matrix.pkg_platform }} installer
-        path: "${{ github.workspace }}/build/${{ env.install_name }}.exe"
+        path: "${{ github.workspace }}/build/${{ matrix.preset }}/${{ env.install_name }}.exe"
 
   archive_source_code:
     if: ${{ github.ref_type == 'tag' }}
     name: Source code archive
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-22.04
     env:
       install_name: sfizz-${{ github.ref_name }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v3
-      with:
-        submodules: recursive
+      uses: actions/checkout@v4
     - name: Install dependencies
       run: |
         sudo apt-get update && sudo apt-get install python3-pip
@@ -315,99 +289,44 @@ jobs:
           --prefix="${{ env.install_name }}/" \
           -9 "${{ github.workspace }}/${{ env.install_name }}.tar.gz"
     - name: Upload
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: Source code tarball
         path: "${{ github.workspace }}/${{ env.install_name }}.tar.gz"
 
-  build_for_mod:
-    if: ${{ false }} # DISABLED: Old image which doesn't work with CMake > 3.5
-    name: MOD
-    runs-on: ubuntu-20.04
-    container:
-      image: jpcima/mod-plugin-builder
-      options: --user 0
-    env:
-      install_name: sfizz-${{ github.ref_name }}-moddevices
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v3
-      with:
-        submodules: recursive
-    - name: Fix up MOD environment
-      shell: bash
-      run: ln -sf /home/builder/mod-workdir ~/mod-workdir
-    - name: Configure CMake
-      shell: bash
-      working-directory: ${{ runner.workspace }}
-      run: |
-        mod-plugin-builder /usr/local/bin/cmake \
-          -B build \
-          -S "$GITHUB_WORKSPACE" \
-          -D PROJECT_SYSTEM_PROCESSOR=armv7-a \
-          -D CMAKE_BUILD_TYPE=Release \
-          -D SFIZZ_JACK=OFF \
-          -D PLUGIN_VST3=OFF \
-          -D PLUGIN_LV2_UI=OFF
-    - name: Build
-      shell: bash
-      working-directory: ${{ runner.workspace }}
-      run: |
-        mod-plugin-builder /usr/local/bin/cmake \
-          --build build --config ${{ env.build_type }} -- -j 2
-    - name: Install
-      working-directory: ${{ runner.workspace }}
-      shell: bash
-      run: |
-        DESTDIR="$(pwd)/${{ env.install_name }}" mod-plugin-builder \
-          /usr/local/bin/cmake --build build --config ${{ env.build_type }} --target install
-        tar czvf "${{ env.install_name }}".tar.gz "${{ env.install_name }}"
-    - name: Upload
-      uses: actions/upload-artifact@v3
-      with:
-        name: MOD devices tarball
-        path: "${{ runner.workspace }}/${{ env.install_name }}.tar.gz"
-
   deploy:
     if: ${{ github.ref_type == 'tag' }}
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-22.04
     needs:
       - build_for_macos
-      # - build_for_mod
       - build_for_windows
       - archive_source_code
     steps:
       - name: macOS download
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: macOS package
 
       - name: Windows 32 download
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: Win32 installer
 
       - name: Windows 64 download
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: Win64 installer
 
       - name: Source code download
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: Source code tarball
-
-      - name: MOD download
-        if: ${{ false }} # DISABLED: See comment above
-        uses: actions/download-artifact@v3
-        with:
-          name: MOD devices tarball
 
       - name: Display file information
         run: ls -lR
 
       - name: Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -433,18 +352,18 @@ jobs:
     # with SITE_UPDATE_TOKEN as name (or please let us know if it's possible
     # and eventually how to make it work with GITHUB_TOKEN instead).
     steps:
-    - name: Build site
-      env:
-        api_version:  "2022-11-28"
-        site_repo:     sfztools.github.io
-        site_branch:   master
-        site_workflow: build.yml
-        token:     ${{ secrets.SITE_UPDATE_TOKEN }}
-      run: |
-        curl -L \
-          -X POST \
-          -H "Accept: application/vnd.github+json" \
-          -H "Authorization: Bearer ${{ env.token }}" \
-          -H "X-GitHub-Api-Version: ${{ env.api_version }}" \
-          https://api.github.com/repos/${{ github.repository_owner }}/${{ env.site_repo }}/actions/workflows/${{ env.site_workflow }}/dispatches \
-          -d '{"ref":"${{ env.site_branch }}"}'
+      - name: Build site
+        env:
+          api_version:  "2022-11-28"
+          site_repo:     sfztools.github.io
+          site_branch:   master
+          site_workflow: build.yml
+          token:     ${{ secrets.SITE_UPDATE_TOKEN }}
+        run: |
+          curl -L \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${{ env.token }}" \
+            -H "X-GitHub-Api-Version: ${{ env.api_version }}" \
+            https://api.github.com/repos/${{ github.repository_owner }}/${{ env.site_repo }}/actions/workflows/${{ env.site_workflow }}/dispatches \
+            -d '{"ref":"${{ env.site_branch }}"}'

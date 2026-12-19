@@ -5,7 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
-#include <ghc/fs_std.hpp>
+#include "plugin/Filesystem.h"
 
 #include "utility/vstgui_before.h"
 #include "vstgui/vstgui.h"

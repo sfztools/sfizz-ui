@@ -14,6 +14,7 @@ set(PLUGINSCOMMON_SOURCES
     common/plugin/SfizzForeignPaths.cpp
     common/plugin/SfizzSettings.h
     common/plugin/SfizzSettings.cpp
+    common/plugin/Filesystem.h
 )
 if(SFIZZ_CMAKE_USE_EMPTY_SOURCE_GROUPS)
     source_group("" FILES ${PLUGINSCOMMON_SOURCES})
@@ -42,7 +43,7 @@ target_link_libraries(plugins_common
         sfizz::filesystem
         absl::strings
     PRIVATE
-        sfizz::pugixml
+        pugixml::pugixml
         sfizz::internal
         sfizz::sfizz
 )
@@ -54,7 +55,7 @@ add_custom_target(generate_plugins_git_build_id
         "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
         "-DOUTPUT_FILE=${PROJECT_BINARY_DIR}/git-build-id/PluginGitBuildId.c"
         "-DPREFIX=Plugin"
-        "-P" "${PROJECT_SOURCE_DIR}/library/cmake/GitBuildID.cmake"
+        "-P" "${PROJECT_SOURCE_DIR}/cmake/GitBuildID.cmake"
     BYPRODUCTS
         "${PROJECT_BINARY_DIR}/git-build-id/PluginGitBuildId.c"
 )

@@ -24,7 +24,7 @@
 #include <absl/strings/ascii.h>
 #include <absl/strings/str_cat.h>
 #include <absl/strings/numbers.h>
-#include <ghc/fs_std.hpp>
+#include "plugin/Filesystem.h"
 #include <array>
 #include <queue>
 #include <unordered_map>

@@ -8,7 +8,7 @@
 #include "FileTrie.h"
 #include <absl/types/span.h>
 #include <absl/types/optional.h>
-#include <ghc/fs_std.hpp>
+#include "Filesystem.h"
 #include <string>
 #include <vector>
 #include <list>

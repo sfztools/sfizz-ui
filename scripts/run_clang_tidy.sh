@@ -1,53 +1,27 @@
 #!/bin/sh
+set -eu
 
-clang-tidy \
-library/src/sfizz/ADSREnvelope.cpp \
-library/src/sfizz/Curve.cpp \
-library/src/sfizz/Effects.cpp \
-library/src/sfizz/EQPool.cpp \
-library/src/sfizz/FilePool.cpp \
-library/src/sfizz/FilterPool.cpp \
-library/src/sfizz/MidiState.cpp \
-library/src/sfizz/Opcode.cpp \
-library/src/sfizz/Oversampler.cpp \
-library/src/sfizz/Panning.cpp \
-library/src/sfizz/sfizz.cpp \
-library/src/sfizz/Region.cpp \
-library/src/sfizz/RegionStateful.cpp \
-library/src/sfizz/SIMDHelpers.cpp \
-library/src/sfizz/simd/HelpersSSE.cpp \
-library/src/sfizz/simd/HelpersAVX.cpp \
-library/src/sfizz/Synth.cpp \
-library/src/sfizz/Voice.cpp \
-library/src/sfizz/effects/Eq.cpp \
-library/src/sfizz/effects/Filter.cpp \
-library/src/sfizz/effects/Lofi.cpp \
-library/src/sfizz/effects/Nothing.cpp \
-plugins/vst/SfizzVstController.cpp \
-plugins/vst/SfizzVstProcessor.cpp \
-plugins/vst/SfizzVstEditor.cpp \
-plugins/vst/SfizzVstState.cpp \
--- \
--Ilibrary/external/abseil-cpp \
--Ilibrary/external/jsl/include \
--Ilibrary/external/filesystem/include \
--Ilibrary/external/atomic_queue/include \
--Ilibrary/external/threadpool \
--Ilibrary/src/external/hiir \
--Ilibrary/src/external/pugixml/src \
--Ilibrary/external/st_audiofile/src \
--Ilibrary/external/st_audiofile/thirdparty/dr_libs \
--Ilibrary/src/sfizz \
--Ilibrary/src \
--Ilibrary/src/sfizz/utility/bit_array \
--Ilibrary/src/sfizz/utility/spin_mutex \
--Ilibrary/src/external/spline \
--Ilibrary/src/external/cpuid/src \
--Ilibrary/external/simde \
--Iplugins/common \
--Iplugins/vst \
--Iplugins/vst/external/VST_SDK/VST3_SDK \
--Iplugins/editor/external/vstgui4 \
--Iplugins/vst/external/ring_buffer \
--Iplugins/editor/src \
--DNDEBUG -std=c++17
+BUILD_DIR="${1:-build/linux}"
+
+if [ ! -f "${BUILD_DIR}/compile_commands.json" ]; then
+    cmake --preset linux -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+fi
+
+clang-tidy -p "${BUILD_DIR}" \
+    plugins/vst/SfizzVstController.cpp \
+    plugins/vst/SfizzVstProcessor.cpp \
+    plugins/vst/SfizzVstEditor.cpp \
+    plugins/vst/SfizzVstState.cpp \
+    plugins/lv2/sfizz.cpp \
+    plugins/lv2/sfizz_ui.cpp \
+    plugins/editor/src/editor/Editor.cpp \
+    plugins/editor/src/editor/EditorController.cpp \
+    plugins/editor/src/editor/GUIComponents.cpp \
+    plugins/editor/src/editor/GUIDefs.cpp \
+    plugins/editor/src/editor/GUIHelpers.cpp \
+    plugins/editor/src/editor/GUIPiano.cpp \
+    plugins/common/plugin/InstrumentDescription.cpp \
+    plugins/common/plugin/MessageUtils.cpp \
+    plugins/common/plugin/NativeHelpers.cpp \
+    plugins/common/plugin/SfizzFileScan.cpp \
+    plugins/common/plugin/SfizzSettings.cpp
