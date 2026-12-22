@@ -17,10 +17,19 @@
 @prefix units:   <http://lv2plug.in/ns/extensions/units#> .
 @prefix urid:    <http://lv2plug.in/ns/ext/urid#> .
 @prefix work:    <http://lv2plug.in/ns/ext/worker#> .
+@prefix hmi:     <http://moddevices.com/ns/hmi#> .
+@prefix idisp:   <http://harrisonconsoles.com/lv2/inlinedisplay#> .
+@prefix log:     <http://lv2plug.in/ns/ext/log#> .
 @prefix midnam:  <http://ardour.org/lv2/midnam#> .
 
 midnam:interface a lv2:ExtensionData .
 midnam:update a lv2:Feature .
+
+idisp:interface a lv2:ExtensionData .
+idisp:queue_draw a lv2:Feature .
+
+hmi:PluginNotification a lv2:ExtensionData .
+hmi:WidgetControl a lv2:Feature .
 
 <@SFIZZ1_URI@#stereo_output>
   a pg:StereoGroup, pg:OutputGroup ;
@@ -90,8 +99,8 @@ midnam:update a lv2:Feature .
   lv2:optionalFeature lv2:hardRTCapable, bufsize:boundedBlockLength, opts:options, state:mapPath, state:freePath ;
   lv2:extensionData opts:interface, state:interface, work:interface ;
 
-  lv2:optionalFeature midnam:update ;
-  lv2:extensionData midnam:interface ;
+  lv2:optionalFeature log:log, state:threadSafeRestore, midnam:update, idisp:queue_draw, hmi:WidgetControl ;
+  lv2:extensionData midnam:interface, idisp:interface, hmi:PluginNotification ;
 
   opts:supportedOption param:sampleRate ;
   opts:supportedOption bufsize:maxBlockLength, bufsize:nominalBlockLength ;
@@ -464,8 +473,8 @@ midnam:update a lv2:Feature .
   lv2:optionalFeature lv2:hardRTCapable, bufsize:boundedBlockLength, opts:options, state:mapPath, state:freePath ;
   lv2:extensionData opts:interface, state:interface, work:interface ;
 
-  lv2:optionalFeature midnam:update ;
-  lv2:extensionData midnam:interface ;
+  lv2:optionalFeature log:log, state:threadSafeRestore, midnam:update, idisp:queue_draw, hmi:WidgetControl ;
+  lv2:extensionData midnam:interface, idisp:interface, hmi:PluginNotification ;
 
   opts:supportedOption param:sampleRate ;
   opts:supportedOption bufsize:maxBlockLength, bufsize:nominalBlockLength ;

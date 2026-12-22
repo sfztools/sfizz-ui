@@ -5,10 +5,10 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
-#include <cassert>
+#include <cmath> // SIMDe needs it first
 #include <simde/x86/sse.h>
+#include <cassert>
 #include <cstddef>
-#include <cmath>
 #ifdef _WIN32
 #include <malloc.h>
 #endif
