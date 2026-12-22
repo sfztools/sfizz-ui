@@ -157,8 +157,13 @@ public:
      *
      * Then alternate between sending the events of a block, with their delay in
      * this block, and rendering it. Blocks are limited to `maxBlockSize()`.
+     *
+     * If `wait` is set, wait for the synth instead of rendering silence while a
+     * file is loading. This is for offline rendering.
      */
-    void beginCycle();
+    void beginCycle(bool wait = false);
+    void noteOn(int delay, int key, float velocity); // normalized velocities
+    void noteOff(int delay, int key, float velocity);
     void midi(int delay, const uint8_t* data, uint32_t size);
     void controller(int delay, int cc, float value);
     void transport(int delay, const Transport& transport);
@@ -223,7 +228,15 @@ public:
     void setSampleRate(double sampleRate);
     void setMaxBlockSize(uint32_t maxBlockSize);
 
-    State state() const;
+    /// Load a file, or the default if empty
+    void setFile(FileKind kind, const std::string& path);
+
+    /**
+     * @brief What a session has to save
+     * @param unusedControllers Whether to add the controllers which are set but
+     *        which the instrument does not use
+     */
+    State state(bool unusedControllers = false) const;
     void setState(const State& state);
 
     struct FileStatus {
@@ -267,9 +280,9 @@ private:
     void setSynthControl(Control control, float value);
     void applyWorkerControl(Control control, float value);
     void applyMappingControls();
-    bool loadContents(FileKind kind, const char* path);
+    bool loadContents(FileKind kind, const char* path, bool sameFile);
     void loadFile(FileKind kind, const std::string& path);
-    void instrumentLoaded();
+    void instrumentLoaded(bool sameFile);
     void reloadModifiedFiles();
     std::string path(FileKind kind) const;
 

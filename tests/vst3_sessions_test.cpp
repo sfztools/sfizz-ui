@@ -46,8 +46,9 @@ static void writeFile(const fs::path& path, const std::string& data)
     std::ofstream(path, std::ios::binary) << data;
 }
 
-// Parameters which are not at their default value, as "title = plain value"
-static std::string describeParameters(Vst::IEditController& controller)
+// Parameters which are not at their default value, as "title = value". If they
+// are not given as plain values, they are as displayed by the plugin.
+static std::string describeParameters(Vst::IEditController& controller, bool plainValues)
 {
     std::ostringstream out;
     for (int32 i = 0, n = controller.getParameterCount(); i < n; ++i) {
@@ -57,9 +58,16 @@ static std::string describeParameters(Vst::IEditController& controller)
         const Vst::ParamValue value = controller.getParamNormalized(info.id);
         if (std::fabs(value - info.defaultNormalizedValue) < 1e-6)
             continue;
-        char plain[64];
-        std::snprintf(plain, sizeof(plain), "%.5g", controller.normalizedParamToPlain(info.id, value));
-        out << VST3::StringConvert::convert(info.title) << " = " << plain << "\n";
+        out << VST3::StringConvert::convert(info.title) << " = ";
+        if (plainValues) {
+            char plain[64];
+            std::snprintf(plain, sizeof(plain), "%.5g", controller.normalizedParamToPlain(info.id, value));
+            out << plain << "\n";
+        } else {
+            Vst::String128 displayed {};
+            controller.getParamStringByValue(info.id, value, displayed);
+            out << VST3::StringConvert::convert(displayed) << "\n";
+        }
     }
     return out.str();
 }
@@ -106,10 +114,12 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
     MemoryStream input(session.data(), TSize(session.size()));
     result.loaded = component->setState(&input) == kResultOk;
     input.seek(0, IBStream::kIBSeekSet, nullptr);
-    result.loaded = result.loaded && controller->setComponentState(&input) == kResultOk;
+    // Without a separate controller, there is nothing more to load
+    const tresult controllerLoaded = controller->setComponentState(&input);
+    result.loaded = result.loaded && (controllerLoaded == kResultOk || (!separate && controllerLoaded == kNotImplemented));
 
     if (result.loaded) {
-        result.parameters = describeParameters(*controller);
+        result.parameters = describeParameters(*controller, separate); // clap-wrapper has no plain values
         MemoryStream output;
         if (component->getState(&output) == kResultOk)
             result.saved.assign(output.getData(), size_t(output.getSize()));
@@ -123,9 +133,9 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
 
 int main(int argc, char* argv[])
 {
-    const bool update = argc == 4 && std::string(argv[3]) == "--update";
-    if (argc != 3 && !update) {
-        std::fprintf(stderr, "Usage: %s <sfizz.vst3> <sessions directory> [--update]\n", argv[0]);
+    const bool update = argc == 5 && std::string(argv[4]) == "--update";
+    if (argc != 4 && !update) {
+        std::fprintf(stderr, "Usage: %s <sfizz.vst3> <sessions directory> <results directory> [--update]\n", argv[0]);
         return 1;
     }
 
@@ -136,6 +146,7 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    const fs::path results = fs::absolute(argv[3]);
     // Sessions refer to instruments relatively to this directory
     fs::current_path(argv[2]);
 
@@ -148,8 +159,8 @@ int main(int argc, char* argv[])
 
     int failures = sessions.empty() ? 1 : 0;
     for (const fs::path& session : sessions) {
-        fs::path parametersFile = fs::path(session).replace_extension(".params");
-        fs::path savedFile = fs::path(session).replace_extension(".resaved");
+        const fs::path parametersFile = results / session.filename().replace_extension(".params");
+        const fs::path savedFile = results / session.filename().replace_extension(".resaved");
 
         for (const auto& plugin : kPlugins) {
             const Result result = loadSession(module->getFactory(), plugin.cid, readFile(session));

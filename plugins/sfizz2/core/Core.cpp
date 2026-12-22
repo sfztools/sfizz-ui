@@ -181,9 +181,11 @@ void Core::setControl(Control control, float value)
     wanted_[index(control)] = spec.integer ? std::round(value) : value;
 }
 
-void Core::beginCycle()
+void Core::beginCycle(bool wait)
 {
-    if (!synthMutex_.try_lock())
+    if (wait)
+        synthMutex_.lock();
+    else if (!synthMutex_.try_lock())
         return;
     synthAvailable_ = true;
 
@@ -197,6 +199,28 @@ void Core::beginCycle()
     transportLocked(0, deferredTransport_);
     deferredTransport_ = 0;
     applyControlsLocked();
+}
+
+void Core::noteOn(int delay, int key, float velocity)
+{
+    if (key < 0 || key > 127 || !(velocity >= 0.0f))
+        return;
+    // Note ons are dropped rather than played late
+    if (synthAvailable_ && control(Control::Enabled) != 0.0f)
+        sfizz_send_hd_note_on(synth_, delay, key, std::min(velocity, 1.0f));
+}
+
+void Core::noteOff(int delay, int key, float velocity)
+{
+    if (key < 0 || key > 127)
+        return;
+    velocity = (velocity >= 0.0f) ? std::min(velocity, 1.0f) : 0.0f;
+    if (synthAvailable_) {
+        sfizz_send_hd_note_off(synth_, delay, key, velocity);
+    } else {
+        const uint8_t data[] = { 0x80, static_cast<uint8_t>(key), static_cast<uint8_t>(velocity * 127.0f) };
+        midi(delay, data, sizeof(data));
+    }
 }
 
 void Core::midi(int delay, const uint8_t* data, uint32_t size)
@@ -565,11 +589,7 @@ void Core::work(const void* data, uint32_t size)
         const char* path = static_cast<const char*>(data) + WorkRequest::kHeaderSize;
         if (request.target >= kNumFiles || !std::memchr(path, '\0', size - WorkRequest::kHeaderSize))
             return;
-        std::lock_guard<std::mutex> loadLock(loadMutex_);
-        std::lock_guard<SpinMutex> lock(synthMutex_);
-        loadFile(static_cast<FileKind>(request.target), path);
-        files_[request.target].changed = true;
-        stateChanged_ = true;
+        setFile(static_cast<FileKind>(request.target), path);
         break;
     }
     case WorkRequest::SetControl:
@@ -611,14 +631,14 @@ void Core::applyMappingControls()
     setSynthControl(Control::TuningFrequency, tuningFrequency_);
 }
 
-bool Core::loadContents(FileKind kind, const char* path)
+bool Core::loadContents(FileKind kind, const char* path, bool sameFile)
 {
     const bool isDefault = path[0] == '\0';
     switch (kind) {
     case FileKind::Sfz: {
         const bool ok = isDefault ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
                                   : sfizz_load_or_import_file(synth_, path, nullptr);
-        instrumentLoaded();
+        instrumentLoaded(sameFile);
         return ok;
     }
     case FileKind::Scala:
@@ -640,14 +660,16 @@ void Core::loadFile(FileKind kind, const std::string& path)
     // A file which fails to load is kept, since it may only be missing for now:
     // the session must not lose it.
     File& file = files_[index(kind)];
+    bool sameFile;
     {
         std::lock_guard<SpinMutex> lock(pathsMutex_);
+        sameFile = path == file.path;
         const size_t length = std::min(path.size(), kMaxPathSize - 1);
         std::memcpy(file.path, path.data(), length);
         file.path[length] = '\0';
     }
 
-    const bool ok = loadContents(kind, path.c_str());
+    const bool ok = loadContents(kind, path.c_str(), sameFile);
     pumpSynthLog();
     const char* name = path.empty() ? "default" : path.c_str();
     if (ok)
@@ -670,12 +692,23 @@ void Core::loadFile(FileKind kind, const std::string& path)
     loadSerial_.fetch_add(1, std::memory_order_release);
 }
 
-void Core::instrumentLoaded()
+void Core::setFile(FileKind kind, const std::string& path)
+{
+    std::lock_guard<std::mutex> loadLock(loadMutex_);
+    std::lock_guard<SpinMutex> lock(synthMutex_);
+    loadFile(kind, path);
+    files_[index(kind)].changed = true;
+    stateChanged_ = true;
+}
+
+void Core::instrumentLoaded(bool sameFile)
 {
     auto description = std::make_shared<InstrumentDescription>(parseDescriptionBlob(getDescriptionBlob(synth_)));
     for (int cc = 0; cc < kNumCCs; ++cc) {
         const bool used = description->ccUsed.test(cc);
-        ccValues_[cc].store(used ? description->ccValue[cc] : 0.0f, std::memory_order_relaxed);
+        // The synth keeps what the host set, if it loads the same file again
+        if (used || !sameFile)
+            ccValues_[cc].store(used ? description->ccValue[cc] : 0.0f, std::memory_order_relaxed);
         ccDefaults_[cc].store(used ? description->ccDefault[cc] : 0.0f, std::memory_order_relaxed);
         const uint64_t bit = uint64_t(1) << (cc % 64);
         if (used)
@@ -755,7 +788,7 @@ std::string Core::path(FileKind kind) const
     return files_[index(kind)].path;
 }
 
-State Core::state() const
+State Core::state(bool unusedControllers) const
 {
     State state;
     for (FileKind kind : kAllFiles)
@@ -776,7 +809,8 @@ State Core::state() const
     for (int cc = 0; cc < kNumCCs; ++cc) {
         const bool pedal = cc < 128 && instrument->sustainOrSostenuto.test(cc);
         const float value = controllerValue(cc);
-        if (instrument->ccUsed.test(cc) && !pedal && value != instrument->ccDefault[cc])
+        const bool saved = instrument->ccUsed.test(cc) ? value != instrument->ccDefault[cc] : unusedControllers && value != 0.0f;
+        if (saved && !pedal)
             state.controllers.emplace_back(cc, value);
     }
     return state;
@@ -790,6 +824,8 @@ void Core::setState(const State& state)
     // Values set by the host stay when a file is loaded again: load another one
     // first, so that the controllers missing in the state get their default.
     sfizz_load_string(synth_, "empty.sfz", "");
+    for (std::atomic<float>& value : ccValues_)
+        value.store(0.0f, std::memory_order_relaxed);
     for (FileKind kind : kAllFiles) {
         loadFile(kind, state.files[index(kind)]);
         files_[index(kind)].changed = true;

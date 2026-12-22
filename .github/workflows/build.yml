@@ -15,6 +15,7 @@ on:
       - '*'
 env:
   build_type: Release
+  clap_validator_url: https://github.com/free-audio/clap-validator/releases/download/0.3.2
   pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
 
 # defaults:
@@ -37,7 +38,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
@@ -74,7 +75,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
@@ -116,7 +117,7 @@ jobs:
         pip3 install meson --break-system-packages
     - name: Configure CMake
       run: |
-        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON
+        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON -DPLUGIN_SFIZZ2_CLAP=ON
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
@@ -130,6 +131,12 @@ jobs:
         # GUI tests can't pass. Enable them when VSTGUI is replaced.
         xvfb-run pluginval/pluginval --validate-in-process --skip-gui-tests \
           --validate build/linux/sfizz.vst3
+        xvfb-run pluginval/pluginval --validate-in-process --strictness-level 8 \
+          --validate build/linux/sfizz-2/sfizz.vst3
+    - name: Validate CLAP
+      run: |
+        curl -fsSL ${{ env.clap_validator_url }}/clap-validator-0.3.2-ubuntu-18.04.tar.gz | tar xz
+        ./clap-validator validate --only-failed build/linux/sfizz-2/sfizz.clap
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
       run: |
@@ -148,11 +155,11 @@ jobs:
         do
           lv2lint -I build/linux/sfizz-2/sfizz.lv2 "$uri"
         done
-    - name: Upload the LV2 plugin of sfizz 2
+    - name: Upload the plugins of sfizz 2
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz 2 LV2 (Linux)
+        name: sfizz 2 (Linux)
         path: build/linux/sfizz-2
 
   build_for_macos:
@@ -180,14 +187,14 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       # No system dependencies here: Homebrew libraries are single-architecture
       # and can't be linked into universal binaries.
-      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON
+      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON -DPLUGIN_SFIZZ2_CLAP=ON
     - name: Build
       run: |
         cmake --build --preset macos-universal-release --parallel 2 --verbose
@@ -201,18 +208,33 @@ jobs:
         sudo killall -9 AudioComponentRegistrar || true # may not be running
         auval -v aumu samp Sfzt
     - name: Run tests # after installing the AU, which its test needs
-      run: ctest --test-dir build/macos-universal -C ${{ env.build_type }} --output-on-failure
+      run: ctest --test-dir build/macos-universal -C ${{ env.build_type }} --output-on-failure -E sfizz2_au_sessions
+    - name: Validate the AU of sfizz 2 # which takes the place of the other one
+      working-directory: ${{ github.workspace }}/build/macos-universal
+      run: |
+        sudo rm -r /Library/Audio/Plug-Ins/Components/sfizz.component
+        sudo cp -r sfizz-2/sfizz.component /Library/Audio/Plug-Ins/Components/
+        sudo killall -9 AudioComponentRegistrar || true
+        auval -v aumu samp Sfzt
+        auval -v aumu smul Sfzt
+        ctest -C ${{ env.build_type }} --output-on-failure -R sfizz2_au_sessions
     - name: Validate VST3
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_macOS.zip
         unzip -q pluginval.zip -d pluginval
         pluginval/pluginval.app/Contents/MacOS/pluginval \
           --validate-in-process --validate build/macos-universal/sfizz.vst3
-    - name: Upload the LV2 plugin of sfizz 2
+        pluginval/pluginval.app/Contents/MacOS/pluginval \
+          --validate-in-process --strictness-level 8 --validate build/macos-universal/sfizz-2/sfizz.vst3
+    - name: Validate CLAP
+      run: |
+        curl -fsSL ${{ env.clap_validator_url }}/clap-validator-0.3.2-macos-universal.tar.gz | tar xz
+        binaries/clap-validator validate --only-failed build/macos-universal/sfizz-2/sfizz.clap
+    - name: Upload the plugins of sfizz 2
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz 2 LV2 (macOS)
+        name: sfizz 2 (macOS)
         path: build/macos-universal/sfizz-2
     - name: Package bundles
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
@@ -280,13 +302,13 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       run: |
-        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON
+        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON -DPLUGIN_SFIZZ2_CLAP=ON
     - name: Build
       run: |
         cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
@@ -307,7 +329,22 @@ jobs:
     - name: Validate VST3
       if: ${{ matrix.platform == 'x64' }}
       working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}
-      run: pluginval --validate-in-process --validate sfizz.vst3
+      run: |
+        pluginval --validate-in-process --validate sfizz.vst3
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        pluginval --validate-in-process --strictness-level 8 --validate sfizz-2\sfizz.vst3
+    - name: Validate CLAP
+      if: ${{ matrix.platform == 'x64' }}
+      run: |
+        Invoke-WebRequest ${{ env.clap_validator_url }}/clap-validator-0.3.2-windows.zip -OutFile clap-validator.zip
+        Expand-Archive clap-validator.zip -DestinationPath clap-validator
+        .\clap-validator\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz-2\sfizz.clap
+    - name: Upload the plugins of sfizz 2
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v7
+      with:
+        name: sfizz 2 (Windows ${{ matrix.platform }})
+        path: build/${{ matrix.preset }}/sfizz-2
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}

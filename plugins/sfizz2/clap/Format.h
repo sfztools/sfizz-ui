@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+// This code is part of the sfizz library and is licensed under a BSD 2-clause
+// license. You should have receive a LICENSE.md file along with the code.
+// If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
+
+#pragma once
+#include <clap/clap.h>
+
+namespace sfizz2 {
+
+/**
+ * @brief What differs between the plugin formats, which are all made from the
+ *        CLAP plugin
+ */
+struct Format {
+    /**
+     * @brief Keep the parameters of sfizz 1 which have no effect anymore
+     *
+     * Some hosts save the index of the automated parameters, not their ID, so
+     * the list must stay the same.
+     */
+    bool unusedParameters;
+    /**
+     * @brief Have the parameters range from 0 to 1, as in the AU plugin of
+     *        sfizz 1. AU hosts save these values in the automation.
+     */
+    bool normalizedParameters;
+    /**
+     * @brief Let the host list the SFZ files of the user as presets
+     *
+     * The VST3 and AU wrappers would make a program list of them, whose order
+     * changes along with the files.
+     */
+    bool presetDiscovery;
+};
+
+constexpr Format kClapFormat { false, false, true };
+constexpr Format kVst3Format { true, false, false };
+constexpr Format kAuFormat { true, true, false };
+
+// Functions of the CLAP entry point. Each format has its own copy of the library.
+bool initPlugin(const Format& format);
+void deinitPlugin();
+const void* pluginFactory(const char* id);
+
+} // namespace sfizz2

@@ -1,0 +1,13 @@
+Volume = -6.0 dB
+Polyphony = 32
+Oversampling (unused) = 1
+Preload size = 16384
+Scala root key = 62
+Tuning frequency = 442.00 Hz
+Stretched tuning = 0.500
+Volume (CC 7) = 0.787
+Pan (CC 10) = 0.500
+Expression (CC 11) = 1.000
+Cutoff (CC 20) = 0.252
+Release (CC 21) = 0.126
+Legacy levels = On

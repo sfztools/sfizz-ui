@@ -22,3 +22,7 @@ target_link_libraries(sfizz2_core
 if(PLUGIN_SFIZZ2_LV2)
     add_subdirectory(lv2)
 endif()
+
+if(PLUGIN_SFIZZ2_CLAP)
+    add_subdirectory(clap)
+endif()

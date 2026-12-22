@@ -136,6 +136,52 @@ if(NOT SFIZZ_USE_SYSTEM_LV2)
 endif()
 
 # ---------------------------------------------------------------------------
+# CLAP, and clap-wrapper which makes the VST3 and AU plugins from it.
+# They are configured in plugins/sfizz2/clap.
+# ---------------------------------------------------------------------------
+if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    CPMAddPackage(
+        NAME clap
+        GITHUB_REPOSITORY free-audio/clap
+        GIT_TAG 195b42a004144fab0b3cf95e9c067187d15365b7 # 1.2.10
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME clap-helpers
+        GITHUB_REPOSITORY free-audio/clap-helpers
+        GIT_TAG a380c978f429103e08afc1d17e9efbf3e3c96ee2 # main, 2026-11
+        DOWNLOAD_ONLY YES
+    )
+    # The patches keep what the plugins of sfizz 1 did, see the comments in them
+    find_package(Git REQUIRED)
+    CPMAddPackage(
+        NAME clap-wrapper
+        GITHUB_REPOSITORY free-audio/clap-wrapper
+        GIT_TAG c3a2531a5e66572b4246fc64271e2103d0de37bb # v0.18.0
+        DOWNLOAD_ONLY YES
+        PATCH_COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace
+            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
+            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
+    )
+    # The version which clap-wrapper is meant for, unlike the one of sfizz 1
+    CPMAddPackage(
+        NAME vst3sdk
+        GITHUB_REPOSITORY steinbergmedia/vst3sdk
+        GIT_TAG v3.8.0_build_66
+        GIT_SUBMODULES base cmake pluginterfaces public.sdk
+        DOWNLOAD_ONLY YES
+    )
+    if(APPLE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+        CPMAddPackage(
+            NAME AudioUnitSDK
+            GITHUB_REPOSITORY apple/AudioUnitSDK
+            GIT_TAG AudioUnitSDK-1.1.0
+            DOWNLOAD_ONLY YES
+        )
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # PureData headers (m_pd.h)
 # ---------------------------------------------------------------------------
 if(PLUGIN_PUREDATA OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)

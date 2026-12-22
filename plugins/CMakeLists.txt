@@ -89,7 +89,7 @@ if(PLUGIN_LV2)
     add_subdirectory(lv2)
 endif()
 
-if(PLUGIN_SFIZZ2_LV2)
+if(PLUGIN_SFIZZ2_LV2 OR PLUGIN_SFIZZ2_CLAP)
     add_subdirectory(sfizz2)
 endif()
 

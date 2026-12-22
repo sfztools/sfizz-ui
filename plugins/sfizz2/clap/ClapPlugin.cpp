@@ -1,0 +1,610 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+// This code is part of the sfizz library and is licensed under a BSD 2-clause
+// license. You should have receive a LICENSE.md file along with the code.
+// If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
+
+#include "ClapPlugin.h"
+#include "plugin/SfizzFileScan.h"
+#include <clap/helpers/host-proxy.hh>
+#include <clap/helpers/host-proxy.hxx>
+#include <clap/helpers/plugin.hxx>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace sfizz2 {
+
+using Kind = Parameter::Kind;
+
+namespace {
+
+    template <size_t N>
+    void copyText(char (&destination)[N], const std::string& source)
+    {
+        std::snprintf(destination, N, "%s", source.c_str());
+    }
+
+    // The files of a session may have moved, or come from another computer: look
+    // for them in the SFZ folders.
+    void locateFiles(State& state)
+    {
+        for (std::string& file : state.files) {
+            if (file.empty())
+                continue;
+            try {
+                const fs::path path = fs::u8path(file);
+                std::error_code ec;
+                fs::path found;
+                if (!fs::is_regular_file(path, ec) && SfzFileScan::getInstance().locateRealFile(path, found))
+                    file = found.u8string();
+            } catch (const std::exception&) {
+                // such as without a home directory
+            }
+        }
+    }
+
+} // namespace
+
+ClapPlugin::ClapPlugin(const clap_plugin_descriptor* descriptor, const clap_host* host, const Format& format, int numOutputs)
+    : ClapPluginBase(descriptor, host)
+    , format_(format)
+    , numOutputs_(numOutputs)
+{
+    for (const Parameter& parameter : allParameters()) {
+        if (parameter.kind != Kind::Unused || format.unusedParameters)
+            parameters_.push_back(parameter);
+    }
+    values_.reset(new std::atomic<float>[parameters_.size()]);
+    for (size_t i = 0; i < parameters_.size(); ++i)
+        values_[i] = static_cast<float>(parameters_[i].fallback);
+}
+
+// --- Plugin
+
+bool ClapPlugin::init() noexcept
+{
+    Core::Options options;
+    options.channels = 2 * numOutputs_;
+    options.log = _host.canUseHostLog();
+    try {
+        core_ = std::make_unique<Core>(static_cast<Host&>(*this), options);
+        worker_ = std::make_unique<Worker>([this](const void* data, uint32_t size) {
+            core_->work(data, size);
+            _host.requestCallback();
+        });
+    } catch (const std::exception&) {
+        return false;
+    }
+    return true;
+}
+
+bool ClapPlugin::activate(double sampleRate, uint32_t, uint32_t maxFrames) noexcept
+{
+    core_->setSampleRate(sampleRate);
+    core_->setMaxBlockSize(maxFrames);
+    discardedOutput_.resize(core_->maxBlockSize());
+    core_->activate();
+    return true;
+}
+
+void ClapPlugin::deactivate() noexcept
+{
+    core_->deactivate();
+}
+
+void ClapPlugin::reset() noexcept
+{
+    const uint8_t allSoundOff[] = { 0xb0, 120, 0 };
+    core_->midi(0, allSoundOff, sizeof(allSoundOff));
+}
+
+clap_process_status ClapPlugin::process(const clap_process* process) noexcept
+{
+    beginCycle(offline_);
+    if (process->transport)
+        handleTransport(0, process->transport);
+
+    const uint32_t frames = process->frames_count;
+    const uint32_t numEvents = process->in_events->size(process->in_events);
+    uint32_t event = 0;
+
+    for (uint32_t start = 0; start < frames;) {
+        const uint32_t blockSize = std::min(frames - start, core_->maxBlockSize());
+        for (; event < numEvents; ++event) {
+            const clap_event_header* header = process->in_events->get(process->in_events, event);
+            if (header->time >= start + blockSize && start + blockSize < frames)
+                break;
+            // Events which are out of the buffer are kept in it
+            const uint32_t time = std::clamp(header->time, start, start + blockSize - 1);
+            handleEvent(static_cast<int>(time - start), header);
+        }
+
+        float* outputs[kMaxChannels];
+        for (int c = 0; c < 2 * numOutputs_; ++c) {
+            const uint32_t port = static_cast<uint32_t>(c / 2);
+            const clap_audio_buffer* buffer = port < process->audio_outputs_count ? &process->audio_outputs[port] : nullptr;
+            float* data = nullptr;
+            if (buffer && buffer->data32 && static_cast<uint32_t>(c % 2) < buffer->channel_count)
+                data = buffer->data32[c % 2];
+            outputs[c] = data ? data + start : discardedOutput_.data();
+        }
+        core_->render(outputs, blockSize);
+        start += blockSize;
+    }
+    for (uint32_t port = 0; port < process->audio_outputs_count; ++port)
+        process->audio_outputs[port].constant_mask = 0;
+
+    core_->endCycle(frames);
+    return CLAP_PROCESS_CONTINUE;
+}
+
+void ClapPlugin::beginCycle(bool offline)
+{
+    // Offline, the files must be there before going on
+    if (offline)
+        worker_->wait();
+    core_->setControl(Control::Freewheeling, offline ? 1.0f : 0.0f);
+    if (valuesChanged_.exchange(false, std::memory_order_acquire))
+        applyStoredValues();
+    core_->beginCycle(offline);
+}
+
+void ClapPlugin::applyStoredValues()
+{
+    for (const Parameter& parameter : parameters_) {
+        const float value = values_[indexOf(parameter)].load(std::memory_order_relaxed);
+        if (parameter.kind == Kind::Control)
+            core_->setControl(static_cast<Control>(parameter.target), value);
+        else if (parameter.kind == Kind::Bypass)
+            core_->setControl(Control::Enabled, 1.0f - value);
+        else if (parameter.kind == Kind::Aftertouch || parameter.kind == Kind::PitchBend)
+            setParameter(0, parameter, value);
+    }
+}
+
+void ClapPlugin::handleEvent(int delay, const clap_event_header* event)
+{
+    if (event->space_id != CLAP_CORE_EVENT_SPACE_ID)
+        return;
+
+    switch (event->type) {
+    case CLAP_EVENT_NOTE_ON: {
+        const auto* note = reinterpret_cast<const clap_event_note*>(event);
+        core_->noteOn(delay, note->key, static_cast<float>(note->velocity));
+        break;
+    }
+    case CLAP_EVENT_NOTE_OFF:
+    case CLAP_EVENT_NOTE_CHOKE: {
+        // A negative key is all of them
+        const auto* note = reinterpret_cast<const clap_event_note*>(event);
+        const uint8_t all[] = { 0xb0, static_cast<uint8_t>(event->type == CLAP_EVENT_NOTE_OFF ? 123 : 120), 0 };
+        if (note->key < 0)
+            core_->midi(delay, all, sizeof(all));
+        else
+            core_->noteOff(delay, note->key, static_cast<float>(note->velocity));
+        break;
+    }
+    case CLAP_EVENT_NOTE_EXPRESSION: {
+        const auto* expression = reinterpret_cast<const clap_event_note_expression*>(event);
+        if (expression->expression_id == CLAP_NOTE_EXPRESSION_PRESSURE && expression->key >= 0 && expression->key < 128) {
+            const double pressure = std::clamp(expression->value, 0.0, 1.0);
+            const uint8_t data[] = { 0xa0, static_cast<uint8_t>(expression->key), static_cast<uint8_t>(std::lround(pressure * 127.0)) };
+            core_->midi(delay, data, sizeof(data));
+        }
+        break;
+    }
+    case CLAP_EVENT_MIDI: {
+        const uint8_t* data = reinterpret_cast<const clap_event_midi*>(event)->data;
+        if ((data[0] & 0xf0) == 0xb0 && data[1] < 128)
+            setByParameter_[data[1]].store(false, std::memory_order_relaxed);
+        core_->midi(delay, data, 3);
+        break;
+    }
+    case CLAP_EVENT_PARAM_VALUE: {
+        const auto* change = reinterpret_cast<const clap_event_param_value*>(event);
+        // Those for a single note don't apply
+        const bool global = change->note_id < 0 && change->key < 0;
+        const Parameter* parameter = global ? findParameter(parameters_, change->param_id) : nullptr;
+        if (parameter && std::isfinite(change->value))
+            setParameter(delay, *parameter, plainValue(*parameter, change->value));
+        break;
+    }
+    case CLAP_EVENT_TRANSPORT:
+        handleTransport(delay, reinterpret_cast<const clap_event_transport*>(event));
+        break;
+    }
+}
+
+void ClapPlugin::handleTransport(int delay, const clap_event_transport* event)
+{
+    Transport transport;
+    transport.valid = Transport::kSpeed;
+    transport.playing = (event->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
+    if (event->flags & CLAP_TRANSPORT_HAS_TEMPO) {
+        transport.valid |= Transport::kTempo;
+        transport.tempo = static_cast<float>(event->tempo);
+    }
+    const bool hasSignature = (event->flags & CLAP_TRANSPORT_HAS_TIME_SIGNATURE) && event->tsig_num > 0 && event->tsig_denom > 0;
+    if (hasSignature) {
+        transport.valid |= Transport::kSignature;
+        transport.beatsPerBar = event->tsig_num;
+        transport.beatUnit = event->tsig_denom;
+    }
+    if (event->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) {
+        // The host counts quarter notes. Not all the hosts number the bars.
+        const double quarters = static_cast<double>(event->song_pos_beats) / CLAP_BEATTIME_FACTOR;
+        const double beats = quarters * 0.25 * transport.beatUnit;
+        const double bar = std::floor(beats / transport.beatsPerBar);
+        transport.valid |= Transport::kPosition;
+        transport.bar = static_cast<int>(bar);
+        transport.barBeat = beats - bar * transport.beatsPerBar;
+    }
+    core_->transport(delay, transport);
+}
+
+void ClapPlugin::runEmptyCycle()
+{
+    beginCycle(true);
+    core_->endCycle(0);
+    worker_->wait();
+}
+
+bool ClapPlugin::renderSetMode(clap_plugin_render_mode mode) noexcept
+{
+    offline_ = (mode == CLAP_RENDER_OFFLINE);
+    return true;
+}
+
+bool ClapPlugin::scheduleWork(const void* data, uint32_t size)
+{
+    return worker_->send(data, size);
+}
+
+void ClapPlugin::log(LogLevel level, const char* text)
+{
+    clap_log_severity severity = CLAP_LOG_ERROR;
+    if (level == LogLevel::Debug)
+        severity = CLAP_LOG_DEBUG;
+    else if (level == LogLevel::Info)
+        severity = CLAP_LOG_INFO;
+    else if (level == LogLevel::Warning)
+        severity = CLAP_LOG_WARNING;
+    _host.log(severity, text);
+}
+
+// --- Ports
+
+uint32_t ClapPlugin::audioPortsCount(bool isInput) const noexcept
+{
+    return isInput ? 0 : static_cast<uint32_t>(numOutputs_);
+}
+
+bool ClapPlugin::audioPortsInfo(uint32_t index, bool isInput, clap_audio_port_info* info) const noexcept
+{
+    if (index >= audioPortsCount(isInput))
+        return false;
+    *info = {};
+    info->id = index;
+    copyText(info->name, numOutputs_ == 1 ? "Output" : "Output " + std::to_string(index + 1));
+    info->flags = index == 0 ? CLAP_AUDIO_PORT_IS_MAIN : 0;
+    info->channel_count = 2;
+    info->port_type = CLAP_PORT_STEREO;
+    info->in_place_pair = CLAP_INVALID_ID;
+    return true;
+}
+
+bool ClapPlugin::notePortsInfo(uint32_t index, bool isInput, clap_note_port_info* info) const noexcept
+{
+    if (index >= notePortsCount(isInput))
+        return false;
+    *info = {};
+    info->supported_dialects = CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI;
+    info->preferred_dialect = CLAP_NOTE_DIALECT_CLAP;
+    copyText(info->name, "Notes");
+    return true;
+}
+
+// The host asks for the count first: the names are read then, so that they are
+// not replaced while it asks for each of them.
+uint32_t ClapPlugin::noteNameCount() noexcept
+{
+    noteNames_.clear();
+    const auto instrument = core_->description();
+    for (unsigned key = 0; key < 128; ++key) {
+        const bool keyswitch = instrument->keyswitchUsed.test(key);
+        const std::string& name = (keyswitch ? instrument->keyswitchLabel : instrument->keyLabel)[key];
+        if (!name.empty())
+            noteNames_.push_back({ static_cast<int>(key), name });
+    }
+    return static_cast<uint32_t>(noteNames_.size());
+}
+
+bool ClapPlugin::noteNameGet(uint32_t index, clap_note_name* noteName) noexcept
+{
+    if (index >= noteNames_.size())
+        return false;
+    *noteName = {};
+    copyText(noteName->name, noteNames_[index].name);
+    noteName->port = -1;
+    noteName->key = static_cast<int16_t>(noteNames_[index].key);
+    noteName->channel = -1;
+    return true;
+}
+
+// --- Parameters
+
+uint32_t ClapPlugin::paramsCount() const noexcept
+{
+    return static_cast<uint32_t>(parameters_.size());
+}
+
+int32_t ClapPlugin::getParamIndexForParamId(clap_id id) const noexcept
+{
+    const Parameter* parameter = findParameter(parameters_, id);
+    return parameter ? static_cast<int32_t>(indexOf(*parameter)) : -1;
+}
+
+std::string ClapPlugin::nameOf(const Parameter& parameter) const
+{
+    if (parameter.kind != Kind::Controller)
+        return parameter.name;
+    const std::string number = std::to_string(parameter.target);
+    const std::string label = core_->description()->ccLabel[static_cast<size_t>(parameter.target)];
+    return label.empty() ? "Controller " + number : label + " (CC " + number + ")";
+}
+
+double ClapPlugin::plainValue(const Parameter& parameter, double value) const
+{
+    if (format_.normalizedParameters)
+        value = parameter.min + value * (parameter.max - parameter.min);
+    value = std::clamp(value, parameter.min, parameter.max);
+    return (parameter.flags & CLAP_PARAM_IS_STEPPED) ? std::round(value) : value;
+}
+
+double ClapPlugin::hostValue(const Parameter& parameter, double value) const
+{
+    return format_.normalizedParameters ? (value - parameter.min) / (parameter.max - parameter.min) : value;
+}
+
+bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcept
+{
+    if (index >= parameters_.size())
+        return false;
+    const Parameter& parameter = parameters_[index];
+    *info = {};
+    info->id = parameter.id;
+    info->flags = parameter.flags;
+    // Once normalized, only switches still have a step of 1
+    if (format_.normalizedParameters && parameter.max - parameter.min != 1.0)
+        info->flags &= ~static_cast<uint32_t>(CLAP_PARAM_IS_STEPPED);
+    copyText(info->name, nameOf(parameter));
+    if (parameter.kind == Kind::Controller)
+        copyText(info->module, "Controllers");
+    info->min_value = hostValue(parameter, parameter.min);
+    info->max_value = hostValue(parameter, parameter.max);
+    info->default_value = hostValue(parameter, parameter.fallback);
+    return true;
+}
+
+bool ClapPlugin::paramsValue(clap_id id, double* value) noexcept
+{
+    const Parameter* parameter = findParameter(parameters_, id);
+    if (!parameter)
+        return false;
+    const double plain = parameter->kind == Kind::Controller ? core_->controllerValue(parameter->target)
+                                                             : values_[indexOf(*parameter)].load(std::memory_order_relaxed);
+    *value = hostValue(*parameter, std::clamp(plain, parameter->min, parameter->max));
+    return true;
+}
+
+bool ClapPlugin::paramsValueToText(clap_id id, double value, char* text, uint32_t size) noexcept
+{
+    const Parameter* parameter = findParameter(parameters_, id);
+    if (!parameter)
+        return false;
+    const double plain = plainValue(*parameter, value);
+    if ((parameter->flags & CLAP_PARAM_IS_STEPPED) && parameter->max - parameter->min == 1.0)
+        std::snprintf(text, size, "%s", plain != 0.0 ? "On" : "Off");
+    else
+        std::snprintf(text, size, "%.*f%s%s", parameter->decimals, plain, parameter->unit[0] ? " " : "", parameter->unit);
+    return true;
+}
+
+bool ClapPlugin::paramsTextToValue(clap_id id, const char* text, double* value) noexcept
+{
+    const Parameter* parameter = findParameter(parameters_, id);
+    if (!parameter)
+        return false;
+    double plain;
+    if (!std::strcmp(text, "On") || !std::strcmp(text, "Off")) {
+        plain = !std::strcmp(text, "On");
+    } else {
+        char* end = nullptr;
+        plain = std::strtod(text, &end);
+        if (end == text || !std::isfinite(plain))
+            return false;
+    }
+    *value = hostValue(*parameter, std::clamp(plain, parameter->min, parameter->max));
+    return true;
+}
+
+void ClapPlugin::setParameter(int delay, const Parameter& parameter, double value)
+{
+    if (parameter.kind == Kind::Controller) {
+        core_->controller(delay, parameter.target, static_cast<float>(value));
+        if (parameter.target < 128)
+            setByParameter_[parameter.target].store(true, std::memory_order_relaxed);
+        return;
+    }
+
+    values_[indexOf(parameter)].store(static_cast<float>(value), std::memory_order_relaxed);
+    switch (parameter.kind) {
+    case Kind::Control:
+        core_->setControl(static_cast<Control>(parameter.target), static_cast<float>(value));
+        break;
+    case Kind::Bypass:
+        core_->setControl(Control::Enabled, value != 0.0 ? 0.0f : 1.0f);
+        break;
+    case Kind::Aftertouch: {
+        const uint8_t data[] = { 0xd0, static_cast<uint8_t>(std::lround(value * 127.0)) };
+        core_->midi(delay, data, sizeof(data));
+        break;
+    }
+    case Kind::PitchBend: {
+        const int bend = std::clamp(static_cast<int>(std::lround(value * 8192.0)) + 8192, 0, 16383);
+        const uint8_t data[] = { 0xe0, static_cast<uint8_t>(bend & 0x7f), static_cast<uint8_t>(bend >> 7) };
+        core_->midi(delay, data, sizeof(data));
+        break;
+    }
+    case Kind::Controller:
+    case Kind::Unused:
+        break;
+    }
+}
+
+// Called by the audio thread if the plugin is active, otherwise by the main one
+void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_events*) noexcept
+{
+    beginCycle(offline_ || !isActive());
+    const uint32_t numEvents = in->size(in);
+    for (uint32_t i = 0; i < numEvents; ++i)
+        handleEvent(0, in->get(in, i));
+    core_->endCycle(0);
+}
+
+// --- Session
+
+void ClapPlugin::instrumentChanged()
+{
+    if (_host.canUseParams())
+        _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_INFO);
+    if (_host.canUseNoteName())
+        _host.noteNameChanged();
+}
+
+// After the work of the worker
+void ClapPlugin::onMainThread() noexcept
+{
+    if (core_->takeDescriptionChanged())
+        instrumentChanged();
+    if (core_->takeStateChanged() && _host.canUseState())
+        _host.stateMarkDirty();
+}
+
+bool ClapPlugin::stateSave(const clap_ostream* stream) noexcept
+{
+    Session session;
+    session.state = core_->state(true);
+    // The core leaves out the pedals, which should not be pressed when a session
+    // opens. Except if this is what the host asked for.
+    const auto instrument = core_->description();
+    for (unsigned cc = 0; cc < 128; ++cc) {
+        const float value = core_->controllerValue(static_cast<int>(cc));
+        if (instrument->sustainOrSostenuto.test(cc) && setByParameter_[cc] && value != 0.0f)
+            session.state.controllers.emplace_back(static_cast<int>(cc), value);
+    }
+    for (const Parameter& parameter : parameters_) {
+        const float value = values_[indexOf(parameter)];
+        if (parameter.kind == Kind::Control)
+            session.control(static_cast<Control>(parameter.target)) = value;
+        else if (parameter.kind == Kind::Bypass)
+            session.control(Control::Enabled) = value != 0.0f ? 0.0f : 1.0f;
+        else if (parameter.kind == Kind::Aftertouch)
+            session.aftertouch = value;
+        else if (parameter.kind == Kind::PitchBend)
+            session.pitchBend = value;
+        else if (parameter.kind == Kind::Unused)
+            session.oversampling = static_cast<int>(value);
+    }
+
+    const std::string data = session.serialize();
+    for (size_t done = 0; done < data.size();) {
+        const int64_t written = stream->write(stream, data.data() + done, data.size() - done);
+        if (written <= 0)
+            return false;
+        done += static_cast<size_t>(written);
+    }
+    return true;
+}
+
+double ClapPlugin::sessionValue(const Parameter& parameter, const Session& session) const
+{
+    switch (parameter.kind) {
+    case Kind::Control:
+        return session.control(static_cast<Control>(parameter.target));
+    case Kind::Bypass:
+        return session.control(Control::Enabled) != 0.0f ? 0.0 : 1.0;
+    case Kind::Aftertouch:
+        return session.aftertouch;
+    case Kind::PitchBend:
+        return session.pitchBend;
+    case Kind::Unused:
+        return session.oversampling;
+    case Kind::Controller:
+        break;
+    }
+    return parameter.fallback;
+}
+
+bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
+{
+    std::string data;
+    char buffer[4096];
+    int64_t read;
+    while ((read = stream->read(stream, buffer, sizeof(buffer))) > 0)
+        data.append(buffer, static_cast<size_t>(read));
+    Session session;
+    if (read < 0 || !session.deserialize(data))
+        return false;
+
+    for (const Parameter& parameter : parameters_) {
+        const double value = sessionValue(parameter, session);
+        values_[indexOf(parameter)] = static_cast<float>(
+            std::isfinite(value) ? std::clamp(value, parameter.min, parameter.max) : parameter.fallback);
+    }
+    for (auto& setByParameter : setByParameter_)
+        setByParameter = false;
+    for (const auto& [cc, value] : session.state.controllers) {
+        if (cc < 128)
+            setByParameter_[cc] = true;
+    }
+    valuesChanged_.store(true, std::memory_order_release);
+
+    // Before the files, whose loading depends on some of the controls
+    if (!isActive())
+        runEmptyCycle();
+    else if (_host.canUseParams())
+        _host.paramsRequestFlush(); // if it is not processing
+    locateFiles(session.state);
+    core_->setState(session.state);
+
+    core_->takeDescriptionChanged();
+    instrumentChanged();
+    return true;
+}
+
+bool ClapPlugin::presetLoadFromLocation(uint32_t kind, const char* location, const char* loadKey) noexcept
+{
+    if (kind != CLAP_PRESET_DISCOVERY_LOCATION_FILE || !location)
+        return false;
+
+    core_->setFile(FileKind::Sfz, location);
+    core_->takeDescriptionChanged();
+    instrumentChanged();
+    if (core_->takeStateChanged() && _host.canUseState())
+        _host.stateMarkDirty();
+
+    if (core_->files()[static_cast<uint32_t>(FileKind::Sfz)].failed) {
+        if (_host.canUsePresetLoad())
+            _host.presetLoadOnError(kind, location, loadKey, 0, "Cannot load this instrument");
+        return false;
+    }
+    if (_host.canUsePresetLoad())
+        _host.presetLoadLoaded(kind, location, loadKey);
+    return true;
+}
+
+} // namespace sfizz2
