@@ -161,7 +161,10 @@ if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         GITHUB_REPOSITORY free-audio/clap-wrapper
         GIT_TAG c3a2531a5e66572b4246fc64271e2103d0de37bb # v0.18.0
         DOWNLOAD_ONLY YES
-        PATCH_COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace
+        UPDATE_DISCONNECTED YES # or it patches again each time
+        # Start from the original files when the patches change
+        PATCH_COMMAND "${GIT_EXECUTABLE}" checkout -- .
+        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace
             "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
             "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-defaults.patch"
             "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
