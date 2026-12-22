@@ -47,6 +47,8 @@ constexpr unsigned kPressedKey = 0xff9accab;
 
 constexpr float kWidth = 775.0f;
 constexpr float kHeight = 515.0f;
+constexpr float kMinWidth = 600.0f;
+constexpr float kMinHeight = 400.0f;
 constexpr float kTitleHeight = 48.0f;
 constexpr float kOutputHeight = 40.0f;
 constexpr float kKeyboardHeight = 76.0f;
@@ -740,7 +742,7 @@ Editor::Editor(EditorHost& host) : impl_(std::make_unique<Impl>(host))
     window.onResize() += [this] {
         impl_->root.setBounds(0, 0, impl_->window.width(), impl_->window.height());
     };
-    window.setMinimumDimensions(600, 400);
+    window.setMinimumDimensions(kMinWidth, kMinHeight);
     window.setWindowDimensions(visage::Dimension(kWidth), visage::Dimension(kHeight));
     window.onWindowContentsResized() += [this] {
         if (onResizeRequest)
@@ -770,7 +772,13 @@ void Editor::setSize(uint32_t width, uint32_t height)
 
 void Editor::adjustSize(uint32_t& width, uint32_t& height) const
 {
+#ifdef __APPLE__
+    // Visage would apply the minimum in pixels, while these are points
+    width = std::max(width, static_cast<uint32_t>(kMinWidth));
+    height = std::max(height, static_cast<uint32_t>(kMinHeight));
+#else
     impl_->window.adjustWindowDimensions(&width, &height, true, true);
+#endif
 }
 
 uint32_t Editor::width() const
