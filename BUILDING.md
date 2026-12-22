@@ -19,7 +19,7 @@ This document describes how to build the sfizz UI plugins (LV2, VST3, AU, PureDa
 All external dependencies are managed through [`cmake/CPM.cmake`](cmake/CPM.cmake). No Git submodules are required.
 
 Dependencies fetched via CPM:
-- **sfizz** (library, tracking `develop`)
+- **sfizz** (library, pinned to a commit of `develop`)
 - **VSTGUI** (sfztools fork)
 - **VST3 SDK** (base, pluginterfaces, public.sdk from steinbergmedia)
 - **sfzt_auwrapper** (AU wrapper)
@@ -85,6 +85,7 @@ cmake --build --preset windows-x64-release --parallel
 | `SFIZZ_USE_SYSTEM_LV2` | `OFF` | Use system-installed LV2 headers instead of CPM |
 | `SFIZZ_USE_SYSTEM_VST3SDK` | `OFF` | Use system-installed VST3 SDK instead of CPM |
 | `SFIZZ_USE_SYSTEM_DEPS` | `OFF` | Prefer system packages for CPM dependencies |
+| `SFIZZ_UI_TESTS` | `OFF` | Build the tests, see [tests/README.md](tests/README.md) |
 | `ENABLE_LTO` | `ON` | Enable Link Time Optimization for Release builds |
 
 ---
