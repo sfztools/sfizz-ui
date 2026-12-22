@@ -1,0 +1,58 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<>
+	a pset:Preset ;
+	lv2:appliesTo <http://sfztools.github.io/sfizz-multi> ;
+	lv2:port [
+		lv2:symbol "volume" ;
+		pset:value -6.0
+	] , [
+		lv2:symbol "num_voices" ;
+		pset:value 32.0
+	] , [
+		lv2:symbol "oversampling" ;
+		pset:value 2.0
+	] , [
+		lv2:symbol "preload_size" ;
+		pset:value 16384.0
+	] , [
+		lv2:symbol "freewheeling" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "scala_root_key" ;
+		pset:value 62.0
+	] , [
+		lv2:symbol "tuning_frequency" ;
+		pset:value 442.0
+	] , [
+		lv2:symbol "stretched_tuning" ;
+		pset:value 0.5
+	] , [
+		lv2:symbol "sample_quality" ;
+		pset:value 3.0
+	] , [
+		lv2:symbol "oscillator_quality" ;
+		pset:value 2.0
+	] , [
+		lv2:symbol "freewheeling_sample_quality" ;
+		pset:value 9.0
+	] , [
+		lv2:symbol "freewheeling_oscillator_quality" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "sustain_cancels_release" ;
+		pset:value 1.0
+	] ;
+	state:state [
+		<http://sfztools.github.io/sfizz:sfzfile> <../session.sfz> ;
+		<http://sfztools.github.io/sfizz:tuningfile> <../session.scl> ;
+		<http://sfztools.github.io/sfizz:last_keyswitch> 25 ;
+		<http://sfztools.github.io/sfizz#cc007> "0.625"^^xsd:float ;
+		<http://sfztools.github.io/sfizz#cc010> "0.375"^^xsd:float ;
+		<http://sfztools.github.io/sfizz#cc020> "0.75"^^xsd:float ;
+		<http://sfztools.github.io/sfizz#cc021> "0.25"^^xsd:float
+	] .

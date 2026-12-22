@@ -1,0 +1,13 @@
+// Instrument used by the saved sessions. It doesn't need any sample.
+<control>
+label_cc20=Cutoff
+set_cc20=32
+label_cc21=Release
+set_cc21=16
+
+<global>
+sw_lokey=24 sw_hikey=25 sw_default=24
+ampeg_release=0.1 ampeg_release_oncc21=1
+
+<region> sw_last=24 sample=*sine
+<region> sw_last=25 sample=*saw cutoff=500 cutoff_cc20=4800

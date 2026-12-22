@@ -22,11 +22,15 @@ endif()
 
 # ---------------------------------------------------------------------------
 # sfizz library (core DSP engine)
+#
+# Always pin commits, not branches: the CI dependency cache is keyed on this
+# file, so a branch would silently stay at whatever commit was cached first.
+# To update, replace the hash with a newer commit of the develop branch.
 # ---------------------------------------------------------------------------
 CPMAddPackage(
     NAME sfizz
     GITHUB_REPOSITORY sfztools/sfizz
-    GIT_TAG develop
+    GIT_TAG 8f58bd979305f454989c9c783c6ec0a21fe8dc41 # develop, 2026-12-20
     EXCLUDE_FROM_ALL YES
     SYSTEM YES
     OPTIONS
@@ -111,7 +115,7 @@ CPMAddPackage(
 CPMAddPackage(
     NAME stb
     GITHUB_REPOSITORY nothings/stb
-    GIT_TAG master
+    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7
     DOWNLOAD_ONLY YES
 )
 

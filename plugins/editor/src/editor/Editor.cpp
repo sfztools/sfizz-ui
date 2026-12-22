@@ -614,6 +614,7 @@ void Editor::Impl::uiReceiveValue(EditId id, const EditValue& v)
             for (int i = 0; i < 16; ++i) {
                 if (meters_[i]) {
                     meterParent->removeView(meters_[i]);
+                    meters_[i] = nullptr;
                 }
 
                 if (i < value) {

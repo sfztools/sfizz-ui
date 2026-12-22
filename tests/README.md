@@ -1,0 +1,31 @@
+# Tests
+
+Configure with `-DSFIZZ_UI_TESTS=ON`, build, then run for example:
+
+```bash
+ctest --test-dir build/linux -C Release --output-on-failure
+```
+
+## Saved sessions
+
+These tests check that projects saved with released plugins still open. They
+only use the plugins as a host does, so that they keep working when the
+implementation behind them is replaced. All the sessions hold the same settings
+and refer to `sessions/session.sfz` and `sessions/session.scl`.
+
+| Test | Runs on | Sessions | Checks |
+| :--- | :--- | :--- | :--- |
+| `vst3_sessions` | all | `sessions/vst3`, one for each version of the state | plugin IDs, parameters (`.params`), session saved again (`.resaved`) |
+| `lv2_sessions` | Linux, needs lilv | `sessions/lv2` | plugin URIs, session saved again |
+| `au_sessions` | macOS, skipped if the plugin is not installed | `sessions/au` | plugin codes, session saved again |
+
+The VST3 and AU sessions are written by `sessions/make_sessions.py`, following
+the layout of the released plugins. **Don't change or remove existing sessions**:
+if one doesn't load anymore, neither do the projects of the users.
+
+What the plugins save is allowed to change. In that case, look carefully at the
+differences and update the expected VST3 results with:
+
+```bash
+build/linux/tests/Release/vst3_sessions_test build/linux/sfizz.vst3 tests/sessions --update
+```
