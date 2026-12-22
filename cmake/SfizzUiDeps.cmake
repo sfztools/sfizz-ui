@@ -152,7 +152,8 @@ if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         GIT_TAG a380c978f429103e08afc1d17e9efbf3e3c96ee2 # main, 2026-11
         DOWNLOAD_ONLY YES
     )
-    # The patches keep what the plugins of sfizz 1 did, see the comments in them
+    # Two patches keep what the plugins of sfizz 1 did, the other one fixes the
+    # build for 32-bit Windows
     find_package(Git REQUIRED)
     CPMAddPackage(
         NAME clap-wrapper
@@ -162,6 +163,7 @@ if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         PATCH_COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace
             "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
             "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
+            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-win32-calling-convention.patch"
     )
     # The version which clap-wrapper is meant for, unlike the one of sfizz 1
     CPMAddPackage(
