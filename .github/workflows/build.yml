@@ -69,28 +69,11 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v7
-    - name: Set CPM cache path
-      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
-    - name: Cache CPM dependencies
-      id: cpm-cache
-      uses: actions/cache@v6
-      with:
-        path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
-    - name: Populate CPM cache on miss
-      if: steps.cpm-cache.outputs.cache-hit != 'true'
-      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
-    - name: Checkout lv2lint
-      uses: actions/checkout@v7
-      with:
-        repository: sfztools/lv2lint
-        path: lv2lint
-        ref: '0.16.2'
     - name: Python Setup # lv2lint
       uses: actions/setup-python@v7
       with:
         python-version: '3.12'
-    - name: Install dependencies
+    - name: Install dependencies # which the dependencies look for when they are downloaded
       run: |
         lv2lint_packages=(
           libcurl4-openssl-dev
@@ -120,6 +103,23 @@ jobs:
         )
         sudo apt-get update && sudo apt-get install ${packages[@]} ${lv2lint_packages[@]}
         pip3 install meson --break-system-packages
+    - name: Set CPM cache path
+      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
+    - name: Cache CPM dependencies
+      id: cpm-cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ env.CPM_SOURCE_CACHE }}
+        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+    - name: Populate CPM cache on miss
+      if: steps.cpm-cache.outputs.cache-hit != 'true'
+      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+    - name: Checkout lv2lint
+      uses: actions/checkout@v7
+      with:
+        repository: sfztools/lv2lint
+        path: lv2lint
+        ref: '0.16.2'
     - name: Configure CMake
       run: |
         cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON -DPLUGIN_SFIZZ2_CLAP=ON
