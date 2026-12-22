@@ -1,3 +1,7 @@
+# The ports must stay as in sfizz 1, but not how hosts show them. REAPER leaves
+# the lists empty when the values do not follow each other, such as the number of
+# voices: these ports are plain numbers.
+
 @prefix atom:    <http://lv2plug.in/ns/ext/atom#> .
 @prefix bufsize: <http://lv2plug.in/ns/ext/buf-size#> .
 @prefix doap:    <http://usefulinc.com/ns/doap#> .
@@ -169,75 +173,24 @@ hmi:WidgetControl a lv2:Feature .
     lv2:portProperty pprop:notAutomatic ;
     lv2:portProperty pprop:expensive ;
     lv2:portProperty lv2:integer ;
-    lv2:portProperty lv2:enumeration ;
     lv2:default 64 ;
     lv2:minimum 8 ;
     lv2:maximum 256 ;
-    lv2:scalePoint [ rdfs:label "8 voices",
-      "8 voix"@fr ,
-      "8 Voci"@it;
-      rdf:value 8
-    ] ;
-    lv2:scalePoint [ rdfs:label "16 voices",
-      "16 voix"@fr ,
-      "16 Voci"@it;
-      rdf:value 16
-    ] ;
-    lv2:scalePoint [ rdfs:label "32 voices",
-      "32 voix"@fr ,
-      "32 Voci"@it;
-      rdf:value 32
-    ] ;
-    lv2:scalePoint [ rdfs:label "64 voices",
-      "64 voix"@fr ,
-      "64 Voci"@it;
-      rdf:value 64
-    ] ;
-    lv2:scalePoint [ rdfs:label "128 voices",
-      "128 voix"@fr ,
-      "128 Voci"@it;
-      rdf:value 128
-    ] ;
-    lv2:scalePoint [ rdfs:label "256 voices",
-      "256 voix"@fr ,
-      "256 Voci"@it;
-      rdf:value 256
-    ] ;
   ] , [
     a lv2:InputPort, lv2:ControlPort ;
     lv2:index 6 ;
     lv2:symbol "oversampling" ;
-    lv2:name "Oversampling factor",
-      "Facteur de suréchantillonnage"@fr ,
-      "Fattore Sovracampionamento"@it ;
+    lv2:name "Oversampling factor (unused)",
+      "Facteur de suréchantillonnage (inutilisé)"@fr ,
+      "Fattore Sovracampionamento (inutilizzato)"@it ;
     pg:group <@SFIZZ1_URI@#config> ;
     lv2:portProperty pprop:notAutomatic ;
     lv2:portProperty pprop:expensive ;
     lv2:portProperty lv2:integer ;
-    lv2:portProperty lv2:enumeration ;
+    lv2:portProperty pprop:notOnGUI ;
     lv2:default 1 ;
     lv2:minimum 1 ;
     lv2:maximum 8 ;
-    lv2:scalePoint [ rdfs:label "x1 oversampling",
-      "suréchantillonnage x1"@fr ,
-      "x1 Sovracampionamento"@it;
-      rdf:value 1
-    ] ;
-    lv2:scalePoint [ rdfs:label "x2 oversampling",
-      "suréchantillonnage x2"@fr ,
-      "x2 Sovracampionamento"@it;
-      rdf:value 2
-    ] ;
-    lv2:scalePoint [ rdfs:label "x4 oversampling",
-      "suréchantillonnage x4"@fr ,
-      "x4 Sovracampionamento"@it;
-      rdf:value 4
-    ] ;
-    lv2:scalePoint [ rdfs:label "x8 oversampling",
-      "suréchantillonnage x8"@fr ,
-      "x8 Sovracampionamento"@it;
-      rdf:value 8
-    ] ;
   ] , [
     a lv2:InputPort, lv2:ControlPort ;
     lv2:index 7 ;
@@ -249,38 +202,9 @@ hmi:WidgetControl a lv2:Feature .
     lv2:portProperty pprop:notAutomatic ;
     lv2:portProperty pprop:expensive ;
     lv2:portProperty lv2:integer ;
-    lv2:portProperty lv2:enumeration ;
     lv2:default 8192 ;
     lv2:minimum 1024 ;
     lv2:maximum 65536 ;
-    lv2:scalePoint [ rdfs:label "4 KB",
-      "4 Ko"@fr;
-      rdf:value 1024
-    ] ;
-    lv2:scalePoint [ rdfs:label "8 KB",
-      "8 Ko"@fr;
-      rdf:value 2048
-    ] ;
-    lv2:scalePoint [ rdfs:label "16 KB",
-      "16 Ko"@fr;
-      rdf:value 4096
-    ] ;
-    lv2:scalePoint [ rdfs:label "32 KB",
-      "32 Ko"@fr;
-      rdf:value 8192
-    ] ;
-    lv2:scalePoint [ rdfs:label "64 KB",
-      "64 Ko"@fr;
-      rdf:value 16384
-    ] ;
-    lv2:scalePoint [ rdfs:label "128 KB",
-      "128 Ko"@fr;
-      rdf:value 32768
-    ] ;
-    lv2:scalePoint [ rdfs:label "256 KB",
-      "256 Ko"@fr;
-      rdf:value 65536
-    ] ;
   ] , [
     a lv2:InputPort, lv2:ControlPort ;
     lv2:index 8 ;
@@ -637,75 +561,24 @@ hmi:WidgetControl a lv2:Feature .
     lv2:portProperty pprop:notAutomatic ;
     lv2:portProperty pprop:expensive ;
     lv2:portProperty lv2:integer ;
-    lv2:portProperty lv2:enumeration ;
     lv2:default 64 ;
     lv2:minimum 8 ;
     lv2:maximum 256 ;
-    lv2:scalePoint [ rdfs:label "8 voices",
-      "8 voix"@fr ,
-      "8 Voci"@it;
-      rdf:value 8
-    ] ;
-    lv2:scalePoint [ rdfs:label "16 voices",
-      "16 voix"@fr ,
-      "16 Voci"@it;
-      rdf:value 16
-    ] ;
-    lv2:scalePoint [ rdfs:label "32 voices",
-      "32 voix"@fr ,
-      "32 Voci"@it;
-      rdf:value 32
-    ] ;
-    lv2:scalePoint [ rdfs:label "64 voices",
-      "64 voix"@fr ,
-      "64 Voci"@it;
-      rdf:value 64
-    ] ;
-    lv2:scalePoint [ rdfs:label "128 voices",
-      "128 voix"@fr ,
-      "128 Voci"@it;
-      rdf:value 128
-    ] ;
-    lv2:scalePoint [ rdfs:label "256 voices",
-      "256 voix"@fr ,
-      "256 Voci"@it;
-      rdf:value 256
-    ] ;
   ] , [
     a lv2:InputPort, lv2:ControlPort ;
     lv2:index 20 ;
     lv2:symbol "oversampling" ;
-    lv2:name "Oversampling factor",
-      "Facteur de suréchantillonnage"@fr ,
-      "Fattore Sovracampionamento"@it ;
+    lv2:name "Oversampling factor (unused)",
+      "Facteur de suréchantillonnage (inutilisé)"@fr ,
+      "Fattore Sovracampionamento (inutilizzato)"@it ;
     pg:group <@SFIZZ1_URI@#config> ;
     lv2:portProperty pprop:notAutomatic ;
     lv2:portProperty pprop:expensive ;
     lv2:portProperty lv2:integer ;
-    lv2:portProperty lv2:enumeration ;
+    lv2:portProperty pprop:notOnGUI ;
     lv2:default 1 ;
     lv2:minimum 1 ;
     lv2:maximum 8 ;
-    lv2:scalePoint [ rdfs:label "x1 oversampling",
-      "suréchantillonnage x1"@fr ,
-      "x1 Sovracampionamento"@it;
-      rdf:value 1
-    ] ;
-    lv2:scalePoint [ rdfs:label "x2 oversampling",
-      "suréchantillonnage x2"@fr ,
-      "x2 Sovracampionamento"@it;
-      rdf:value 2
-    ] ;
-    lv2:scalePoint [ rdfs:label "x4 oversampling",
-      "suréchantillonnage x4"@fr ,
-      "x4 Sovracampionamento"@it;
-      rdf:value 4
-    ] ;
-    lv2:scalePoint [ rdfs:label "x8 oversampling",
-      "suréchantillonnage x8"@fr ,
-      "x8 Sovracampionamento"@it;
-      rdf:value 8
-    ] ;
   ] , [
     a lv2:InputPort, lv2:ControlPort ;
     lv2:index 21 ;
@@ -717,38 +590,9 @@ hmi:WidgetControl a lv2:Feature .
     lv2:portProperty pprop:notAutomatic ;
     lv2:portProperty pprop:expensive ;
     lv2:portProperty lv2:integer ;
-    lv2:portProperty lv2:enumeration ;
     lv2:default 8192 ;
     lv2:minimum 1024 ;
     lv2:maximum 65536 ;
-    lv2:scalePoint [ rdfs:label "4 KB",
-      "4 Ko"@fr;
-      rdf:value 1024
-    ] ;
-    lv2:scalePoint [ rdfs:label "8 KB",
-      "8 Ko"@fr;
-      rdf:value 2048
-    ] ;
-    lv2:scalePoint [ rdfs:label "16 KB",
-      "16 Ko"@fr;
-      rdf:value 4096
-    ] ;
-    lv2:scalePoint [ rdfs:label "32 KB",
-      "32 Ko"@fr;
-      rdf:value 8192
-    ] ;
-    lv2:scalePoint [ rdfs:label "64 KB",
-      "64 Ko"@fr;
-      rdf:value 16384
-    ] ;
-    lv2:scalePoint [ rdfs:label "128 KB",
-      "128 Ko"@fr;
-      rdf:value 32768
-    ] ;
-    lv2:scalePoint [ rdfs:label "256 KB",
-      "256 Ko"@fr;
-      rdf:value 65536
-    ] ;
   ] , [
     a lv2:InputPort, lv2:ControlPort ;
     lv2:index 22 ;
