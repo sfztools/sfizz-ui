@@ -105,9 +105,6 @@ target_link_libraries(plugins_editor PRIVATE
 target_compile_definitions(plugins_editor PRIVATE
     "SFIZZ_VERSION=\"${CMAKE_PROJECT_VERSION}\"")
 if(APPLE)
-    find_library(APPLE_APPKIT_LIBRARY "AppKit")
-    find_library(APPLE_CORESERVICES_LIBRARY "CoreServices")
-    find_library(APPLE_FOUNDATION_LIBRARY "Foundation")
     target_sources(plugins_editor PRIVATE
         src/editor/NativeHelpers.mm
         src/editor/VSTGUIHelpers.mm)
