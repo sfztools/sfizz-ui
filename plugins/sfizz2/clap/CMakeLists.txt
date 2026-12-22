@@ -99,9 +99,11 @@ foreach(_format ${SFIZZ2_CLAP_FORMATS})
     set_target_properties(${_target} PROPERTIES
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
-        LIBRARY_OUTPUT_DIRECTORY "${_dir}/$<0:>")
-    foreach(_config DEBUG RELEASE)
-        set_property(TARGET ${_target} PROPERTY LIBRARY_OUTPUT_DIRECTORY_${_config})
+        LIBRARY_OUTPUT_DIRECTORY "${_dir}")
+    # No generator expression, because clap-wrapper runs commands in this directory
+    foreach(_config Debug Release ${CMAKE_BUILD_TYPE} ${CMAKE_CONFIGURATION_TYPES})
+        string(TOUPPER "${_config}" _config)
+        set_property(TARGET ${_target} PROPERTY LIBRARY_OUTPUT_DIRECTORY_${_config} "${_dir}")
     endforeach()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set(_version_script "${CMAKE_CURRENT_SOURCE_DIR}/plugin.version")
