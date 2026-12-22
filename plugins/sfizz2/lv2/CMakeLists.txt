@@ -138,12 +138,18 @@ function(write_controllers_ttl file namespace first)
     file(WRITE "${file}" "${_text}")
 endfunction()
 
+# The optional last argument is the plugin which replaces this one. lilv only
+# looks for it in the manifest.
 function(add_to_manifest uri files)
+    set(_replaced_by "")
+    if(ARGC GREATER 2)
+        set(_replaced_by " ;\n    dct:isReplacedBy <${ARGV2}>")
+    endif()
     string(APPEND SFIZZ2_MANIFEST "
 <${uri}>
     a lv2:Plugin ;
     lv2:binary <Contents/Binary/sfizz${CMAKE_SHARED_MODULE_SUFFIX}> ;
-    rdfs:seeAlso ${files} .
+    rdfs:seeAlso ${files}${_replaced_by} .
 ")
     set(SFIZZ2_MANIFEST "${SFIZZ2_MANIFEST}" PARENT_SCOPE)
 endfunction()
@@ -154,7 +160,8 @@ if(_old_ttl)
 endif()
 set(OUTPUT_GROUPS "")
 set(SFIZZ2_PLUGINS "")
-set(SFIZZ2_MANIFEST "@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+set(SFIZZ2_MANIFEST "@prefix dct:  <http://purl.org/dc/terms/> .
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 ")
 add_sfizz2_ttl("${SFIZZ2_URI}" "sfizz" "SFZ sampler" 1)
@@ -172,8 +179,8 @@ else()
         "${SFIZZ1_URI}" 128 "${SFIZZ1_URI}" "${SFIZZ1_URI}-multi")
     add_to_manifest("${SFIZZ2_URI}" "<sfizz-2.ttl>, <sfizz-2-controllers.ttl>")
     add_to_manifest("${SFIZZ2_URI}-multi" "<sfizz-2.ttl>, <sfizz-2-controllers.ttl>")
-    add_to_manifest("${SFIZZ1_URI}" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>")
-    add_to_manifest("${SFIZZ1_URI}-multi" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>")
+    add_to_manifest("${SFIZZ1_URI}" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}")
+    add_to_manifest("${SFIZZ1_URI}-multi" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}-multi")
 endif()
 configure_ttl(_sfizz2 sfizz-2.ttl.in)
 file(WRITE "${SFIZZ2_BUNDLE_DIR}/sfizz-2.ttl" "${_sfizz2}")
