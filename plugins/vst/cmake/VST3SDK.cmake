@@ -69,12 +69,9 @@ if(MINGW)
     target_compile_definitions(vst3sdk PUBLIC
         "_NATIVE_WCHAR_T_DEFINED=1" "__wchar_t=wchar_t")
 endif()
-set(_vst_release_build_types MinSizeRel Release RelWithDebInfo)
-if(CMAKE_BUILD_TYPE IN_LIST _vst_release_build_types)
-    target_compile_definitions(vst3sdk PUBLIC "RELEASE")
-else()
-    target_compile_definitions(vst3sdk PUBLIC "DEVELOPMENT")
-endif()
+# CMAKE_BUILD_TYPE is empty with multi-config generators, which presets use
+target_compile_definitions(vst3sdk PUBLIC
+    "$<IF:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,RELEASE,DEVELOPMENT>")
 
 function(plugin_add_vst3sdk NAME)
     target_link_libraries("${NAME}" PRIVATE vst3sdk)

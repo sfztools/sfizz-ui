@@ -227,13 +227,9 @@ else()
     endif()
 endif()
 
-if(${CMAKE_BUILD_TYPE} MATCHES "Debug")
-    target_compile_definitions(plugins_vstgui PUBLIC "DEVELOPMENT")
-endif()
-
-if(${CMAKE_BUILD_TYPE} MATCHES "Release")
-    target_compile_definitions(plugins_vstgui PUBLIC "RELEASE")
-endif()
+# CMAKE_BUILD_TYPE is empty with multi-config generators, which presets use
+target_compile_definitions(plugins_vstgui PUBLIC
+    "$<IF:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,RELEASE,DEVELOPMENT>")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     # Windows 10 RS2 DDI for custom fonts
