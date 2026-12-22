@@ -15,6 +15,7 @@ on:
       - '*'
 env:
   build_type: Release
+  pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
 
 # defaults:
 # shell: pwsh on windows, bash all the rest
@@ -109,15 +110,26 @@ jobs:
           libxkbcommon-dev
           libxkbcommon-x11-dev
           ninja-build
+          xvfb
         )
         sudo apt-get update && sudo apt-get install ${packages[@]} ${lv2lint_packages[@]}
         pip3 install meson --break-system-packages
     - name: Configure CMake
       run: |
-        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON
+        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
+    - name: Run tests
+      run: ctest --test-dir build/linux -C ${{ env.build_type }} --output-on-failure
+    - name: Validate VST3
+      run: |
+        curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
+        unzip -q pluginval.zip -d pluginval
+        # VSTGUI crashes on X11 when the editor is opened a second time, so the
+        # GUI tests can't pass. Enable them when VSTGUI is replaced.
+        xvfb-run pluginval/pluginval --validate-in-process --skip-gui-tests \
+          --validate build/linux/sfizz.vst3
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
       run: |
@@ -159,7 +171,7 @@ jobs:
     - name: Configure CMake
       # No system dependencies here: Homebrew libraries are single-architecture
       # and can't be linked into universal binaries.
-      run: cmake --preset macos-universal
+      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset macos-universal-release --parallel 2 --verbose
@@ -172,6 +184,14 @@ jobs:
         sudo cp -r ./sfizz.component /Library/Audio/Plug-Ins/Components/
         sudo killall -9 AudioComponentRegistrar || true # may not be running
         auval -v aumu samp Sfzt
+    - name: Run tests # after installing the AU, which its test needs
+      run: ctest --test-dir build/macos-universal -C ${{ env.build_type }} --output-on-failure
+    - name: Validate VST3
+      run: |
+        curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_macOS.zip
+        unzip -q pluginval.zip -d pluginval
+        pluginval/pluginval.app/Contents/MacOS/pluginval \
+          --validate-in-process --validate build/macos-universal/sfizz.vst3
     - name: Package bundles
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       run: ./scripts/package-osx-bundles.sh build/macos-universal
@@ -244,15 +264,17 @@ jobs:
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       run: |
-        cmake --preset ${{ matrix.preset }}
+        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
+    - name: Run tests
+      run: ctest --test-dir build/${{ matrix.preset }} -C ${{ env.build_type }} --output-on-failure
     - name: Install pluginval
       if: ${{ matrix.platform == 'x64' }}
       run: |
         Invoke-WebRequest `
-          https://github.com/Tracktion/pluginval/releases/download/latest_release/pluginval_Windows.zip `
+          ${{ env.pluginval_url }}/pluginval_Windows.zip `
           -OutFile pluginval.zip
         Expand-Archive pluginval.zip -DestinationPath pluginval
         echo "$(Get-Location)\pluginval" | Out-File `
