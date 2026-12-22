@@ -50,6 +50,7 @@ CPMAddPackage(
     OPTIONS
         "VISAGE_BUILD_EXAMPLES OFF"
         "VISAGE_BUILD_TESTS OFF"
+        "VISAGE_WAYLAND OFF" # plugin windows are always X11 windows on Linux
 )
 CPMAddPackage(NAME clap GITHUB_REPOSITORY free-audio/clap GIT_TAG 195b42a004144fab0b3cf95e9c067187d15365b7 # 1.2.10
     EXCLUDE_FROM_ALL YES SYSTEM YES)
