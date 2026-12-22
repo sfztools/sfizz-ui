@@ -3,11 +3,14 @@
 
 set -e
 
-if [ -d build ]; then
-  cd build
+build_dir="${1:-build}"
+
+if [ -d "$build_dir" ]; then
+  cd "$build_dir"
 else
-  echo "Please run this script from the root folder"
-  exit
+  echo "Build directory not found: $build_dir" >&2
+  echo "Usage: $0 [build directory]" >&2
+  exit 1
 fi
 
 rm -rf au
@@ -36,5 +39,3 @@ pkgbuild \
   --install-location "/Library/Audio/Plug-Ins/VST3/" \
   --root "${PWD}/vst3/" \
   sfz-tools-sfizz-vst3-bundle.pkg
-
-cd ..
