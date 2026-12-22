@@ -344,6 +344,11 @@ bool testParameters()
     CHECK(!std::strcmp(info.name, "Tone (CC 20)"));
     CHECK(host.info(kCC0 + 511, info));
     CHECK(!std::strcmp(info.name, "Controller 511"));
+    CHECK(info.default_value == 0.0);
+    CHECK(host.load(writeFile("default.sfz", "<control> set_hdcc20=0.25\n<region> sample=*sine volume_oncc20=-40\n")));
+    CHECK(host.info(kCC0 + 20, info));
+    CHECK(info.default_value == 0.25 && host.value(kCC0 + 20) == 0.25);
+    CHECK(host.load(sineSfz()));
     CHECK(!host.info(kUnused, info));
 
     CHECK(host.noteName->count(host.plugin) == 1);

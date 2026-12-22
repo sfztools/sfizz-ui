@@ -15,7 +15,8 @@ on:
       - '*'
 env:
   build_type: Release
-  clap_validator_url: https://github.com/free-audio/clap-validator/releases/download/0.3.2
+  clap_validator_url: https://github.com/free-audio/clap-validator.git
+  clap_validator_version: 0.4.1
   pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
 
 # defaults:
@@ -135,8 +136,10 @@ jobs:
           --validate build/linux/sfizz-2/sfizz.vst3
     - name: Validate CLAP
       run: |
-        curl -fsSL ${{ env.clap_validator_url }}/clap-validator-0.3.2-ubuntu-18.04.tar.gz | tar xz
-        ./clap-validator validate --only-failed build/linux/sfizz-2/sfizz.clap
+        git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
+        git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
+        cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+        clap-validator/target/release/clap-validator validate --only-failed build/linux/sfizz-2/sfizz.clap
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
       run: |
@@ -228,8 +231,10 @@ jobs:
           --validate-in-process --strictness-level 8 --validate build/macos-universal/sfizz-2/sfizz.vst3
     - name: Validate CLAP
       run: |
-        curl -fsSL ${{ env.clap_validator_url }}/clap-validator-0.3.2-macos-universal.tar.gz | tar xz
-        binaries/clap-validator validate --only-failed build/macos-universal/sfizz-2/sfizz.clap
+        git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
+        git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
+        cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+        clap-validator/target/release/clap-validator validate --only-failed build/macos-universal/sfizz-2/sfizz.clap
     - name: Upload the plugins of sfizz 2
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
@@ -336,9 +341,13 @@ jobs:
     - name: Validate CLAP
       if: ${{ matrix.platform == 'x64' }}
       run: |
-        Invoke-WebRequest ${{ env.clap_validator_url }}/clap-validator-0.3.2-windows.zip -OutFile clap-validator.zip
-        Expand-Archive clap-validator.zip -DestinationPath clap-validator
-        .\clap-validator\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz-2\sfizz.clap
+        git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz-2\sfizz.clap
     - name: Upload the plugins of sfizz 2
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7

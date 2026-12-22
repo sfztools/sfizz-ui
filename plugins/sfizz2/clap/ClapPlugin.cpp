@@ -385,7 +385,14 @@ bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcep
         copyText(info->module, "Controllers");
     info->min_value = hostValue(parameter, parameter.min);
     info->max_value = hostValue(parameter, parameter.max);
-    info->default_value = hostValue(parameter, parameter.fallback);
+    double fallback = parameter.fallback;
+    if (parameter.kind == Kind::Controller) {
+        const auto instrument = core_->description();
+        const auto cc = static_cast<size_t>(parameter.target);
+        if (instrument->ccUsed.test(cc))
+            fallback = std::clamp<double>(instrument->ccDefault[cc], parameter.min, parameter.max);
+    }
+    info->default_value = hostValue(parameter, fallback);
     return true;
 }
 

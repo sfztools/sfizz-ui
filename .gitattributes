@@ -32,3 +32,4 @@ appveyor.yml export-ignore
 /external/simde/*.toml export-ignore
 /tests/sessions/** -text
 /cmake/patches/** -text
+/tests/patches/** -text

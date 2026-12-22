@@ -43,3 +43,6 @@ differences and update the expected VST3 results with:
 build/linux/tests/Release/vst3_sessions_test build/linux/sfizz.vst3 tests/sessions tests/sessions/vst3 --update
 build/linux/tests/Release/sfizz2_vst3_sessions_test build/linux/sfizz-2/sfizz.vst3 tests/sessions tests/sessions/vst3-sfizz2 --update
 ```
+
+`patches` has a fix for clap-validator, which only accepts the locations of
+presets that start with `/`, so not those of Windows. The CI builds it with this.
