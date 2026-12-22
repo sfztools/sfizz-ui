@@ -75,6 +75,11 @@ if(APPLE)
     target_compile_definitions(sfizz2_auv2 PRIVATE SFIZZ2_FORMAT=kAuFormat)
 endif()
 
+# 32-bit Windows decorates the names of the exported functions without this
+if(WIN32)
+    target_sources(sfizz2_vst3 PRIVATE "${PROJECT_SOURCE_DIR}/plugins/vst/vst3.def")
+endif()
+
 # The same place whatever the generator and the configuration
 if(APPLE)
     set(_vst3_dir "${SFIZZ2_CLAP_DIR}")
