@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Controller State</key>
+	<data>
+	</data>
+	<key>Processor State</key>
+	<data>
+	BQAAAAAAAAAMAAAAc2Vzc2lvbi5zZnoAAADAwCAAAAABAAAAAEAAAAwAAABzZXNzaW9u
+	LnNjbAA+AAAAAADdQwAAAD8DAAAAAgAAAAkAAAABAAAAAQAZAAAABQAAAAcAAAAgPwoA
+	AADAPhQAAABAPxUAAACAPiwBAAAAPw==
+	</data>
+	<key>data</key>
+	<data>
+	</data>
+	<key>manufacturer</key>
+	<integer>1399224948</integer>
+	<key>name</key>
+	<string>session</string>
+	<key>subtype</key>
+	<integer>1935764848</integer>
+	<key>type</key>
+	<integer>1635085685</integer>
+	<key>version</key>
+	<integer>0</integer>
+</dict>
+</plist>
