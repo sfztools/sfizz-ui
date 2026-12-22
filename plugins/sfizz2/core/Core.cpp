@@ -823,7 +823,7 @@ void Core::setState(const State& state)
 
     // Values set by the host stay when a file is loaded again: load another one
     // first, so that the controllers missing in the state get their default.
-    sfizz_load_string(synth_, "empty.sfz", "");
+    sfizz_load_string(synth_, "empty.sfz", "<region> sample=*silence");
     for (std::atomic<float>& value : ccValues_)
         value.store(0.0f, std::memory_order_relaxed);
     for (FileKind kind : kAllFiles) {
