@@ -134,8 +134,9 @@ jobs:
     steps:
     - name: Set install_name
       run: |
-        ghref=${{ github.ref_name }}
-        echo "install_name=sfizz-${ghref//'/'/'-'}-macos" >> "$GITHUB_ENV"
+        # macOS has bash 3.2, where quotes in ${name//'/'/'-'} are not removed
+        ref_name=$(echo "$GITHUB_REF_NAME" | tr / -)
+        echo "install_name=sfizz-$ref_name-macos" >> "$GITHUB_ENV"
     - name: Show summary
       run: |
         echo "install_name: ${{ env.install_name }}"
