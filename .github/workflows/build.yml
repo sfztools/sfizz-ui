@@ -24,16 +24,16 @@ jobs:
   clang_tidy:
     name: Clang Tidy
     if: false # DISABLED: needs rework for CPM dependency structure
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Set CPM cache path
       run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
     - name: Cache CPM dependencies
       id: cpm-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
         key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
@@ -61,16 +61,16 @@ jobs:
       run: ./scripts/run_clang_tidy.sh
 
   build_for_linux:
-    name: Linux Ubuntu 24.04
-    runs-on: ubuntu-24.04
+    name: Linux Ubuntu 26.04
+    runs-on: ubuntu-26.04
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Set CPM cache path
       run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
     - name: Cache CPM dependencies
       id: cpm-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
         key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
@@ -78,13 +78,13 @@ jobs:
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Checkout lv2lint
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: sfztools/lv2lint
         path: lv2lint
         ref: '0.16.2'
     - name: Python Setup # lv2lint
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: '3.12'
     - name: Install dependencies
@@ -129,8 +129,8 @@ jobs:
       run: lv2lint -I build/linux/sfizz.lv2 "http://sfztools.github.io/sfizz"
 
   build_for_macos:
-    name: macOS 13
-    runs-on: macos-13
+    name: macOS 26
+    runs-on: macos-26
     steps:
     - name: Set install_name
       run: |
@@ -143,16 +143,13 @@ jobs:
         cmake --version
         gcc -v
         xcodebuild -version
-    - name: Install dependencies
-      if: ${{ github.ref_type == 'branch' }}
-      run: brew install abseil
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Set CPM cache path
       run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
     - name: Cache CPM dependencies
       id: cpm-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
         key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
@@ -160,12 +157,9 @@ jobs:
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
-      run: |
-        extra_args=()
-        if [[ ${{ github.ref_type }} == 'branch' ]]; then
-          extra_args+=("-DSFIZZ_USE_SYSTEM_DEPS=ON")
-        fi
-        cmake --preset macos-universal ${extra_args[@]}
+      # No system dependencies here: Homebrew libraries are single-architecture
+      # and can't be linked into universal binaries.
+      run: cmake --preset macos-universal
     - name: Build
       run: |
         cmake --build --preset macos-universal-release --parallel 2 --verbose
@@ -176,11 +170,11 @@ jobs:
       # https://gist.github.com/olilarkin/8f378d212b0a59944d84f9f47061d70f#v2-audiounits
       run: |
         sudo cp -r ./sfizz.component /Library/Audio/Plug-Ins/Components/
-        sudo killall -9 AudioComponentRegistrar
+        sudo killall -9 AudioComponentRegistrar || true # may not be running
         auval -v aumu samp Sfzt
     - name: Package bundles
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      run: ./scripts/package-osx-bundles.sh
+      run: ./scripts/package-osx-bundles.sh build/macos-universal
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       working-directory: ${{ github.workspace }}/build/macos-universal
@@ -195,14 +189,14 @@ jobs:
         productbuild "${options[@]}"
     - name: Upload
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: macOS package
         path: "${{ github.workspace }}/build/macos-universal/${{ env.install_name }}.pkg"
 
   build_for_windows:
-    name: Windows 2022
-    runs-on: windows-2022
+    name: Windows 2025
+    runs-on: windows-2025
     strategy:
       matrix:
         include:
@@ -227,7 +221,7 @@ jobs:
       run: |
         echo "install_name: $env:install_name"
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Setup MSVC developer prompt
       uses: ilammy/msvc-dev-cmd@v1
       with:
@@ -241,7 +235,7 @@ jobs:
       run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "${env:GITHUB_ENV}"
     - name: Cache CPM dependencies
       id: cpm-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
         key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
@@ -276,7 +270,7 @@ jobs:
       run: iscc /O"." /F"${{ env.install_name }}" /dARCH="${{ matrix.platform }}" innosetup.iss
     - name: Upload
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.pkg_platform }} installer
         path: "${{ github.workspace }}/build/${{ matrix.preset }}/${{ env.install_name }}.exe"
@@ -284,52 +278,50 @@ jobs:
   archive_source_code:
     if: ${{ github.ref_type == 'tag' }}
     name: Source code archive
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     env:
       install_name: sfizz-${{ github.ref_name }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
-    - name: Install dependencies
-      run: |
-        sudo apt-get update && sudo apt-get install python3-pip
-        sudo pip install git-archive-all
+      uses: actions/checkout@v7
     - name: Archive source code
       run: |
-        git-archive-all \
+        git archive \
+          --format=tar.gz -9 \
           --prefix="${{ env.install_name }}/" \
-          -9 "${{ github.workspace }}/${{ env.install_name }}.tar.gz"
+          --output="${{ github.workspace }}/${{ env.install_name }}.tar.gz" \
+          HEAD
     - name: Upload
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: Source code tarball
         path: "${{ github.workspace }}/${{ env.install_name }}.tar.gz"
 
   deploy:
     if: ${{ github.ref_type == 'tag' }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     needs:
       - build_for_macos
       - build_for_windows
       - archive_source_code
     steps:
       - name: macOS download
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: macOS package
 
       - name: Windows 32 download
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Win32 installer
 
       - name: Windows 64 download
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Win64 installer
 
       - name: Source code download
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Source code tarball
 
@@ -337,7 +329,7 @@ jobs:
         run: ls -lR
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
