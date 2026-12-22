@@ -2,7 +2,4 @@ Volume = -6.0 dB
 Polyphony = 32
 Oversampling (unused) = 1
 Preload size = 16384
-Expression (CC 11) = 1.000
-Cutoff (CC 20) = 0.252
-Release (CC 21) = 0.126
 Legacy levels = On

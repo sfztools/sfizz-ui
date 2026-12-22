@@ -12,7 +12,6 @@ Freewheeling oscillator quality = 1
 Sustain cancels release = On
 Volume (CC 7) = 0.625
 Pan (CC 10) = 0.375
-Expression (CC 11) = 1.000
 Cutoff (CC 20) = 0.750
 Release (CC 21) = 0.250
 Controller 300 = 0.500

@@ -13,6 +13,8 @@ endif()
 set(CLAP_SDK_ROOT "${clap_SOURCE_DIR}")
 set(VST3_SDK_ROOT "${vst3sdk_SOURCE_DIR}")
 set(AUDIOUNIT_SDK_ROOT "${AudioUnitSDK_SOURCE_DIR}")
+# It keeps the first one in the cache, even after a change of version or patches
+set(CLAP_WRAPPER_CMAKE_CURRENT_SOURCE_DIR "${clap-wrapper_SOURCE_DIR}" CACHE STRING "" FORCE)
 add_subdirectory("${clap-wrapper_SOURCE_DIR}" clap-wrapper EXCLUDE_FROM_ALL)
 if(NOT MSVC)
     # New compilers find new warnings
