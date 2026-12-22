@@ -135,17 +135,24 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
             memcpy(bits.data(), arg.b->data, size);
         };
 
+        // Counts are 32 or 64-bit integers, depending on the version of the library
+        auto isCount = [](const char* sig) { return !strcmp(sig, "i") || !strcmp(sig, "h"); };
+        auto toCount = [](const char* sig, const sfizz_arg_t& arg)
+        {
+            return static_cast<uint32_t>(sig[0] == 'h' ? arg.h : arg.i);
+        };
+
         //
-        if (Messages::matchOSC("/num_regions", path, indices) && !strcmp(sig, "i"))
-            desc.numRegions = uint32_t(args[0].i);
-        else if (Messages::matchOSC("/num_groups", path, indices) && !strcmp(sig, "i"))
-            desc.numGroups = uint32_t(args[0].i);
-        else if (Messages::matchOSC("/num_masters", path, indices) && !strcmp(sig, "i"))
-            desc.numMasters = uint32_t(args[0].i);
-        else if (Messages::matchOSC("/num_curves", path, indices) && !strcmp(sig, "i"))
-            desc.numCurves = uint32_t(args[0].i);
-        else if (Messages::matchOSC("/num_samples", path, indices) && !strcmp(sig, "i"))
-            desc.numSamples = uint32_t(args[0].i);
+        if (Messages::matchOSC("/num_regions", path, indices) && isCount(sig))
+            desc.numRegions = toCount(sig, args[0]);
+        else if (Messages::matchOSC("/num_groups", path, indices) && isCount(sig))
+            desc.numGroups = toCount(sig, args[0]);
+        else if (Messages::matchOSC("/num_masters", path, indices) && isCount(sig))
+            desc.numMasters = toCount(sig, args[0]);
+        else if (Messages::matchOSC("/num_curves", path, indices) && isCount(sig))
+            desc.numCurves = toCount(sig, args[0]);
+        else if (Messages::matchOSC("/num_samples", path, indices) && isCount(sig))
+            desc.numSamples = toCount(sig, args[0]);
         else if (Messages::matchOSC("/root_path", path, indices) && !strcmp(sig, "s"))
             desc.rootPath = args[0].s;
         else if (Messages::matchOSC("/image", path, indices) && !strcmp(sig, "s"))

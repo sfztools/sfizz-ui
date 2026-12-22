@@ -110,7 +110,7 @@ foreach(_format ${SFIZZ2_CLAP_FORMATS})
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set(_version_script "${CMAKE_CURRENT_SOURCE_DIR}/plugin.version")
         target_link_options(${_target} PRIVATE "-Wl,--version-script=${_version_script}"
-            -static-libstdc++ -static-libgcc "-Wl,--exclude-libs,ALL")
+            -static-libstdc++ -static-libgcc)
         set_property(TARGET ${_target} APPEND PROPERTY LINK_DEPENDS "${_version_script}")
     endif()
     if(MINGW)

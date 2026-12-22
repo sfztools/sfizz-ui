@@ -130,6 +130,11 @@ private:
 
 namespace {
 
+    std::string count(unsigned number, const char* noun)
+    {
+        return grouped(number) + " " + noun + (number == 1 ? "" : "s");
+    }
+
     class About final : public Popup {
     public:
         static constexpr float kWidth = 300.0f;
@@ -244,7 +249,7 @@ void TitleBar::layout()
 void TitleBar::paint(Canvas& canvas)
 {
     canvas.setColor(theme().secondaryText);
-    drawText(canvas, grouped(context_.instrument->numRegions) + " regions   " + grouped(context_.instrument->numSamples) + " samples",
+    drawText(canvas, count(context_.instrument->numRegions, "region") + "   " + count(context_.instrument->numSamples, "sample"),
         Weight::Regular, 12, Align::kRight, w() - 144 - 220, 0, 220, h() - 1);
     canvas.setColor(theme().separator);
     canvas.fill(0, h() - 1, w(), 1);

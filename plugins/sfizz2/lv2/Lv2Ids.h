@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include <cstdint>
 
 #define SFIZZ2_URI "https://sfztools.github.io/plugins/sfizz-2"
 #define SFIZZ2_MULTI_URI SFIZZ2_URI "-multi"
@@ -33,3 +34,14 @@
 #define SFIZZ1__scalaFile SFIZZ1_URI ":tuningfile"
 #define SFIZZ1__description SFIZZ1_URI ":description"
 #define SFIZZ1__lastKeyswitch SFIZZ1_URI ":last_keyswitch"
+
+namespace sfizz2 {
+
+/// Header of a part of the description of the instrument, for the UI
+struct DescriptionPart {
+    uint32_t serial; // of the description
+    uint32_t total; // size of the whole
+    uint32_t offset; // of this part
+};
+
+} // namespace sfizz2

@@ -155,11 +155,4 @@ struct Properties {
     }
 };
 
-/// Header of a part of the description of the instrument, for the UI
-struct DescriptionPart {
-    uint32_t serial; // of the description
-    uint32_t total; // size of the whole
-    uint32_t offset; // of this part
-};
-
 } // namespace sfizz2

@@ -72,8 +72,9 @@ bool ControlsPanel::shows(const InstrumentDescription& instrument, int cc)
 {
     const auto index = static_cast<size_t>(cc);
     // The output row has the volume and the pan, which every instrument uses.
-    // Those with a label are likely to have another role.
-    if ((cc == 7 || cc == 10) && instrument.ccLabel[index].empty())
+    // Those with another label than the default are likely to have another role.
+    const std::string& label = instrument.ccLabel[index];
+    if ((cc == 7 && (label.empty() || label == "Volume")) || (cc == 10 && (label.empty() || label == "Pan")))
         return false;
     return instrument.ccUsed.test(index);
 }

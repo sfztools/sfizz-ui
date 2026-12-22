@@ -1079,7 +1079,20 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
 
     host.patch_set_number(host.urid(SFIZZ2__uiActive), 1.0f);
     host.run(128);
+    const LV2_Atom* part = host.output_atom(SFIZZ2__DescriptionPart);
+    CHECK(part && part->size > sizeof(sfizz2::DescriptionPart));
+    sfizz2::DescriptionPart header;
+    std::memcpy(&header, LV2_ATOM_BODY_CONST(part), sizeof(header));
+    CHECK(header.offset == 0 && header.total == part->size - sizeof(header));
+
     host.note_on(0, 60);
+    host.run(128);
+    const LV2_Atom* keys = host.output_atom(SFIZZ2__KeysDown);
+    uint64_t masks[2] {};
+    CHECK(keys && keys->size == sizeof(masks));
+    std::memcpy(masks, LV2_ATOM_BODY_CONST(keys), sizeof(masks));
+    CHECK(masks[0] == uint64_t(1) << 60 && masks[1] == 0);
+    CHECK(!host.output_atom(SFIZZ2__DescriptionPart)); // only when it changes
     for (int b = 0; b < 20; ++b)
         host.run(128);
     host.atom(0, SFIZZ2__OSCBlob, query, sizeof(query));
@@ -1089,7 +1102,12 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
     CHECK(!std::strcmp(static_cast<const char*>(LV2_ATOM_BODY_CONST(reply)), "/num_regions"));
     CHECK(static_cast<const uint8_t*>(LV2_ATOM_BODY_CONST(reply))[27] == 2);
 
-    const LV2_Atom* levels = host.output_atom(SFIZZ2__AudioLevels);
+    // These are sent about 30 times per second
+    const LV2_Atom* levels = nullptr;
+    for (int b = 0; b < 20 && !levels; ++b) {
+        host.run(128);
+        levels = host.output_atom(SFIZZ2__AudioLevels);
+    }
     CHECK(levels && levels->size == sizeof(LV2_Atom_Vector_Body) + 2 * sizeof(float));
     const auto* values = reinterpret_cast<const float*>(static_cast<const LV2_Atom_Vector_Body*>(LV2_ATOM_BODY_CONST(levels)) + 1);
     CHECK(values[0] > 0.01f && values[1] > 0.01f);

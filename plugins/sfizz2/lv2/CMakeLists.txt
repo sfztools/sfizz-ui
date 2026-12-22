@@ -63,7 +63,7 @@ if(SFIZZ2_LV2_UI)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set(_version_script "${PROJECT_SOURCE_DIR}/plugins/lv2/lv2ui.version")
         target_link_options(sfizz2_lv2_ui PRIVATE "-Wl,--version-script=${_version_script}"
-            -static-libstdc++ -static-libgcc "-Wl,--exclude-libs,ALL")
+            -static-libstdc++ -static-libgcc)
         set_target_properties(sfizz2_lv2_ui PROPERTIES LINK_DEPENDS "${_version_script}")
     endif()
     if(MINGW)

@@ -107,10 +107,14 @@ jobs:
           libx11-xcb-dev
           libxcb-cursor-dev
           libxcb-keysyms1-dev
+          libxcb-present-dev
           libxcb-util-dev
           libxcb-xkb-dev
+          libxcursor-dev
           libxkbcommon-dev
           libxkbcommon-x11-dev
+          libxrandr-dev
+          mesa-vulkan-drivers
           ninja-build
           xvfb
         )
@@ -139,7 +143,7 @@ jobs:
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
-        clap-validator/target/release/clap-validator validate --only-failed build/linux/sfizz-2/sfizz.clap
+        xvfb-run clap-validator/target/release/clap-validator validate --only-failed build/linux/sfizz-2/sfizz.clap
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
       run: |
@@ -194,6 +198,8 @@ jobs:
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+    - name: Install the Metal compiler # for the UI
+      run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
     - name: Configure CMake
       # No system dependencies here: Homebrew libraries are single-architecture
       # and can't be linked into universal binaries.
