@@ -36,6 +36,8 @@ include(OptionEx)
 option_ex(PLUGIN_AU                "Enable AU plug-in build" APPLE)
 option_ex(PLUGIN_LV2               "Enable LV2 plug-in build" ON)
 option_ex(PLUGIN_LV2_UI            "Enable LV2 plug-in user interface" ON)
+option_ex(PLUGIN_SFIZZ2_LV2         "Enable the LV2 plug-in of sfizz 2 (in development)" OFF)
+option_ex(SFIZZ2_LV2_MOD           "Only describe what is useful to MOD devices in the LV2 plug-in of sfizz 2" OFF)
 option_ex(PLUGIN_PUREDATA          "Enable Puredata plug-in build" OFF)
 option_ex(PLUGIN_VST2              "Enable VST2 plug-in build (unsupported)" OFF)
 option_ex(PLUGIN_VST3              "Enable VST3 plug-in build" ON)
@@ -51,13 +53,20 @@ option_ex(SFIZZ_CMAKE_USE_EMPTY_SOURCE_GROUPS "Use CMake source_group by passing
 
 set(MIDI_CC_COUNT 512 CACHE STRING "Maximum amount of Control Change Messages")
 
-if(PLUGIN_LV2 AND SFIZZ_SNDFILE_STATIC)
+if((PLUGIN_LV2 OR PLUGIN_SFIZZ2_LV2) AND SFIZZ_SNDFILE_STATIC)
     set(LV2_PLUGIN_SPDX_LICENSE_ID "LGPL-3.0-only")
 endif()
 
 # Set Windows compatibility level to 10 required by VSTGUI
 if(WIN32)
     add_compile_definitions(_WIN32_WINNT=0x0A00)
+endif()
+
+# Whether some plugin needs the current editor, VSTGUI and the VST3 SDK
+if((PLUGIN_LV2 AND PLUGIN_LV2_UI) OR PLUGIN_VST3 OR PLUGIN_AU OR PLUGIN_VST2)
+    set(SFIZZ_UI_BUILD_EDITOR ON)
+else()
+    set(SFIZZ_UI_BUILD_EDITOR OFF)
 endif()
 
 include(SfizzUiConfig)

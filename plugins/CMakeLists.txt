@@ -81,12 +81,16 @@ elseif(APPLE)
 else()
 endif()
 
-if((PLUGIN_LV2 AND PLUGIN_LV2_UI) OR PLUGIN_VST3 OR PLUGIN_AU OR PLUGIN_VST2)
+if(SFIZZ_UI_BUILD_EDITOR)
     add_subdirectory(editor)
 endif()
 
 if(PLUGIN_LV2)
     add_subdirectory(lv2)
+endif()
+
+if(PLUGIN_SFIZZ2_LV2)
+    add_subdirectory(sfizz2)
 endif()
 
 if((PLUGIN_VST3 OR PLUGIN_AU OR PLUGIN_VST2) AND NOT (PROJECT_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc).*"))

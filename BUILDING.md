@@ -79,6 +79,8 @@ cmake --build --preset windows-x64-release --parallel
 | `PLUGIN_AU` | `ON` (macOS) | Build Audio Unit plugin |
 | `PLUGIN_LV2` | `ON` | Build LV2 plugin |
 | `PLUGIN_LV2_UI` | `ON` | Build LV2 plugin UI |
+| `PLUGIN_SFIZZ2_LV2` | `OFF` | Build the LV2 plugin of sfizz 2 (in development) in `<build>/sfizz-2/sfizz.lv2` |
+| `SFIZZ2_LV2_MOD` | `OFF` | Build it for MOD devices: only the stereo plugin, without the parameters of the controllers |
 | `PLUGIN_PUREDATA` | `OFF` | Build PureData external |
 | `PLUGIN_VST2` | `OFF` | Build VST2 plugin (unsupported, requires manual VST2 SDK) |
 | `PLUGIN_VST3` | `ON` | Build VST3 plugin |

@@ -116,7 +116,7 @@ jobs:
         pip3 install meson --break-system-packages
     - name: Configure CMake
       run: |
-        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON
+        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
@@ -138,7 +138,22 @@ jobs:
         ninja
         sudo ninja install
     - name: Run lv2lint
-      run: lv2lint -I build/linux/sfizz.lv2 "http://sfztools.github.io/sfizz"
+      run: |
+        lv2lint -I build/linux/sfizz.lv2 "http://sfztools.github.io/sfizz"
+        for uri in \
+          "https://sfztools.github.io/plugins/sfizz-2" \
+          "https://sfztools.github.io/plugins/sfizz-2-multi" \
+          "http://sfztools.github.io/sfizz" \
+          "http://sfztools.github.io/sfizz-multi"
+        do
+          lv2lint -I build/linux/sfizz-2/sfizz.lv2 "$uri"
+        done
+    - name: Upload the LV2 plugin of sfizz 2
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v7
+      with:
+        name: sfizz 2 LV2 (Linux)
+        path: build/linux/sfizz-2
 
   build_for_macos:
     name: macOS 26
@@ -172,7 +187,7 @@ jobs:
     - name: Configure CMake
       # No system dependencies here: Homebrew libraries are single-architecture
       # and can't be linked into universal binaries.
-      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON
+      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON
     - name: Build
       run: |
         cmake --build --preset macos-universal-release --parallel 2 --verbose
@@ -193,6 +208,12 @@ jobs:
         unzip -q pluginval.zip -d pluginval
         pluginval/pluginval.app/Contents/MacOS/pluginval \
           --validate-in-process --validate build/macos-universal/sfizz.vst3
+    - name: Upload the LV2 plugin of sfizz 2
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v7
+      with:
+        name: sfizz 2 LV2 (macOS)
+        path: build/macos-universal/sfizz-2
     - name: Package bundles
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       run: ./scripts/package-osx-bundles.sh build/macos-universal
@@ -265,7 +286,7 @@ jobs:
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       run: |
-        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON
+        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON
     - name: Build
       run: |
         cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose

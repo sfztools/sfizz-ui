@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+// This code is part of the sfizz library and is licensed under a BSD 2-clause
+// license. You should have receive a LICENSE.md file along with the code.
+// If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
+
+#pragma once
+
+#define SFIZZ2_URI "https://sfztools.github.io/plugins/sfizz-2"
+#define SFIZZ2_MULTI_URI SFIZZ2_URI "-multi"
+
+// Properties, which can be read and written with patch:Get and patch:Set. The
+// controllers are also properties, from #cc000 to #cc511.
+#define SFIZZ2__sfzFile SFIZZ2_URI "#sfzfile"
+#define SFIZZ2__scalaFile SFIZZ2_URI "#scalafile"
+#define SFIZZ2__kbmFile SFIZZ2_URI "#kbmfile"
+#define SFIZZ2__description SFIZZ2_URI "#description"
+#define SFIZZ2__lastKeyswitch SFIZZ2_URI "#last_keyswitch" // only in the state
+
+// Between the plugin and its UI. The UI sets the property #ui_active to true to
+// receive the messages of the synth and the audio levels.
+#define SFIZZ2__uiActive SFIZZ2_URI "#ui_active" // atom:Bool
+#define SFIZZ2__OSCBlob SFIZZ2_URI "#OSCBlob" // OSC message, both ways
+#define SFIZZ2__AudioLevels SFIZZ2_URI "#AudioLevels" // body of an atom:Vector of atom:Float
+
+// Plugins of sfizz 1, which sessions still refer to
+#define SFIZZ1_URI "http://sfztools.github.io/sfizz"
+#define SFIZZ1_MULTI_URI SFIZZ1_URI "-multi"
+#define SFIZZ1__sfzFile SFIZZ1_URI ":sfzfile"
+#define SFIZZ1__scalaFile SFIZZ1_URI ":tuningfile"
+#define SFIZZ1__description SFIZZ1_URI ":description"
+#define SFIZZ1__lastKeyswitch SFIZZ1_URI ":last_keyswitch"

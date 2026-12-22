@@ -45,79 +45,83 @@ CPMAddPackage(
         "SFIZZ_INSTALL OFF"
 )
 
-# ---------------------------------------------------------------------------
-# VSTGUI (sfztools fork)
-# ---------------------------------------------------------------------------
-if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
+# Release archives hold the dependencies of all the plugins. Otherwise, only
+# download those of the enabled ones.
+if(SFIZZ_UI_BUILD_EDITOR OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    # ---------------------------------------------------------------------------
+    # VSTGUI (sfztools fork)
+    # ---------------------------------------------------------------------------
+    if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
+        CPMAddPackage(
+            NAME vstgui
+            GITHUB_REPOSITORY sfztools/vstgui
+            GIT_TAG 6ab1209ac82fc7af0fd3904cd9095036cc1403f7
+            DOWNLOAD_ONLY YES
+        )
+    endif()
+
+    # ---------------------------------------------------------------------------
+    # VST3 SDK (three separate steinbergmedia repositories)
+    # ---------------------------------------------------------------------------
+    if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
+        CPMAddPackage(
+            NAME vst3_base
+            GITHUB_REPOSITORY steinbergmedia/vst3_base
+            GIT_TAG v3.7.10_build_14
+            DOWNLOAD_ONLY YES
+        )
+        CPMAddPackage(
+            NAME vst3_pluginterfaces
+            GITHUB_REPOSITORY steinbergmedia/vst3_pluginterfaces
+            GIT_TAG v3.7.10_build_14
+            DOWNLOAD_ONLY YES
+        )
+        CPMAddPackage(
+            NAME vst3_public_sdk
+            GITHUB_REPOSITORY steinbergmedia/vst3_public_sdk
+            GIT_TAG v3.7.10_build_14
+            DOWNLOAD_ONLY YES
+        )
+
+        # The VST3 SDK sources use includes like "pluginterfaces/base/funknown.h"
+        # which assume all three repos sit as siblings under one root directory.
+        # The individual repos' CMakeLists.txt depend on the full SDK build system
+        # (smtg_target_setup_universal_binary etc.), so we can't use their targets
+        # directly. Instead we recreate the expected directory layout with symlinks
+        # and compile the sources manually in plugins/vst/cmake/VST3SDK.cmake.
+        set(VST3SDK_BASEDIR "${CMAKE_BINARY_DIR}/vst3sdk" CACHE PATH "VST3 SDK merged source directory")
+        file(MAKE_DIRECTORY "${VST3SDK_BASEDIR}")
+        if(NOT EXISTS "${VST3SDK_BASEDIR}/base")
+            file(CREATE_LINK "${vst3_base_SOURCE_DIR}" "${VST3SDK_BASEDIR}/base" SYMBOLIC)
+        endif()
+        if(NOT EXISTS "${VST3SDK_BASEDIR}/pluginterfaces")
+            file(CREATE_LINK "${vst3_pluginterfaces_SOURCE_DIR}" "${VST3SDK_BASEDIR}/pluginterfaces" SYMBOLIC)
+        endif()
+        if(NOT EXISTS "${VST3SDK_BASEDIR}/public.sdk")
+            file(CREATE_LINK "${vst3_public_sdk_SOURCE_DIR}" "${VST3SDK_BASEDIR}/public.sdk" SYMBOLIC)
+        endif()
+    endif()
+
+    # ---------------------------------------------------------------------------
+    # AU wrapper (sfztools)
+    # ---------------------------------------------------------------------------
     CPMAddPackage(
-        NAME vstgui
-        GITHUB_REPOSITORY sfztools/vstgui
-        GIT_TAG 6ab1209ac82fc7af0fd3904cd9095036cc1403f7
+        NAME sfzt_auwrapper
+        GITHUB_REPOSITORY sfztools/sfzt_auwrapper
+        GIT_TAG 4ad0429a38b8aad3d823ca398ec7e72874a2f236
+        DOWNLOAD_ONLY YES
+    )
+
+    # ---------------------------------------------------------------------------
+    # stb_image (single-header image loader)
+    # ---------------------------------------------------------------------------
+    CPMAddPackage(
+        NAME stb
+        GITHUB_REPOSITORY nothings/stb
+        GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7
         DOWNLOAD_ONLY YES
     )
 endif()
-
-# ---------------------------------------------------------------------------
-# VST3 SDK (three separate steinbergmedia repositories)
-# ---------------------------------------------------------------------------
-if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
-    CPMAddPackage(
-        NAME vst3_base
-        GITHUB_REPOSITORY steinbergmedia/vst3_base
-        GIT_TAG v3.7.10_build_14
-        DOWNLOAD_ONLY YES
-    )
-    CPMAddPackage(
-        NAME vst3_pluginterfaces
-        GITHUB_REPOSITORY steinbergmedia/vst3_pluginterfaces
-        GIT_TAG v3.7.10_build_14
-        DOWNLOAD_ONLY YES
-    )
-    CPMAddPackage(
-        NAME vst3_public_sdk
-        GITHUB_REPOSITORY steinbergmedia/vst3_public_sdk
-        GIT_TAG v3.7.10_build_14
-        DOWNLOAD_ONLY YES
-    )
-
-    # The VST3 SDK sources use includes like "pluginterfaces/base/funknown.h"
-    # which assume all three repos sit as siblings under one root directory.
-    # The individual repos' CMakeLists.txt depend on the full SDK build system
-    # (smtg_target_setup_universal_binary etc.), so we can't use their targets
-    # directly. Instead we recreate the expected directory layout with symlinks
-    # and compile the sources manually in plugins/vst/cmake/VST3SDK.cmake.
-    set(VST3SDK_BASEDIR "${CMAKE_BINARY_DIR}/vst3sdk" CACHE PATH "VST3 SDK merged source directory")
-    file(MAKE_DIRECTORY "${VST3SDK_BASEDIR}")
-    if(NOT EXISTS "${VST3SDK_BASEDIR}/base")
-        file(CREATE_LINK "${vst3_base_SOURCE_DIR}" "${VST3SDK_BASEDIR}/base" SYMBOLIC)
-    endif()
-    if(NOT EXISTS "${VST3SDK_BASEDIR}/pluginterfaces")
-        file(CREATE_LINK "${vst3_pluginterfaces_SOURCE_DIR}" "${VST3SDK_BASEDIR}/pluginterfaces" SYMBOLIC)
-    endif()
-    if(NOT EXISTS "${VST3SDK_BASEDIR}/public.sdk")
-        file(CREATE_LINK "${vst3_public_sdk_SOURCE_DIR}" "${VST3SDK_BASEDIR}/public.sdk" SYMBOLIC)
-    endif()
-endif()
-
-# ---------------------------------------------------------------------------
-# AU wrapper (sfztools)
-# ---------------------------------------------------------------------------
-CPMAddPackage(
-    NAME sfzt_auwrapper
-    GITHUB_REPOSITORY sfztools/sfzt_auwrapper
-    GIT_TAG 4ad0429a38b8aad3d823ca398ec7e72874a2f236
-    DOWNLOAD_ONLY YES
-)
-
-# ---------------------------------------------------------------------------
-# stb_image (single-header image loader)
-# ---------------------------------------------------------------------------
-CPMAddPackage(
-    NAME stb
-    GITHUB_REPOSITORY nothings/stb
-    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7
-    DOWNLOAD_ONLY YES
-)
 
 # ---------------------------------------------------------------------------
 # LV2 headers (plugin specification)
@@ -134,21 +138,25 @@ endif()
 # ---------------------------------------------------------------------------
 # PureData headers (m_pd.h)
 # ---------------------------------------------------------------------------
-CPMAddPackage(
-    NAME pure-data
-    GITHUB_REPOSITORY pure-data/pure-data
-    GIT_TAG 0.57-1
-    DOWNLOAD_ONLY YES
-)
+if(PLUGIN_PUREDATA OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    CPMAddPackage(
+        NAME pure-data
+        GITHUB_REPOSITORY pure-data/pure-data
+        GIT_TAG 0.57-1
+        DOWNLOAD_ONLY YES
+    )
+endif()
 
 # ---------------------------------------------------------------------------
 # Interface targets for header-only dependencies
 # ---------------------------------------------------------------------------
 
 # stb_image
-add_library(sfizz_ui_stb_image INTERFACE)
-add_library(plugins::stb_image ALIAS sfizz_ui_stb_image)
-target_include_directories(sfizz_ui_stb_image SYSTEM INTERFACE "${stb_SOURCE_DIR}")
+if(SFIZZ_UI_BUILD_EDITOR)
+    add_library(sfizz_ui_stb_image INTERFACE)
+    add_library(plugins::stb_image ALIAS sfizz_ui_stb_image)
+    target_include_directories(sfizz_ui_stb_image SYSTEM INTERFACE "${stb_SOURCE_DIR}")
+endif()
 
 # LV2 headers
 add_library(sfizz_ui_lv2 INTERFACE)
@@ -165,13 +173,15 @@ else()
 endif()
 
 # PureData headers
-add_library(sfizz_ui_pd INTERFACE)
-add_library(plugins::pd ALIAS sfizz_ui_pd)
-find_path(PD_INCLUDE_BASEDIR "m_pd.h" PATH_SUFFIXES "pd")
-if(PD_INCLUDE_BASEDIR)
-    message(STATUS "Puredata headers: ${PD_INCLUDE_BASEDIR}")
-    target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${PD_INCLUDE_BASEDIR}")
-else()
-    message(STATUS "Puredata headers not found, using CPM source")
-    target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${pure-data_SOURCE_DIR}/src")
+if(PLUGIN_PUREDATA)
+    add_library(sfizz_ui_pd INTERFACE)
+    add_library(plugins::pd ALIAS sfizz_ui_pd)
+    find_path(PD_INCLUDE_BASEDIR "m_pd.h" PATH_SUFFIXES "pd")
+    if(PD_INCLUDE_BASEDIR)
+        message(STATUS "Puredata headers: ${PD_INCLUDE_BASEDIR}")
+        target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${PD_INCLUDE_BASEDIR}")
+    else()
+        message(STATUS "Puredata headers not found, using CPM source")
+        target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${pure-data_SOURCE_DIR}/src")
+    endif()
 endif()

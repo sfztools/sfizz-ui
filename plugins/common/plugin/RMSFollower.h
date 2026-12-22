@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include <cassert>
 #include <simde/x86/sse.h>
 #include <cstddef>
 #include <cmath>
