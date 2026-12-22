@@ -14,6 +14,7 @@ namespace sfizz2 {
  *        CLAP plugin
  */
 struct Format {
+    const char* name; // for the user
     /**
      * @brief Keep the parameters of sfizz 1 which have no effect anymore
      *
@@ -35,9 +36,9 @@ struct Format {
     bool presetDiscovery;
 };
 
-constexpr Format kClapFormat { false, false, true };
-constexpr Format kVst3Format { true, false, false };
-constexpr Format kAuFormat { true, true, false };
+constexpr Format kClapFormat { "CLAP", false, false, true };
+constexpr Format kVst3Format { "VST3", true, false, false };
+constexpr Format kAuFormat { "AU", true, true, false };
 
 // Functions of the CLAP entry point. Each format has its own copy of the library.
 bool initPlugin(const Format& format);

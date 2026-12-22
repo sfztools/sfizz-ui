@@ -27,6 +27,7 @@
 #include <lv2/urid/urid.h>
 #include <lv2/worker/worker.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -43,6 +44,7 @@ namespace {
 
     constexpr float kDisplayPeriod = 1.0f / 15; // seconds between Inline Display redraws, at least
     constexpr float kHmiPeriod = 1.0f / 10; // seconds between MOD HMI updates, at least
+    constexpr float kLevelsPeriod = 1.0f / 30; // seconds between updates of the UI, at least
     constexpr uint32_t kUpdateHmi = 0x100; // work which is not for the core
 
     struct Uris {
@@ -52,7 +54,7 @@ namespace {
         LV2_URID patchGet, patchSet, patchProperty, patchValue;
         LV2_URID stateChanged;
         LV2_URID timePosition, timeBar, timeBarBeat, timeBeatUnit, timeBeatsPerBar, timeBeatsPerMinute, timeSpeed;
-        LV2_URID uiActive, oscBlob, audioLevels;
+        LV2_URID uiActive, oscBlob, audioLevels, keysDown, descriptionPart;
 
         explicit Uris(LV2_URID_Map* m)
         {
@@ -85,29 +87,8 @@ namespace {
             uiActive = map(SFIZZ2__uiActive);
             oscBlob = map(SFIZZ2__OSCBlob);
             audioLevels = map(SFIZZ2__AudioLevels);
-        }
-    };
-
-    /// Properties of sfizz 1 or 2
-    struct Properties {
-        LV2_URID files[kNumFiles]; // 0 for those which don't exist
-        LV2_URID description;
-        LV2_URID lastKeyswitch;
-        std::vector<LV2_URID> controllers;
-
-        Properties(LV2_URID_Map* m, bool sfizz1)
-        {
-            const auto map = [m](const char* uri) { return m->map(m->handle, uri); };
-            files[0] = map(sfizz1 ? SFIZZ1__sfzFile : SFIZZ2__sfzFile);
-            files[1] = map(sfizz1 ? SFIZZ1__scalaFile : SFIZZ2__scalaFile);
-            files[2] = sfizz1 ? 0 : map(SFIZZ2__kbmFile);
-            description = map(sfizz1 ? SFIZZ1__description : SFIZZ2__description);
-            lastKeyswitch = map(sfizz1 ? SFIZZ1__lastKeyswitch : SFIZZ2__lastKeyswitch);
-            for (int cc = 0; cc < kNumCCs; ++cc) {
-                char uri[128];
-                std::snprintf(uri, sizeof(uri), "%s#cc%03d", sfizz1 ? SFIZZ1_URI : SFIZZ2_URI, cc);
-                controllers.push_back(map(uri));
-            }
+            keysDown = map(SFIZZ2__KeysDown);
+            descriptionPart = map(SFIZZ2__DescriptionPart);
         }
     };
 
@@ -195,7 +176,13 @@ namespace {
         template <class F>
         bool writeProperty(LV2_URID property, F&& writeValue);
         void writeChanges();
-        void writeLevels();
+        void writeUiStatus(uint32_t frames);
+        void writeDescriptionPart();
+        void restartDescription()
+        {
+            sendDescriptionParts_ = true;
+            nextPart_ = {};
+        }
 
         void updateDisplays(uint32_t frames);
         HmiStatus hmiStatus() const;
@@ -221,6 +208,12 @@ namespace {
         bool sendStateChanged_ = false;
         bool sendFile_[kNumFiles] {};
         int sendController_ = -1; // whose event did not fit in the last cycle
+
+        // For the UI. Audio thread.
+        bool sendDescriptionParts_ = false;
+        DescriptionPart nextPart_ {};
+        std::array<uint64_t, 2> sentKeysDown_ {};
+        uint32_t framesSinceLevels_ = 0;
 
         // What the Inline Display and the MOD HMI show from the audio thread
         std::atomic<int> activeVoices_ { 0 };
@@ -323,7 +316,7 @@ namespace {
 
         writeChanges();
         if (core_->uiActive())
-            writeLevels();
+            writeUiStatus(frames);
         if (outOpen)
             lv2_atom_forge_pop(&forge_, &outFrame);
 
@@ -368,7 +361,14 @@ namespace {
     {
         const LV2_Atom& body = event.body;
         if (body.type == uris_.midiEvent) {
-            core_->midi(delay, reinterpret_cast<const uint8_t*>(&event + 1), body.size);
+            const auto* data = reinterpret_cast<const uint8_t*>(&event + 1);
+            core_->midi(delay, data, body.size);
+            if (core_->uiActive() && body.size >= 3 && lv2_midi_message_type(data) == LV2_MIDI_MSG_CONTROLLER) {
+                if (data[1] < 120)
+                    core_->notifyController(data[1]);
+                else if (data[1] == LV2_MIDI_CTL_RESET_CONTROLLERS)
+                    core_->notifyControllers();
+            }
         } else if (body.type == uris_.oscBlob) {
             core_->message(delay, LV2_ATOM_BODY_CONST(&body), body.size);
         } else if (body.type == uris_.atomObject || body.type == uris_.atomBlank) {
@@ -411,13 +411,19 @@ namespace {
         double number;
         const auto controller = controllerOfProperty_.find(property);
         if (controller != controllerOfProperty_.end()) {
-            if (readNumber(value, number))
+            if (readNumber(value, number)) {
                 core_->controller(delay, controller->second, static_cast<float>(number));
+                if (core_->uiActive())
+                    core_->notifyController(controller->second);
+            }
             return;
         }
         if (property == uris_.uiActive) {
-            if (readNumber(value, number))
+            if (readNumber(value, number)) {
                 core_->setUiActive(number != 0.0);
+                sentKeysDown_ = {};
+                restartDescription();
+            }
             return;
         }
         if (value->type == uris_.atomPath || value->type == uris_.atomString) {
@@ -448,8 +454,10 @@ namespace {
         const auto controller = controllerOfProperty_.find(property);
         if (controller != controllerOfProperty_.end())
             core_->notifyController(controller->second);
-        else if (property == properties_.description)
+        else if (property == properties_.description) {
             sendDescription_ = true;
+            restartDescription();
+        }
         for (uint32_t k = 0; k < kNumFiles; ++k) {
             if (property == properties_.files[k])
                 sendFile_[k] = true;
@@ -575,8 +583,10 @@ namespace {
         if (sendStateChanged_ && writeObject(uris_.stateChanged, [] { return true; }))
             sendStateChanged_ = false;
 
-        if (core_->takeDescriptionChanged())
+        if (core_->takeDescriptionChanged()) {
             sendDescription_ = true;
+            restartDescription();
+        }
         if (sendDescription_) {
             char text[1024];
             const Core::Counts& counts = core_->counts();
@@ -598,8 +608,21 @@ namespace {
         }
     }
 
-    void Plugin::writeLevels()
+    void Plugin::writeUiStatus(uint32_t frames)
     {
+        writeDescriptionPart();
+
+        const std::array<uint64_t, 2> keysDown = core_->keysDown();
+        if (keysDown != sentKeysDown_ && writeEvent([&] {
+                return lv2_atom_forge_atom(&forge_, sizeof(keysDown), uris_.keysDown)
+                    && lv2_atom_forge_write(&forge_, keysDown.data(), sizeof(keysDown));
+            }))
+            sentKeysDown_ = keysDown;
+
+        framesSinceLevels_ += std::min(frames, 1u << 30);
+        if (framesSinceLevels_ < kLevelsPeriod * sampleRate_)
+            return;
+        framesSinceLevels_ = 0;
         float levels[kMaxChannels];
         core_->levels(levels);
         writeEvent([&] {
@@ -609,6 +632,33 @@ namespace {
                 lv2_atom_forge_deref(&forge_, ref)->type = uris_.audioLevels;
             return ref != 0;
         });
+    }
+
+    // The description can be larger than the buffers of the host, so it is sent
+    // over several cycles.
+    void Plugin::writeDescriptionPart()
+    {
+        if (!sendDescriptionParts_)
+            return;
+
+        uint8_t data[4096];
+        DescriptionPart part = nextPart_;
+        const uint32_t size = core_->readDescriptionBlob(part.offset, data, sizeof(data), part.serial, part.total);
+        if (size == 0)
+            return;
+        if (part.offset > 0 && part.serial != nextPart_.serial) { // changed meanwhile
+            nextPart_ = {};
+            return;
+        }
+        if (!writeEvent([&] {
+                return lv2_atom_forge_atom(&forge_, sizeof(part) + size, uris_.descriptionPart)
+                    && lv2_atom_forge_raw(&forge_, &part, sizeof(part))
+                    && lv2_atom_forge_write(&forge_, data, size);
+            }))
+            return;
+        nextPart_ = part;
+        nextPart_.offset += size;
+        sendDescriptionParts_ = nextPart_.offset < part.total;
     }
 
     void Plugin::sendMessage(const void* data, uint32_t size)

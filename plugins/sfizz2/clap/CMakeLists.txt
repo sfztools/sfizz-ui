@@ -50,6 +50,8 @@ target_link_libraries(sfizz2_clap_core
     PUBLIC
         sfizz2::core
         clap
+    PRIVATE
+        sfizz2::ui
 )
 target_compile_definitions(sfizz2_clap_core PRIVATE
     "SFIZZ2_VERSION=\"2.0.0\""
@@ -107,7 +109,8 @@ foreach(_format ${SFIZZ2_CLAP_FORMATS})
     endforeach()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set(_version_script "${CMAKE_CURRENT_SOURCE_DIR}/plugin.version")
-        target_link_options(${_target} PRIVATE "-Wl,--version-script=${_version_script}")
+        target_link_options(${_target} PRIVATE "-Wl,--version-script=${_version_script}"
+            -static-libstdc++ -static-libgcc "-Wl,--exclude-libs,ALL")
         set_property(TARGET ${_target} APPEND PROPERTY LINK_DEPENDS "${_version_script}")
     endif()
     if(MINGW)

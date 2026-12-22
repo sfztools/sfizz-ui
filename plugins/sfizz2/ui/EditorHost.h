@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+// This code is part of the sfizz library and is licensed under a BSD 2-clause
+// license. You should have receive a LICENSE.md file along with the code.
+// If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
+
+#pragma once
+#include "../core/Core.h"
+#include <bitset>
+#include <memory>
+#include <string>
+
+namespace sfizz2 {
+
+/// A `Control`, or a MIDI controller
+using ParamId = int;
+constexpr ParamId kFirstControllerParam = 1000;
+constexpr ParamId paramOf(Control control) { return static_cast<ParamId>(control); }
+constexpr ParamId paramOfController(int cc) { return kFirstControllerParam + cc; }
+constexpr bool isController(ParamId param) { return param >= kFirstControllerParam; }
+constexpr int controllerOf(ParamId param) { return param - kFirstControllerParam; }
+
+/// What is kept while the window is closed
+struct EditorState {
+    bool settings = false; // which tab is shown
+    int zoom = 0; // in percent, or 0 for the default of the user
+    std::bitset<kNumCCs> highResolution; // controllers shown from 0 to 1
+};
+
+/**
+ * @brief What the UI needs from a plugin format. Everything runs on the thread
+ *        of the UI.
+ *
+ * The UI regularly asks for all the values, and draws what changed.
+ */
+class EditorHost {
+public:
+    virtual ~EditorHost() = default;
+
+    virtual const char* formatName() const = 0;
+
+    // Parameters. Those which the plugin lacks are not shown.
+    virtual bool hasControl(Control) const { return true; }
+    virtual bool acceptsValue(Control, float) const { return true; }
+    virtual float value(ParamId param) = 0;
+    virtual void beginEdit(ParamId param) = 0;
+    virtual void setValue(ParamId param, float value) = 0;
+    virtual void endEdit(ParamId param) = 0;
+
+    // Files, empty for the default
+    virtual bool hasFile(FileKind) const { return true; }
+    virtual std::string file(FileKind kind) = 0;
+    virtual void setFile(FileKind kind, const std::string& path) = 0;
+
+    // Instrument, never null. It is another object when something changed.
+    virtual std::shared_ptr<const InstrumentDescription> description() = 0;
+
+    // Notes. A velocity of 0 is a note off.
+    virtual void note(int key, float velocity) = 0;
+    virtual bool keyDown(int key) = 0;
+    virtual int keyswitch() = 0; // the current one, or -1
+
+    // Status
+    virtual int voices() = 0;
+    virtual size_t memory() = 0; // bytes
+    virtual int channels() const = 0;
+    virtual void levels(float* levels) = 0; // RMS of all the channels
+};
+
+} // namespace sfizz2

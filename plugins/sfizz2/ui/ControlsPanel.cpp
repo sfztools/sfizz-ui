@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+// This code is part of the sfizz library and is licensed under a BSD 2-clause
+// license. You should have receive a LICENSE.md file along with the code.
+// If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
+
+#include "Files.h"
+#include "Panels.h"
+#include "embedded/sfizz2_resources.h"
+#include <algorithm>
+#include <cmath>
+
+// Visage keeps its own copy for itself
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STBI_NO_STDIO
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include <stb/stb_image.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+namespace sfizz2 {
+
+/// Image of the instrument
+struct ControlsPanel::Background {
+    std::string data;
+    int width = 0;
+    int height = 0;
+    float shade = 0.0f; // opacity of the background color over the image
+
+    explicit Background(std::string contents)
+        : data(std::move(contents))
+    {
+        int channels = 0;
+        const auto* bytes = reinterpret_cast<const unsigned char*>(data.data());
+        const int size = static_cast<int>(data.size());
+        unsigned char* pixels = size > 0 ? stbi_load_from_memory(bytes, size, &width, &height, &channels, 4) : nullptr;
+        if (!pixels) {
+            width = height = 0;
+            return;
+        }
+
+        // The text must stay readable: darken the bright images
+        const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+        double sum = 0.0;
+        for (size_t i = 0; i < count; ++i) {
+            const unsigned char* p = pixels + 4 * i;
+            sum += (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) * p[3];
+        }
+        const double brightness = sum / (255.0 * 255.0 * static_cast<double>(count));
+        constexpr double wanted = 0.16;
+        if (brightness > wanted)
+            shade = static_cast<float>(1.0 - wanted / brightness);
+        stbi_image_free(pixels);
+    }
+
+    bool valid() const { return width > 0; }
+};
+
+ControlsPanel::ControlsPanel(Context& context)
+    : Widget(context)
+{
+}
+
+ControlsPanel::~ControlsPanel() = default;
+
+bool ControlsPanel::shows(const InstrumentDescription& instrument, int cc)
+{
+    const auto index = static_cast<size_t>(cc);
+    // The output row has the volume and the pan, which every instrument uses.
+    // Those with a label are likely to have another role.
+    if ((cc == 7 || cc == 10) && instrument.ccLabel[index].empty())
+        return false;
+    return instrument.ccUsed.test(index);
+}
+
+void ControlsPanel::refresh()
+{
+    if (instrument_ != context_.instrument)
+        instrumentChanged();
+    for (const auto& slider : sliders_)
+        slider->refresh();
+}
+
+void ControlsPanel::instrumentChanged()
+{
+    const std::string previousImage = instrument_ ? joinPath(instrument_->rootPath, instrument_->image_controls + "\n" + instrument_->image) : "";
+    instrument_ = context_.instrument;
+    const InstrumentDescription& instrument = *instrument_;
+
+    context_.overlay->close(true); // it may refer to a slider
+    sliders_.clear();
+    std::vector<int> controllers;
+    for (int cc = 0; cc < kNumCCs; ++cc) {
+        if (shows(instrument, cc))
+            controllers.push_back(cc);
+    }
+    const bool few = controllers.size() <= 12;
+    for (int cc : controllers) {
+        const auto index = static_cast<size_t>(cc);
+        const std::string number = "CC " + std::to_string(cc);
+        const std::string& label = instrument.ccLabel[index];
+        sliders_.push_back(std::make_unique<Slider>(context_, SliderSpec {
+                                                                  SliderSpec::Kind::Controller,
+                                                                  paramOfController(cc),
+                                                                  label.empty() ? number : label,
+                                                                  label.empty() ? number : label + " (" + number + ")",
+                                                                  few ? 84.0f : 78.0f,
+                                                                  48.0f,
+                                                                  std::clamp(instrument.ccDefault[index], 0.0f, 1.0f),
+                                                              }));
+        addChild(sliders_.back().get());
+    }
+
+    if (previousImage != joinPath(instrument.rootPath, instrument.image_controls + "\n" + instrument.image)) {
+        std::unique_ptr<Background> background;
+        for (const std::string& image : { instrument.image_controls, instrument.image }) {
+            if (!background && !image.empty())
+                background = std::make_unique<Background>(readFile(joinPath(instrument.rootPath, image)));
+            if (background && !background->valid())
+                background.reset();
+        }
+        background_ = std::move(background);
+    }
+
+    scroller_ = {};
+    layout();
+    redraw();
+}
+
+void ControlsPanel::layout()
+{
+    if (sliders_.empty())
+        return;
+    const bool few = sliders_.size() <= 12;
+    const int columns = few ? 2 : 3;
+    const float gap = few ? 40.0f : 20.0f;
+    const int rows = (static_cast<int>(sliders_.size()) + columns - 1) / columns;
+    // Rows spread out in a window higher than usual
+    const float usual = few ? 42.0f : 24.0f;
+    const float row = std::clamp((h() - 8) / static_cast<float>(rows), usual, few ? 60.0f : 36.0f);
+    const float content = row * static_cast<float>(rows);
+
+    scroller_.setSizes(content + 8, h());
+    const float top = scroller_.needed() ? 4 - scroller_.position() : (h() - content) * 0.5f;
+    const float width = (w() - 40 - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    for (size_t i = 0; i < sliders_.size(); ++i) {
+        const auto [line, column] = std::div(static_cast<int>(i), columns);
+        sliders_[i]->place(20 + static_cast<float>(column) * (width + gap), top + static_cast<float>(line) * row, width, row);
+        sliders_[i]->wheelEnabled = !scroller_.needed();
+    }
+}
+
+void ControlsPanel::paint(Canvas& canvas)
+{
+    if (background_) {
+        // As large as possible, but not enlarged
+        const float width = static_cast<float>(background_->width);
+        const float height = static_cast<float>(background_->height);
+        const float scale = std::min({ 1.0f, w() / width, h() / height });
+        const float left = (w() - width * scale) * 0.5f;
+        const float top = (h() - height * scale) * 0.5f;
+        canvas.setColor(0xffffffff);
+        canvas.image(reinterpret_cast<const unsigned char*>(background_->data.data()), static_cast<int>(background_->data.size()),
+            left, top, width * scale, height * scale);
+        const auto alpha = static_cast<uint32_t>(std::lround(background_->shade * 255.0f));
+        canvas.setColor((alpha << 24) | (theme().background & 0xffffff));
+        canvas.fill(left, top, width * scale, height * scale);
+    } else {
+        canvas.setColor(0x0dffffff);
+        canvas.image(resources::flask_png, (w() - 270) * 0.5f, (h() - 270) * 0.5f, 270, 270);
+    }
+    scroller_.paint(canvas, theme(), w());
+}
+
+void ControlsPanel::mouseDown(const MouseEvent& event)
+{
+    if (scroller_.press(at(event), w())) {
+        layout();
+        redraw();
+    }
+}
+
+void ControlsPanel::mouseDrag(const MouseEvent& event)
+{
+    if (scroller_.drag(at(event))) {
+        layout();
+        redraw();
+    }
+}
+
+void ControlsPanel::mouseUp(const MouseEvent&)
+{
+    scroller_.release();
+}
+
+bool ControlsPanel::mouseWheel(const MouseEvent& event)
+{
+    if (!scroller_.wheel(event))
+        return false;
+    layout();
+    redraw();
+    return true;
+}
+
+} // namespace sfizz2

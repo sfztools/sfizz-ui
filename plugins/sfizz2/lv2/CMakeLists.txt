@@ -6,10 +6,10 @@ set(SFIZZ1_URI "http://sfztools.github.io/sfizz")
 # To be increased with each release, and when the Turtle files change. The minor
 # version is odd during the development.
 set(SFIZZ2_LV2_VERSION_MINOR 1)
-set(SFIZZ2_LV2_VERSION_MICRO 0)
+set(SFIZZ2_LV2_VERSION_MICRO 1)
 # Higher than the last release of sfizz 1, so that hosts prefer this bundle.
 set(SFIZZ1_LV2_VERSION_MINOR 11)
-set(SFIZZ1_LV2_VERSION_MICRO 0)
+set(SFIZZ1_LV2_VERSION_MICRO 1)
 
 set(SFIZZ2_BUNDLE_DIR "${PROJECT_BINARY_DIR}/sfizz-2/sfizz.lv2")
 
@@ -43,7 +43,41 @@ if(MINGW)
 endif()
 sfizz_enable_lto_if_needed(sfizz2_lv2)
 
+# --- UI
+
+set(SFIZZ2_LV2_UI OFF)
+if(PLUGIN_LV2_UI AND NOT SFIZZ2_LV2_MOD)
+    set(SFIZZ2_LV2_UI ON)
+endif()
+
+if(SFIZZ2_LV2_UI)
+    add_library(sfizz2_lv2_ui MODULE Lv2Ui.cpp Lv2Ids.h Ports.h)
+    target_link_libraries(sfizz2_lv2_ui PRIVATE sfizz2::ui plugins::common plugins::lv2)
+    set_target_properties(sfizz2_lv2_ui PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "sfizz_ui"
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
+    )
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(_version_script "${PROJECT_SOURCE_DIR}/plugins/lv2/lv2ui.version")
+        target_link_options(sfizz2_lv2_ui PRIVATE "-Wl,--version-script=${_version_script}"
+            -static-libstdc++ -static-libgcc "-Wl,--exclude-libs,ALL")
+        set_target_properties(sfizz2_lv2_ui PROPERTIES LINK_DEPENDS "${_version_script}")
+    endif()
+    if(MINGW)
+        target_link_options(sfizz2_lv2_ui PRIVATE "-static")
+    endif()
+    sfizz_enable_lto_if_needed(sfizz2_lv2_ui)
+endif()
+
 # --- Turtle files
+
+set(UI_LINK "")
+if(SFIZZ2_LV2_UI)
+    set(UI_LINK "ui:ui <${SFIZZ2_URI}#ui> ;")
+endif()
 
 # Configure ttl/<template> into the variable <var>
 function(configure_ttl var template)
@@ -163,6 +197,8 @@ set(SFIZZ2_PLUGINS "")
 set(SFIZZ2_MANIFEST "@prefix dct:  <http://purl.org/dc/terms/> .
 @prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ui:   <http://lv2plug.in/ns/extensions/ui#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
 ")
 add_sfizz2_ttl("${SFIZZ2_URI}" "sfizz" "SFZ sampler" 1)
 if(SFIZZ2_LV2_MOD)
@@ -187,6 +223,23 @@ else()
     add_to_manifest("${SFIZZ1_URI}" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}")
     add_to_manifest("${SFIZZ1_URI}-multi" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}-multi")
 endif()
+if(SFIZZ2_LV2_UI)
+    if(WIN32)
+        set(_ui_type WindowsUI)
+    elseif(APPLE)
+        set(_ui_type CocoaUI)
+    else()
+        set(_ui_type X11UI)
+    endif()
+    string(APPEND SFIZZ2_MANIFEST "
+<${SFIZZ2_URI}#ui>
+    a ui:${_ui_type} ;
+    ui:binary <Contents/Binary/sfizz_ui${CMAKE_SHARED_MODULE_SUFFIX}> ;
+    lv2:requiredFeature urid:map, ui:parent, ui:idleInterface ;
+    lv2:optionalFeature ui:touch, ui:resize ;
+    lv2:extensionData ui:idleInterface, ui:resize .
+")
+endif()
 configure_ttl(_sfizz2 sfizz-2.ttl.in)
 file(WRITE "${SFIZZ2_BUNDLE_DIR}/sfizz-2.ttl" "${_sfizz2}")
 file(WRITE "${SFIZZ2_BUNDLE_DIR}/manifest.ttl" "${SFIZZ2_MANIFEST}")
@@ -202,4 +255,9 @@ if(NOT MSVC AND NOT PLUGIN_LV2)
     bundle_dylibs(lv2
         "${LV2_PLUGIN_INSTALL_DIR}/sfizz.lv2/Contents/Binary/sfizz${CMAKE_SHARED_MODULE_SUFFIX}"
         COMPONENT "lv2")
+    if(SFIZZ2_LV2_UI)
+        bundle_dylibs(lv2-ui
+            "${LV2_PLUGIN_INSTALL_DIR}/sfizz.lv2/Contents/Binary/sfizz_ui${CMAKE_SHARED_MODULE_SUFFIX}"
+            COMPONENT "lv2")
+    endif()
 endif()

@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+// This code is part of the sfizz library and is licensed under a BSD 2-clause
+// license. You should have receive a LICENSE.md file along with the code.
+// If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
+
+#pragma once
+#include "EditorHost.h"
+#include "Theme.h"
+#include <visage/graphics.h>
+#include <visage/ui.h>
+#include <visage/widgets.h>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace sfizz2 {
+
+using visage::Canvas;
+using visage::MouseEvent;
+using visage::Point;
+using Align = visage::Font::Justification;
+
+class Overlay;
+class Widget;
+
+/// What all the widgets share
+struct Context {
+    Context(EditorHost& host, EditorState& state)
+        : host(host)
+        , state(state)
+    {
+    }
+
+    EditorHost& host;
+    EditorState& state;
+    Theme theme;
+    std::shared_ptr<const InstrumentDescription> instrument;
+    float zoom = 1.0f;
+    Overlay* overlay = nullptr;
+
+    // For the tooltips
+    Widget* hovered = nullptr;
+    long long hoveredSince = 0;
+
+    // Actions of the window
+    std::function<void(FileKind)> chooseFile;
+    std::function<void()> createInstrument;
+    std::function<void()> chooseUserFolder;
+    std::function<void(bool)> showSettings;
+    std::function<void(bool)> showInfo;
+    std::function<void(int)> setZoom;
+    std::function<void(const std::string&)> setTheme;
+};
+
+enum class Weight {
+    Regular,
+    Medium,
+    SemiBold,
+};
+visage::Font font(Weight weight, float size, float scale = 1.0f);
+float textWidth(const std::string& text, const visage::Font& font);
+/// The text itself, or its beginning with an ellipsis
+std::string elide(const std::string& text, const visage::Font& font, float width);
+
+std::string noteName(int key); // such as C#4
+std::string grouped(unsigned number); // such as 1,760
+
+/// Icon made of lines, in a square of the given size
+struct Icon {
+    const char* path;
+    float size;
+};
+extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconControls, kIconSettings,
+    kIconCheck, kIconDown, kIconUp, kIconReset;
+
+/**
+ * @brief Base of all the elements of the UI
+ *
+ * Unlike those of Visage, its coordinates don't depend on the zoom.
+ */
+class Widget : public visage::Frame {
+public:
+    explicit Widget(Context& context)
+        : context_(context)
+    {
+    }
+    ~Widget() override;
+
+    void place(float x, float y, float width, float height);
+    float w() const { return width() / context_.zoom; }
+    float h() const { return height() / context_.zoom; }
+    /// Position in the window, or of a mouse event in this widget
+    Point origin() const;
+    Point at(const MouseEvent& event) const;
+
+    bool hovered() const { return hovered_; }
+    virtual std::string tooltip() { return {}; }
+    /// Read what the plugin changed
+    virtual void refresh() { }
+
+protected:
+    virtual void paint(Canvas& canvas) = 0;
+    virtual void layout() { }
+    virtual void hoverChanged() { }
+    virtual void hoverMoved(Point) { }
+
+    const Theme& theme() const { return context_.theme; }
+    void drawText(Canvas& canvas, const std::string& text, Weight weight, float size, Align align,
+        float x, float y, float width, float height) const;
+    /// Centered on a point
+    void drawIcon(Canvas& canvas, const Icon& icon, float x, float y, float thickness = 1.3f) const;
+
+    Context& context_;
+
+private:
+    void draw(Canvas& canvas) final;
+    void resized() final { layout(); }
+    void mouseEnter(const MouseEvent& event) final;
+    void mouseExit(const MouseEvent& event) final;
+    void mouseMove(const MouseEvent& event) final;
+
+    bool hovered_ = false;
+};
+
+/// Vertical position in contents which are higher than their view
+class Scroller {
+public:
+    void setSizes(float content, float view);
+    void show(float top, float bottom);
+    float position() const { return position_; }
+    bool needed() const { return content_ > view_; }
+
+    // They return true if the position changed or the event was used
+    bool wheel(const MouseEvent& event);
+    bool press(Point point, float right);
+    bool drag(Point point);
+    void release() { dragged_ = false; }
+
+    void paint(Canvas& canvas, const Theme& theme, float right) const;
+
+private:
+    void moveTo(float position);
+    float barHeight() const;
+
+    float position_ = 0.0f;
+    float content_ = 0.0f;
+    float view_ = 0.0f;
+    bool dragged_ = false;
+    float dragOffset_ = 0.0f;
+};
+
+class IconButton : public Widget {
+public:
+    IconButton(Context& context, const Icon& icon, std::string tooltip, std::function<void()> action)
+        : Widget(context)
+        , icon_(icon)
+        , tooltip_(std::move(tooltip))
+        , action_(std::move(action))
+    {
+    }
+    std::string tooltip() override { return tooltip_; }
+
+protected:
+    void paint(Canvas& canvas) override;
+    void mouseDown(const MouseEvent& event) override;
+
+    const Icon icon_;
+    const std::string tooltip_;
+    const std::function<void()> action_;
+};
+
+/// Contents of the overlay
+class Popup : public Widget {
+public:
+    using Widget::Widget;
+    /// Called once, when it closes
+    virtual void closing(bool /*cancelled*/) { }
+    virtual void opened() { requestKeyboardFocus(); }
+    /// Whether it has the look of a popup: border, background and shadow
+    virtual bool framed() const { return true; }
+
+protected:
+    void paintBackground(Canvas& canvas) const;
+};
+
+/**
+ * @brief Covers the window when a popup is open
+ *
+ * Clicking outside of the popup or pressing Escape closes it.
+ */
+class Overlay : public Widget {
+public:
+    explicit Overlay(Context& context);
+
+    void open(std::unique_ptr<Popup> popup, float x, float y, float width, float height);
+    /// Under the anchor, or above it if there is not enough room or if asked
+    void openAt(std::unique_ptr<Popup> popup, const Widget& anchor, float width, float height,
+        bool alignRight = false, bool above = false);
+    void close(bool cancelled = false);
+    bool isOpen() const { return popup_ != nullptr; }
+    void refresh() override;
+
+protected:
+    void paint(Canvas& canvas) override;
+    void mouseDown(const MouseEvent&) override { close(); }
+    bool mouseWheel(const MouseEvent&) override { return true; }
+    bool keyPress(const visage::KeyEvent& event) override;
+
+private:
+    std::unique_ptr<Popup> popup_;
+    std::vector<std::unique_ptr<Popup>> closed_; // which may still be handling an event
+};
+
+/// List of choices
+class Menu : public Popup {
+public:
+    struct Item {
+        std::string text;
+        bool selected = false;
+        std::function<void()> action;
+    };
+    Menu(Context& context, std::vector<Item> items);
+
+    static float heightFor(size_t numItems);
+    void opened() override;
+
+protected:
+    void paint(Canvas& canvas) override;
+    void layout() override;
+    void hoverChanged() override;
+    void hoverMoved(Point point) override;
+    void mouseDown(const MouseEvent& event) override;
+    void mouseDrag(const MouseEvent& event) override;
+    void mouseUp(const MouseEvent& event) override;
+    bool mouseWheel(const MouseEvent& event) override;
+    bool keyPress(const visage::KeyEvent& event) override;
+
+    int itemAt(Point point) const;
+    void choose(int index);
+
+    std::vector<Item> items_;
+    int current_ = -1; // under the mouse, or chosen with the keyboard
+    Scroller scroller_;
+};
+
+/// Field to type text, which applies with Enter
+class TextField : public visage::TextEditor {
+public:
+    explicit TextField(Context& context);
+    void place(float x, float y, float width, float height);
+    void begin(const std::string& text);
+
+private:
+    Context& context_;
+};
+
+/// How a parameter is shown by a slider
+struct SliderSpec {
+    enum class Kind {
+        Controller,
+        Volume, // MIDI controller 7, in dB
+        Pan, // MIDI controller 10
+        Percent,
+    } kind;
+    ParamId param;
+    std::string label;
+    std::string tooltip;
+    float labelWidth;
+    float valueWidth;
+    float fallback; // default value
+};
+
+class Slider : public Widget {
+public:
+    Slider(Context& context, SliderSpec spec);
+    ~Slider() override;
+
+    std::string tooltip() override;
+    void refresh() override;
+
+    float value() const { return value_; }
+    bool highResolution() const;
+    void setHighResolution(bool enabled);
+    bool canBeHighResolution() const { return spec_.kind == SliderSpec::Kind::Controller; }
+    const char* unit() const;
+    std::string valueText(bool withUnit) const;
+    /// Set the value from a text without unit
+    void commit(const std::string& text);
+
+    bool wheelEnabled = true;
+
+protected:
+    void paint(Canvas& canvas) override;
+    void mouseDown(const MouseEvent& event) override;
+    void mouseDrag(const MouseEvent& event) override;
+    void mouseUp(const MouseEvent& event) override;
+    bool mouseWheel(const MouseEvent& event) override;
+
+private:
+    float trackWidth() const { return std::max(10.0f, w() - spec_.labelWidth - spec_.valueWidth); }
+    void drag(Point point);
+    void change(float value);
+    void commitValue(float value);
+    void openPopup();
+
+    const SliderSpec spec_;
+    float value_ = 0.0f;
+    bool dragging_ = false;
+    long long keepUntil_ = 0; // until when the value of the plugin may be an old one
+};
+
+} // namespace sfizz2

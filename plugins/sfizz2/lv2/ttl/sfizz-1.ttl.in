@@ -18,6 +18,7 @@
 @prefix rsz:     <http://lv2plug.in/ns/ext/resize-port#> .
 @prefix state:   <http://lv2plug.in/ns/ext/state#> .
 @prefix time:    <http://lv2plug.in/ns/ext/time#> .
+@prefix ui:      <http://lv2plug.in/ns/extensions/ui#> .
 @prefix units:   <http://lv2plug.in/ns/extensions/units#> .
 @prefix urid:    <http://lv2plug.in/ns/ext/urid#> .
 @prefix work:    <http://lv2plug.in/ns/ext/worker#> .
@@ -105,6 +106,8 @@ hmi:WidgetControl a lv2:Feature .
 
   lv2:optionalFeature log:log, state:threadSafeRestore, midnam:update, idisp:queue_draw, hmi:WidgetControl ;
   lv2:extensionData midnam:interface, idisp:interface, hmi:PluginNotification ;
+
+  @UI_LINK@
 
   opts:supportedOption param:sampleRate ;
   opts:supportedOption bufsize:maxBlockLength, bufsize:nominalBlockLength ;
@@ -399,6 +402,8 @@ hmi:WidgetControl a lv2:Feature .
 
   lv2:optionalFeature log:log, state:threadSafeRestore, midnam:update, idisp:queue_draw, hmi:WidgetControl ;
   lv2:extensionData midnam:interface, idisp:interface, hmi:PluginNotification ;
+
+  @UI_LINK@
 
   opts:supportedOption param:sampleRate ;
   opts:supportedOption bufsize:maxBlockLength, bufsize:nominalBlockLength ;

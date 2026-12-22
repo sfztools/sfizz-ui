@@ -7,8 +7,10 @@
 #pragma once
 #include "Lv2Ids.h"
 #include "../core/Core.h"
+#include <lv2/urid/urid.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <vector>
 
 namespace sfizz2 {
@@ -48,6 +50,18 @@ struct Port {
             return std::ldexp(8.0f, static_cast<int>(std::lround(std::clamp(value, 0.0f, 5.0f))));
         case PreloadIndex:
             return std::ldexp(1024.0f, static_cast<int>(std::lround(std::clamp(value, 0.0f, 6.0f))));
+        default:
+            return value;
+        }
+    }
+
+    float encode(float value) const
+    {
+        switch (scale) {
+        case VoicesIndex:
+            return std::clamp(std::round(std::log2(value / 8.0f)), 0.0f, 5.0f);
+        case PreloadIndex:
+            return std::clamp(std::round(std::log2(value / 1024.0f)), 0.0f, 6.0f);
         default:
             return value;
         }
@@ -117,5 +131,35 @@ inline const std::vector<Variant>& variants()
     };
     return all;
 }
+
+/// Properties of sfizz 1 or 2
+struct Properties {
+    LV2_URID files[kNumFiles]; // 0 for those which don't exist
+    LV2_URID description;
+    LV2_URID lastKeyswitch;
+    std::vector<LV2_URID> controllers;
+
+    Properties(LV2_URID_Map* m, bool sfizz1)
+    {
+        const auto map = [m](const char* uri) { return m->map(m->handle, uri); };
+        files[0] = map(sfizz1 ? SFIZZ1__sfzFile : SFIZZ2__sfzFile);
+        files[1] = map(sfizz1 ? SFIZZ1__scalaFile : SFIZZ2__scalaFile);
+        files[2] = sfizz1 ? 0 : map(SFIZZ2__kbmFile);
+        description = map(sfizz1 ? SFIZZ1__description : SFIZZ2__description);
+        lastKeyswitch = map(sfizz1 ? SFIZZ1__lastKeyswitch : SFIZZ2__lastKeyswitch);
+        for (int cc = 0; cc < kNumCCs; ++cc) {
+            char uri[128];
+            std::snprintf(uri, sizeof(uri), "%s#cc%03d", sfizz1 ? SFIZZ1_URI : SFIZZ2_URI, cc);
+            controllers.push_back(map(uri));
+        }
+    }
+};
+
+/// Header of a part of the description of the instrument, for the UI
+struct DescriptionPart {
+    uint32_t serial; // of the description
+    uint32_t total; // size of the whole
+    uint32_t offset; // of this part
+};
 
 } // namespace sfizz2

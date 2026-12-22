@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+// This code is part of the sfizz library and is licensed under a BSD 2-clause
+// license. You should have receive a LICENSE.md file along with the code.
+// If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
+
+#include "Panels.h"
+#include <algorithm>
+#include <cmath>
+
+namespace sfizz2 {
+
+namespace {
+
+    constexpr float kStripHeight = 32.0f;
+    constexpr float kArrowWidth = 30.0f;
+    constexpr float kAllWidth = 74.0f;
+    constexpr int kPageSize = 5;
+
+    enum class KeyRole {
+        Unused,
+        Playable,
+        Keyswitch,
+        Active, // key switch
+        Pressed,
+    };
+
+} // namespace
+
+// --- KeyswitchStrip
+
+class KeyswitchStrip::Grid final : public Popup {
+public:
+    static constexpr int kColumns = 6;
+    static constexpr float kPitch = kStripHeight + 1;
+
+    Grid(Context& context, std::vector<int> keys)
+        : Popup(context)
+        , keys_(std::move(keys))
+        , current_(context.host.keyswitch())
+    {
+    }
+
+    static float heightFor(size_t count)
+    {
+        return std::min(230.0f, static_cast<float>((count + kColumns - 1) / kColumns) * kPitch);
+    }
+
+    /// Name on the left and note on the right, also for the strip
+    static void paintKey(const Theme& theme, Canvas& canvas, const InstrumentDescription& instrument,
+        int key, bool active, bool hovered, float x, float y, float width,
+        const std::function<void(const std::string&, Weight, float, Align, float, float)>& text)
+    {
+        canvas.setColor(active ? theme.activeKeyswitch : hovered ? theme.itemHovered
+                                                                 : theme.keyswitch);
+        canvas.fill(x, y, width, kStripHeight);
+        const std::string& name = instrument.keyswitchLabel[static_cast<size_t>(key)];
+        const std::string note = noteName(key);
+        canvas.setColor(active ? theme.activeKeyswitchNote : theme.keyswitchNote);
+        if (name.empty()) {
+            text(note, Weight::Medium, 13, Align::kCenter, x, width);
+            return;
+        }
+        text(note, Weight::Regular, 12, Align::kRight, x + 10, width - 20);
+        const float available = width - 20 - textWidth(note, font(Weight::Regular, 12)) - 6;
+        canvas.setColor(active ? theme.activeKeyswitchText : theme.text);
+        text(elide(name, font(Weight::Medium, 13), available), Weight::Medium, 13, Align::kLeft, x + 10, width - 20);
+    }
+
+    void refresh() override
+    {
+        if (current_ != context_.host.keyswitch()) {
+            current_ = context_.host.keyswitch();
+            redraw();
+        }
+    }
+
+    void closing(bool) override { release(); }
+
+private:
+    void layout() override
+    {
+        const auto rows = static_cast<float>((keys_.size() + kColumns - 1) / kColumns);
+        scroller_.setSizes(rows * kPitch, h());
+    }
+
+    void paint(Canvas& canvas) override
+    {
+        canvas.setColor(theme().keyboard);
+        canvas.fill(0, 0, w(), h());
+        const float width = (w() - (kColumns - 1)) / kColumns;
+        for (size_t i = 0; i < keys_.size(); ++i) {
+            const float x = static_cast<float>(i % kColumns) * (width + 1);
+            const float y = static_cast<float>(i / kColumns) * kPitch - scroller_.position();
+            if (y + kPitch < 0 || y > h())
+                continue;
+            paintKey(theme(), canvas, *context_.instrument, keys_[i], keys_[i] == current_, static_cast<int>(i) == hoveredIndex_, x, y, width,
+                [&](const std::string& text, Weight weight, float size, Align align, float left, float textWidth) {
+                    drawText(canvas, text, weight, size, align, left, y, textWidth, kStripHeight);
+                });
+        }
+        scroller_.paint(canvas, theme(), w());
+    }
+
+    int indexAt(Point point) const
+    {
+        const int column = static_cast<int>(point.x / (w() / kColumns));
+        const int row = static_cast<int>((point.y + scroller_.position()) / kPitch);
+        const int index = row * kColumns + column;
+        return point.x >= 0 && point.y >= 0 && column < kColumns && index < static_cast<int>(keys_.size()) ? index : -1;
+    }
+
+    void hoverMoved(Point point) override
+    {
+        if (indexAt(point) != hoveredIndex_) {
+            hoveredIndex_ = indexAt(point);
+            redraw();
+        }
+    }
+    void hoverChanged() override
+    {
+        if (!hovered())
+            hoveredIndex_ = -1;
+    }
+
+    void mouseDown(const MouseEvent& event) override
+    {
+        if (scroller_.press(at(event), w())) {
+            redraw();
+            return;
+        }
+        const int index = indexAt(at(event));
+        if (!event.isLeftButton() || index < 0)
+            return;
+        release();
+        pressed_ = keys_[static_cast<size_t>(index)];
+        context_.host.note(pressed_, 1.0f);
+    }
+    void mouseDrag(const MouseEvent& event) override
+    {
+        if (scroller_.drag(at(event)))
+            redraw();
+    }
+    void mouseUp(const MouseEvent&) override
+    {
+        scroller_.release();
+        release();
+    }
+    bool mouseWheel(const MouseEvent& event) override
+    {
+        if (scroller_.wheel(event))
+            redraw();
+        return true;
+    }
+
+    void release()
+    {
+        if (pressed_ >= 0)
+            context_.host.note(pressed_, 0.0f);
+        pressed_ = -1;
+    }
+
+    const std::vector<int> keys_;
+    int current_;
+    int hoveredIndex_ = -1;
+    int pressed_ = -1;
+    Scroller scroller_;
+};
+
+KeyswitchStrip::KeyswitchStrip(Context& context)
+    : Widget(context)
+{
+}
+
+void KeyswitchStrip::refresh()
+{
+    if (instrument_ != context_.instrument) {
+        instrument_ = context_.instrument;
+        keys_.clear();
+        for (int key = 0; key < 128; ++key) {
+            if (instrument_->keyswitchUsed.test(static_cast<size_t>(key)))
+                keys_.push_back(key);
+        }
+        page_ = 0;
+        current_ = -1;
+        redraw();
+    }
+    const int current = context_.host.keyswitch();
+    if (current != current_) {
+        current_ = current;
+        const auto it = std::find(keys_.begin(), keys_.end(), current);
+        if (it != keys_.end())
+            page_ = static_cast<int>(it - keys_.begin()) / kPageSize;
+        redraw();
+    }
+}
+
+int KeyswitchStrip::pages() const
+{
+    return (static_cast<int>(keys_.size()) + kPageSize - 1) / kPageSize;
+}
+
+std::pair<float, float> KeyswitchStrip::bounds(int button) const
+{
+    switch (button) {
+    case kPrevious:
+        return { 0.0f, kArrowWidth };
+    case kNext:
+        return { w() - kAllWidth - 1 - kArrowWidth, kArrowWidth };
+    case kAll:
+        return { w() - kAllWidth, kAllWidth };
+    default:
+        break;
+    }
+    const float left = paged() ? kArrowWidth + 1 : 0.0f;
+    const float right = paged() ? w() - kAllWidth - kArrowWidth - 2 : w();
+    const float count = paged() ? kPageSize : static_cast<float>(keys_.size());
+    const float width = (right - left - (count - 1)) / count;
+    return { left + static_cast<float>(button) * (width + 1), width };
+}
+
+int KeyswitchStrip::buttonAt(Point point) const
+{
+    if (paged()) {
+        for (int button : { kPrevious, kNext, kAll }) {
+            const auto [left, width] = bounds(button);
+            if (point.x >= left && point.x < left + width)
+                return button;
+        }
+    }
+    const int count = paged() ? kPageSize : static_cast<int>(keys_.size());
+    for (int i = 0; i < count; ++i) {
+        const auto [left, width] = bounds(i);
+        const int index = i + (paged() ? page_ * kPageSize : 0);
+        if (point.x >= left && point.x < left + width && index < static_cast<int>(keys_.size()))
+            return i;
+    }
+    return kNone;
+}
+
+void KeyswitchStrip::paint(Canvas& canvas)
+{
+    canvas.setColor(theme().keyboard);
+    canvas.fill(0, 0, w(), h());
+
+    if (paged()) {
+        for (int button : { kPrevious, kNext, kAll }) {
+            const auto [left, width] = bounds(button);
+            canvas.setColor(button == hoveredButton_ ? theme().itemHovered : theme().stripButton);
+            canvas.fill(left, 0, width, kStripHeight);
+            canvas.setColor(theme().label);
+            if (button == kAll) {
+                drawText(canvas, "All " + std::to_string(keys_.size()), Weight::Regular, 13, Align::kLeft, left + 10, 0, width - 20, kStripHeight);
+                drawIcon(canvas, kIconUp, left + width - 16, kStripHeight * 0.5f);
+            } else {
+                drawIcon(canvas, button == kPrevious ? kIconPrevious : kIconNext, left + width * 0.5f, kStripHeight * 0.5f);
+            }
+        }
+    }
+    const int first = paged() ? page_ * kPageSize : 0;
+    const int count = std::min(paged() ? kPageSize : static_cast<int>(keys_.size()), static_cast<int>(keys_.size()) - first);
+    for (int i = 0; i < count; ++i) {
+        const int key = keys_[static_cast<size_t>(first + i)];
+        const auto [left, width] = bounds(i);
+        Grid::paintKey(theme(), canvas, *instrument_, key, key == current_, i == hoveredButton_, left, 0, width,
+            [&](const std::string& text, Weight weight, float size, Align align, float x, float textWidth) {
+                drawText(canvas, text, weight, size, align, x, 0, textWidth, kStripHeight);
+            });
+    }
+}
+
+void KeyswitchStrip::mouseDown(const MouseEvent& event)
+{
+    if (!event.isLeftButton())
+        return;
+    const int button = buttonAt(at(event));
+    if (button == kPrevious || button == kNext) {
+        page_ = (page_ + (button == kNext ? 1 : pages() - 1)) % pages();
+        redraw();
+    } else if (button == kAll) {
+        const float height = Grid::heightFor(keys_.size());
+        context_.overlay->open(std::make_unique<Grid>(context_, keys_), 0, origin().y - height, w(), height);
+    } else if (button != kNone) {
+        pressedKey_ = keys_[static_cast<size_t>(button + (paged() ? page_ * kPageSize : 0))];
+        context_.host.note(pressedKey_, 1.0f);
+    }
+}
+
+void KeyswitchStrip::mouseUp(const MouseEvent&)
+{
+    if (pressedKey_ >= 0)
+        context_.host.note(pressedKey_, 0.0f);
+    pressedKey_ = -1;
+}
+
+void KeyswitchStrip::hoverChanged()
+{
+    if (!hovered())
+        hoveredButton_ = kNone;
+}
+
+void KeyswitchStrip::hoverMoved(Point point)
+{
+    if (buttonAt(point) != hoveredButton_) {
+        hoveredButton_ = buttonAt(point);
+        redraw();
+    }
+}
+
+// --- Keyboard
+
+namespace {
+
+    constexpr float kKeysTop = 4.0f;
+    constexpr int kWhitesBefore[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 };
+
+    bool isBlack(int key)
+    {
+        const int note = key % 12;
+        return note == 1 || note == 3 || note == 6 || note == 8 || note == 10;
+    }
+    int whitesBelow(int key) { return key / 12 * 7 + kWhitesBefore[key % 12]; }
+
+} // namespace
+
+Keyboard::Keyboard(Context& context)
+    : Widget(context)
+{
+}
+
+Keyboard::~Keyboard()
+{
+    release();
+}
+
+void Keyboard::refresh()
+{
+    if (instrument_ != context_.instrument) {
+        instrument_ = context_.instrument;
+        const auto used = [this](int from, int to) {
+            for (int key = from; key < to; ++key) {
+                if (instrument_->keyUsed.test(static_cast<size_t>(key)) || instrument_->keyswitchUsed.test(static_cast<size_t>(key)))
+                    return true;
+            }
+            return false;
+        };
+        firstKey_ = used(0, 12) ? 0 : 12;
+        endKey_ = used(120, 128) ? 128 : 120;
+        redraw();
+    }
+
+    std::bitset<128> down;
+    for (int key = 0; key < 128; ++key)
+        down.set(static_cast<size_t>(key), context_.host.keyDown(key));
+    if (down != down_ || current_ != context_.host.keyswitch()) {
+        down_ = down;
+        current_ = context_.host.keyswitch();
+        redraw();
+    }
+}
+
+std::string Keyboard::tooltip()
+{
+    const int key = keyAt(pointer_);
+    if (key < 0 || !instrument_)
+        return {};
+    const auto index = static_cast<size_t>(key);
+    const std::string& name = instrument_->keyswitchUsed.test(index) ? instrument_->keyswitchLabel[index] : instrument_->keyLabel[index];
+    return name.empty() ? name : name + " (" + noteName(key) + ")";
+}
+
+float Keyboard::whiteWidth() const
+{
+    return w() / static_cast<float>(whitesBelow(endKey_) - whitesBelow(firstKey_));
+}
+
+float Keyboard::keyLeft(int key) const
+{
+    return static_cast<float>(whitesBelow(key) - whitesBelow(firstKey_)) * whiteWidth() - (isBlack(key) ? 0.3f * whiteWidth() : 0.0f);
+}
+
+int Keyboard::keyAt(Point point) const
+{
+    for (const bool black : { true, false }) {
+        if (black && point.y > kKeysTop + (h() - kKeysTop) * 44.0f / 72.0f)
+            continue;
+        for (int key = firstKey_; key < endKey_; ++key) {
+            const float left = keyLeft(key);
+            if (isBlack(key) == black && point.x >= left && point.x < left + whiteWidth() * (black ? 0.6f : 1.0f))
+                return key;
+        }
+    }
+    return -1;
+}
+
+void Keyboard::paint(Canvas& canvas)
+{
+    canvas.setColor(theme().keyboard);
+    canvas.fill(0, 0, w(), h());
+    if (!instrument_)
+        return;
+
+    const auto roleOf = [this](int key) {
+        const auto index = static_cast<size_t>(key);
+        if (key == pressed_ || down_.test(index))
+            return KeyRole::Pressed;
+        if (instrument_->keyswitchUsed.test(index))
+            return key == current_ ? KeyRole::Active : KeyRole::Keyswitch;
+        return instrument_->keyUsed.test(index) ? KeyRole::Playable : KeyRole::Unused;
+    };
+    const float white = whiteWidth();
+    const float height = h() - kKeysTop;
+    for (int key = firstKey_; key < endKey_; ++key) {
+        if (isBlack(key))
+            continue;
+        const KeyRole role = roleOf(key);
+        const Theme& t = theme();
+        const uint32_t colors[] = { t.whiteKeyUnused, t.whiteKey, t.whiteKeyswitch, t.activeKeyswitch, t.pressedKey };
+        canvas.setColor(colors[static_cast<int>(role)]);
+        canvas.fill(keyLeft(key) + 0.5f, kKeysTop, white - 1, height);
+        if (key % 12 == 0 && key >= 12) {
+            const uint32_t texts[] = { t.octaveTextUnused, t.octaveText, t.octaveTextKeyswitch, t.octaveTextActive, t.octaveText };
+            canvas.setColor(texts[static_cast<int>(role)]);
+            // In the part which the black key leaves visible
+            drawText(canvas, std::to_string(key / 12 - 1), Weight::Regular, 9, Align::kCenter, keyLeft(key) - 1, kKeysTop + 6, white * 0.7f + 2, 12);
+        }
+    }
+    for (int key = firstKey_; key < endKey_; ++key) {
+        if (!isBlack(key))
+            continue;
+        const Theme& t = theme();
+        const uint32_t colors[] = { t.blackKeyUnused, t.blackKey, t.blackKeyswitch, t.activeKeyswitch, t.pressedKey };
+        canvas.setColor(colors[static_cast<int>(roleOf(key))]);
+        canvas.fill(keyLeft(key), kKeysTop, white * 0.6f, height * 44.0f / 72.0f);
+    }
+}
+
+void Keyboard::mouseDown(const MouseEvent& event)
+{
+    if (event.isLeftButton())
+        press(at(event));
+}
+
+void Keyboard::mouseDrag(const MouseEvent& event)
+{
+    if (pressed_ >= 0)
+        press(at(event));
+}
+
+void Keyboard::mouseUp(const MouseEvent&)
+{
+    release();
+}
+
+void Keyboard::press(Point point)
+{
+    point.y = std::clamp(point.y, 0.0f, h());
+    const int key = keyAt(point);
+    if (key == pressed_ || key < 0)
+        return;
+    release();
+    const float height = (h() - kKeysTop) * (isBlack(key) ? 44.0f / 72.0f : 1.0f);
+    pressed_ = key;
+    context_.host.note(key, std::clamp((point.y - kKeysTop) / height, 0.05f, 1.0f)); // louder at the bottom
+    redraw();
+}
+
+void Keyboard::release()
+{
+    if (pressed_ < 0)
+        return;
+    context_.host.note(pressed_, 0.0f);
+    pressed_ = -1;
+    redraw();
+}
+
+} // namespace sfizz2

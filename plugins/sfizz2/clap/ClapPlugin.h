@@ -6,6 +6,7 @@
 
 #pragma once
 #include "../core/Core.h"
+#include "../ui/Editor.h"
 #include "Format.h"
 #include "Parameters.h"
 #include "Session.h"
@@ -13,6 +14,7 @@
 #include <clap/helpers/plugin.hh>
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -24,7 +26,7 @@ using ClapPluginBase = clap::helpers::Plugin<clap::helpers::MisbehaviourHandler:
  * @brief The CLAP plugin, from which clap-wrapper also makes those in the VST3
  *        and AU formats
  */
-class ClapPlugin final : public ClapPluginBase, private Host {
+class ClapPlugin final : public ClapPluginBase, private Host, private EditorHost {
 public:
     ClapPlugin(const clap_plugin_descriptor* descriptor, const clap_host* host, const Format& format, int numOutputs);
 
@@ -70,6 +72,45 @@ private:
     bool implementsRender() const noexcept override { return true; }
     bool renderSetMode(clap_plugin_render_mode mode) noexcept override;
 
+    // Window
+    bool implementsGui() const noexcept override { return true; }
+    bool guiIsApiSupported(const char* api, bool isFloating) noexcept override;
+    bool guiGetPreferredApi(const char** api, bool* isFloating) noexcept override;
+    bool guiCreate(const char* api, bool isFloating) noexcept override;
+    void guiDestroy() noexcept override;
+    bool guiSetParent(const clap_window* window) noexcept override;
+    bool guiSetScale(double) noexcept override { return false; } // Visage asks the system
+    bool guiShow() noexcept override { return true; }
+    bool guiHide() noexcept override { return true; }
+    bool guiCanResize() const noexcept override { return true; }
+    bool guiGetResizeHints(clap_gui_resize_hints_t* hints) noexcept override;
+    bool guiAdjustSize(uint32_t* width, uint32_t* height) noexcept override;
+    bool guiSetSize(uint32_t width, uint32_t height) noexcept override;
+    bool guiGetSize(uint32_t* width, uint32_t* height) noexcept override;
+#ifdef __linux__
+    bool implementsPosixFdSupport() const noexcept override { return true; }
+    void onPosixFd(int fd, clap_posix_fd_flags_t flags) noexcept override;
+    bool implementsTimerSupport() const noexcept override { return true; }
+    void onTimer(clap_id timer) noexcept override;
+#endif
+
+    // Host of the UI
+    const char* formatName() const override { return format_.name; }
+    float value(ParamId param) override;
+    void beginEdit(ParamId param) override;
+    void setValue(ParamId param, float value) override;
+    void endEdit(ParamId param) override;
+    std::string file(FileKind kind) override;
+    void setFile(FileKind kind, const std::string& path) override;
+    std::shared_ptr<const InstrumentDescription> description() override { return core_->description(); }
+    void note(int key, float velocity) override;
+    bool keyDown(int key) override { return (core_->keysDown()[static_cast<size_t>(key / 64)] >> (key % 64)) & 1; }
+    int keyswitch() override { return core_->keyswitch(); }
+    int voices() override { return voices_; }
+    size_t memory() override { return Core::memory(); }
+    int channels() const override { return 2 * numOutputs_; }
+    void levels(float* levels) override;
+
     // Host of the core
     bool scheduleWork(const void* data, uint32_t size) override;
     void log(LogLevel level, const char* text) override;
@@ -82,6 +123,23 @@ private:
     double hostValue(const Parameter& parameter, double value) const;
     double sessionValue(const Parameter& parameter, const Session& session) const;
     void setParameter(int delay, const Parameter& parameter, double value);
+
+    /// What the user does in the UI, for the audio thread
+    struct UiEvent {
+        enum Type {
+            Begin,
+            Value,
+            End,
+            Note,
+        } type;
+        const Parameter* parameter; // or null
+        int key;
+        float value;
+    };
+    const Parameter* parameterOf(ParamId param) const;
+    void sendUiEvent(const UiEvent& event);
+    void requestUiFlush();
+    void handleUiEvents(const clap_output_events* out);
 
     void beginCycle(bool offline);
     void handleEvent(int delay, const clap_event_header* event);
@@ -111,7 +169,31 @@ private:
 
     std::vector<float> discardedOutput_; // for the ports without a buffer
     std::unique_ptr<Core> core_;
-    std::unique_ptr<Worker> worker_; // the last one, since it uses the core
+    std::unique_ptr<Worker> worker_; // after the core, which it uses
+
+    // The audio thread tries again later if it can't take it at once
+    std::mutex uiMutex_;
+    std::vector<UiEvent> uiEvents_;
+    std::string uiFiles_[kNumFiles]; // to load
+    bool uiFileSet_[kNumFiles] {};
+    // What the UI shows until the file is loaded. Main thread.
+    struct WantedFile {
+        std::string path;
+        bool active = false;
+        uint32_t loadSerial = 0;
+    };
+    WantedFile wantedFiles_[kNumFiles];
+    std::vector<UiEvent> uiEventsTaken_; // audio thread
+
+    std::atomic<bool> uiActive_ { false };
+    std::atomic<int> voices_ { 0 };
+    std::atomic<float> levels_[kMaxChannels] {};
+    EditorState editorState_;
+    std::unique_ptr<Editor> editor_; // the last one, since it uses everything
+#ifdef __linux__
+    int editorFd_ = -1;
+    clap_id editorTimer_ = CLAP_INVALID_ID;
+#endif
 };
 
 } // namespace sfizz2

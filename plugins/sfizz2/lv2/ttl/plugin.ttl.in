@@ -36,6 +36,8 @@
                       idisp:interface,
                       hmi:PluginNotification ;
 
+    @UI_LINK@
+
     opts:supportedOption param:sampleRate,
                          bufsize:maxBlockLength ;
 
@@ -62,7 +64,8 @@
     ] , [
         a lv2:OutputPort, atom:AtomPort ;
         atom:bufferType atom:Sequence ;
-        atom:supports patch:Message, <@SFIZZ2_URI@#OSCBlob>, <@SFIZZ2_URI@#AudioLevels> ;
+        atom:supports patch:Message, <@SFIZZ2_URI@#OSCBlob>, <@SFIZZ2_URI@#AudioLevels>,
+                      <@SFIZZ2_URI@#KeysDown>, <@SFIZZ2_URI@#DescriptionPart> ;
         lv2:designation lv2:control ;
         lv2:index 1 ;
         lv2:symbol "out" ;

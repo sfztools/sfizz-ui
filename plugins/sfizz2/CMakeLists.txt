@@ -19,6 +19,8 @@ target_link_libraries(sfizz2_core
         sfizz::import
 )
 
+add_subdirectory(ui)
+
 if(PLUGIN_SFIZZ2_LV2)
     add_subdirectory(lv2)
 endif()

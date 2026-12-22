@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "Core.h"
+#include "sfizz/Buffer.h"
 #include "sfizz/import/sfizz_import.h"
 #include <algorithm>
 #include <cmath>
@@ -205,6 +206,7 @@ void Core::noteOn(int delay, int key, float velocity)
 {
     if (key < 0 || key > 127 || !(velocity >= 0.0f))
         return;
+    setKeyDown(key, true);
     // Note ons are dropped rather than played late
     if (synthAvailable_ && control(Control::Enabled) != 0.0f)
         sfizz_send_hd_note_on(synth_, delay, key, std::min(velocity, 1.0f));
@@ -214,6 +216,7 @@ void Core::noteOff(int delay, int key, float velocity)
 {
     if (key < 0 || key > 127)
         return;
+    setKeyDown(key, false);
     velocity = (velocity >= 0.0f) ? std::min(velocity, 1.0f) : 0.0f;
     if (synthAvailable_) {
         sfizz_send_hd_note_off(synth_, delay, key, velocity);
@@ -223,10 +226,27 @@ void Core::noteOff(int delay, int key, float velocity)
     }
 }
 
+void Core::setKeyDown(int key, bool down)
+{
+    if (key < 0 || key >= 128)
+        return;
+    const uint64_t bit = uint64_t(1) << (key % 64);
+    if (down)
+        keysDown_[key / 64].fetch_or(bit, std::memory_order_relaxed);
+    else
+        keysDown_[key / 64].fetch_and(~bit, std::memory_order_relaxed);
+}
+
 void Core::midi(int delay, const uint8_t* data, uint32_t size)
 {
     if (size == 0)
         return;
+
+    const uint8_t status = data[0] & 0xf0;
+    if (size >= 3 && (status == 0x80 || status == 0x90))
+        setKeyDown(data[1], isNoteOn(data, size));
+    else if (size >= 3 && status == 0xb0 && (data[1] == 120 || data[1] >= 123)) // all sound or notes off
+        keysDown_[0] = keysDown_[1] = 0;
 
     if (synthAvailable_)
         midiLocked(delay, data, size);
@@ -703,7 +723,8 @@ void Core::setFile(FileKind kind, const std::string& path)
 
 void Core::instrumentLoaded(bool sameFile)
 {
-    auto description = std::make_shared<InstrumentDescription>(parseDescriptionBlob(getDescriptionBlob(synth_)));
+    std::string blob = getDescriptionBlob(synth_);
+    auto description = std::make_shared<InstrumentDescription>(parseDescriptionBlob(blob));
     for (int cc = 0; cc < kNumCCs; ++cc) {
         const bool used = description->ccUsed.test(cc);
         // The synth keeps what the host set, if it loads the same file again
@@ -737,6 +758,8 @@ void Core::instrumentLoaded(bool sameFile)
     {
         std::lock_guard<std::mutex> lock(descriptionMutex_);
         description_ = std::move(description);
+        descriptionBlob_ = std::move(blob);
+        ++descriptionSerial_;
         noteNames_ = std::move(noteNames);
         missingControllers_.clear();
     }
@@ -863,6 +886,23 @@ std::string Core::noteNames() const
 {
     std::lock_guard<std::mutex> lock(descriptionMutex_);
     return noteNames_;
+}
+
+size_t Core::memory()
+{
+    return static_cast<size_t>(sfz::BufferCounter::counter().getTotalBytes());
+}
+
+uint32_t Core::readDescriptionBlob(uint32_t offset, void* data, uint32_t size, uint32_t& serial, uint32_t& total) const
+{
+    std::unique_lock<std::mutex> lock(descriptionMutex_, std::try_to_lock);
+    if (!lock || offset >= descriptionBlob_.size())
+        return 0;
+    serial = descriptionSerial_;
+    total = static_cast<uint32_t>(descriptionBlob_.size());
+    size = std::min(size, total - offset);
+    std::memcpy(data, descriptionBlob_.data() + offset, size);
+    return size;
 }
 
 std::shared_ptr<const InstrumentDescription> Core::description() const

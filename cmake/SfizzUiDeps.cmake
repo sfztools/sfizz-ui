@@ -189,6 +189,30 @@ if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
 endif()
 
 # ---------------------------------------------------------------------------
+# Visage, which draws the UI of sfizz 2
+# ---------------------------------------------------------------------------
+if(PLUGIN_SFIZZ2_CLAP OR PLUGIN_SFIZZ2_LV2 OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    # Declared before Visage, which would fetch it from gitlab.freedesktop.org
+    include(FetchContent)
+    FetchContent_Declare(freetype
+        GIT_REPOSITORY https://github.com/freetype/freetype.git
+        GIT_TAG 3bd82b5f543bc84ccf2b1d0cdb63b95218099ee6 # VER-2-14-1
+        EXCLUDE_FROM_ALL
+    )
+    CPMAddPackage(
+        NAME visage
+        GITHUB_REPOSITORY VitalAudio/visage
+        GIT_TAG c4b9f297693f1241c12312f4d3121c1c4b4017c5 # main, 2026-12-02
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        OPTIONS
+            "VISAGE_BUILD_EXAMPLES OFF"
+            "VISAGE_BUILD_TESTS OFF"
+            "VISAGE_WAYLAND OFF" # plugin windows are always X11 windows on Linux
+    )
+endif()
+
+# ---------------------------------------------------------------------------
 # PureData headers (m_pd.h)
 # ---------------------------------------------------------------------------
 if(PLUGIN_PUREDATA OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)

@@ -191,6 +191,15 @@ public:
     /// Next controller whose value changed otherwise than by an event, or -1.
     int takeControllerChanged();
 
+    /**
+     * @brief Copy a part of the description of the instrument, in OSC format
+     *        for `parseDescriptionBlob`, if this can be done without waiting.
+     * @param serial set to a number which increases with each description
+     * @param total set to its size
+     * @return the size of the part
+     */
+    uint32_t readDescriptionBlob(uint32_t offset, void* data, uint32_t size, uint32_t& serial, uint32_t& total) const;
+
     void notifyFile(FileKind kind) { files_[index(kind)].changed = true; }
     void notifyController(int cc);
     /// Notify all those which the instrument uses
@@ -217,6 +226,15 @@ public:
         std::atomic<int> curves { 0 }, masters { 0 }, groups { 0 }, regions { 0 }, samples { 0 };
     };
     const Counts& counts() const { return counts_; }
+
+    /// The last key switch played, or the default one of the instrument, or -1
+    int keyswitch() const { return lastKeyswitch_.load(std::memory_order_relaxed); }
+
+    /// Keys held by MIDI or the UI, one bit each
+    std::array<uint64_t, 2> keysDown() const { return { keysDown_[0].load(std::memory_order_relaxed), keysDown_[1].load(std::memory_order_relaxed) }; }
+
+    /// Memory used by the samples of all the plugins of the process, in bytes
+    static size_t memory();
 
     /// Increases whenever a file is loaded, or fails to
     uint32_t loadSerial() const { return loadSerial_.load(std::memory_order_acquire); }
@@ -270,6 +288,7 @@ private:
     bool schedule(const WorkRequest& request);
     void midiLocked(int delay, const uint8_t* data, uint32_t size);
     void transportLocked(int delay, uint32_t parts);
+    void setKeyDown(int key, bool down);
     void applyControlsLocked();
     void bypassLocked(float* const* outputs, uint32_t frames);
     void defer(const DeferredEvent& event);
@@ -319,6 +338,8 @@ private:
     // Read by the host without waiting for the synth
     mutable std::mutex descriptionMutex_;
     std::shared_ptr<const InstrumentDescription> description_;
+    std::string descriptionBlob_;
+    uint32_t descriptionSerial_ = 0;
     std::string noteNames_;
     // Those of a session whose instrument could not be loaded, to save them again
     std::vector<std::pair<int, float>> missingControllers_;
@@ -328,6 +349,7 @@ private:
     std::atomic<uint64_t> ccUsed_[(kNumCCs + 63) / 64]; // one bit per controller
     std::atomic<uint64_t> ccChanged_[(kNumCCs + 63) / 64];
     std::atomic<int> lastKeyswitch_ { -1 };
+    std::atomic<uint64_t> keysDown_[2] {};
     Counts counts_;
     std::atomic<uint32_t> loadSerial_ { 0 };
     std::atomic<bool> stateChanged_ { false };

@@ -20,6 +20,7 @@
 @prefix rsz:     <http://lv2plug.in/ns/ext/resize-port#> .
 @prefix state:   <http://lv2plug.in/ns/ext/state#> .
 @prefix time:    <http://lv2plug.in/ns/ext/time#> .
+@prefix ui:      <http://lv2plug.in/ns/extensions/ui#> .
 @prefix units:   <http://lv2plug.in/ns/extensions/units#> .
 @prefix urid:    <http://lv2plug.in/ns/ext/urid#> .
 @prefix work:    <http://lv2plug.in/ns/ext/worker#> .
@@ -84,6 +85,17 @@ ardour:inlineMixerControl a lv2:PortProperty .
     a rdfs:Class ;
     rdfs:label "Audio levels" ;
     rdfs:comment "RMS level of each channel, in the layout of an atom:Vector of atom:Float" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#KeysDown>
+    a rdfs:Class ;
+    rdfs:label "Keys held" ;
+    rdfs:comment "A bit for each of the 128 keys, in two 64-bit integers" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#DescriptionPart>
+    a rdfs:Class ;
+    rdfs:label "Part of the description of the instrument, for the UI" ;
     rdfs:subClassOf atom:Atom .
 
 <@SFIZZ2_URI@#project>
