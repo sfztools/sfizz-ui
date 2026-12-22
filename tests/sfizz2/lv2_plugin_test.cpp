@@ -1148,6 +1148,10 @@ int test_sfizz1_levels(const Library& lib, const TempDir& dir)
 
 int test_sfizz1_state(const Library& lib, const TempDir& dir)
 {
+    // Its sessions refer to the default files, and hosts warn if they are missing.
+    for (const char* name : { "DefaultInstrument.sfz", "DefaultScale.scl" })
+        CHECK(std::filesystem::exists(lib.bundle_path() + "../Resources/" + name));
+
     // The state of sfizz 1 can be restored by its successor too.
     const std::string sfz = dir.write("sfizz1.sfz", "<region> sample=*saw locc200=64\n");
     const float cc = 1.0f;

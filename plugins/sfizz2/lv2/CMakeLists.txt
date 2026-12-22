@@ -172,6 +172,11 @@ else()
     add_sfizz2_ttl("${SFIZZ2_URI}-multi" "sfizz multi" "SFZ sampler with 8 stereo outputs" 8)
     configure_ttl(_sfizz1 sfizz-1.ttl.in)
     file(WRITE "${SFIZZ2_BUNDLE_DIR}/sfizz-1.ttl" "${_sfizz1}")
+    # Sessions of sfizz 1 refer to its default files. The plugin doesn't need them,
+    # but some hosts warn about the missing files of a session.
+    file(COPY "${PROJECT_SOURCE_DIR}/plugins/lv2/resources/DefaultInstrument.sfz"
+        "${PROJECT_SOURCE_DIR}/plugins/lv2/resources/DefaultScale.scl"
+        DESTINATION "${SFIZZ2_BUNDLE_DIR}/Contents/Resources")
     # Hosts automate the first 128 controllers with MIDI events
     write_controllers_ttl("${SFIZZ2_BUNDLE_DIR}/sfizz-2-controllers.ttl"
         "${SFIZZ2_URI}" 128 "${SFIZZ2_URI}" "${SFIZZ2_URI}-multi")
