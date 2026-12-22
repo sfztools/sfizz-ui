@@ -2,7 +2,7 @@
 <installer-gui-script minSpecVersion="1">
     <title>sfizz</title>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
-    <options customize="always" hostArchitectures="x86_64" require-scripts="false" rootVolumeOnly="true"/>
+    <options customize="always" hostArchitectures="arm64,x86_64" require-scripts="false" rootVolumeOnly="true"/>
     <pkg-ref id="sfz.tools.sfizz"/>
     <welcome file="welcome.txt" mime-type="text/plain"/>
     <choice id="sfz.tools.sfizz.au" title="AU" description="Install AU plugin" visible="true">
