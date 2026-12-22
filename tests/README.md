@@ -6,6 +6,13 @@ Configure with `-DSFIZZ_UI_TESTS=ON`, build, then run for example:
 ctest --test-dir build/linux -C Release --output-on-failure
 ```
 
+## Plugins of sfizz 2
+
+`sfizz2_lv2_plugin_test` checks what the LV2 plugin does in a small host, and
+`sfizz2_lv2_stress_test` uses it from several threads at once. The latter is also
+meant to be run with `-fsanitize=thread` and `-fsanitize=address`. The sessions
+below are opened with this plugin too, by `sfizz2_lv2_sessions`.
+
 ## Saved sessions
 
 These tests check that projects saved with released plugins still open. They
