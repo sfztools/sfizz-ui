@@ -1,0 +1,75 @@
+# Builds the plugins of trial/visage, to be removed with them
+name: Visage trial
+on:
+  pull_request:
+    paths:
+      - 'trial/visage/**'
+      - '.github/workflows/visage-trial.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { name: Linux, os: ubuntu-24.04 }
+        - { name: macOS, os: macos-26, options: '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' }
+        - { name: Windows, os: windows-2025 }
+    env:
+      clap_validator_url: https://github.com/free-audio/clap-validator/releases/download/0.3.2
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install Linux dependencies
+      if: runner.os == 'Linux'
+      run: |
+        packages=(
+          ninja-build
+          libfontconfig1-dev
+          libwayland-dev
+          libx11-dev
+          libxcursor-dev
+          libxkbcommon-dev
+          libxrandr-dev
+          mesa-vulkan-drivers
+          wayland-protocols
+          xvfb
+        )
+        sudo apt-get update && sudo apt-get install -y "${packages[@]}"
+    - name: Install Metal compiler
+      if: runner.os == 'macOS'
+      run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+    - name: Setup MSVC developer prompt
+      if: runner.os == 'Windows'
+      uses: ilammy/msvc-dev-cmd@v1
+    - name: Configure
+      run: cmake -S trial/visage -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "${{ matrix.options }}"
+    - name: Build
+      run: cmake --build build --target trial_clap trial_lv2 trial_lv2_ui
+    - name: Sign
+      if: runner.os == 'macOS'
+      run: codesign --force --deep --sign - build/dist/sfizz-visage-trial.clap
+    - name: Validate CLAP
+      run: |
+        case "$RUNNER_OS" in
+          Linux)   curl -fsSL $clap_validator_url/clap-validator-0.3.2-ubuntu-18.04.tar.gz | tar xz; run="xvfb-run -a" ;;
+          macOS)   curl -fsSL $clap_validator_url/clap-validator-0.3.2-macos-universal.tar.gz | tar xz ;;
+          Windows) curl -fsSL -o validator.zip $clap_validator_url/clap-validator-0.3.2-windows.zip; 7z x -y validator.zip ;;
+        esac
+        validator=$(find . -path ./build -prune -o -type f \( -name clap-validator -o -name clap-validator.exe \) -print | head -1)
+        $run "$validator" validate build/dist/sfizz-visage-trial.clap --only-failed
+    - name: Archive
+      # An archive in the artifact keeps the permissions of the macOS binaries
+      run: tar -C build/dist -czf sfizz-visage-trial-${{ matrix.name }}.tar.gz sfizz-visage-trial.clap sfizz-visage-trial.lv2
+    - uses: actions/upload-artifact@v7
+      with:
+        name: sfizz-visage-trial-${{ matrix.name }}
+        path: sfizz-visage-trial-${{ matrix.name }}.tar.gz

@@ -1,0 +1,16 @@
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ui:   <http://lv2plug.in/ns/extensions/ui#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+
+<https://sfztools.github.io/plugins/sfizz-visage-trial>
+    a lv2:Plugin, lv2:InstrumentPlugin ;
+    lv2:binary <trial@CMAKE_SHARED_MODULE_SUFFIX@> ;
+    rdfs:seeAlso <trial.ttl> .
+
+<https://sfztools.github.io/plugins/sfizz-visage-trial#ui>
+    a ui:@TRIAL_LV2_UI_TYPE@ ;
+    ui:binary <trial_ui@CMAKE_SHARED_MODULE_SUFFIX@> ;
+    lv2:requiredFeature urid:map, ui:parent, ui:idleInterface ;
+    lv2:optionalFeature ui:touch, ui:resize ;
+    lv2:extensionData ui:idleInterface, ui:resize .
