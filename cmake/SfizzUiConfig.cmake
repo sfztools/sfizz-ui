@@ -64,6 +64,23 @@ if(USE_LIBCPP AND NOT APPLE)
     add_link_options(-stdlib=libc++)
 endif()
 
+# Find the macOS frameworks used by the plugins and the editor
+if(APPLE)
+    find_library(APPLE_ACCELERATE_LIBRARY     "Accelerate"     REQUIRED)
+    find_library(APPLE_APPKIT_LIBRARY         "AppKit"         REQUIRED)
+    find_library(APPLE_AUDIOTOOLBOX_LIBRARY   "AudioToolbox"   REQUIRED)
+    find_library(APPLE_AUDIOUNIT_LIBRARY      "AudioUnit"      REQUIRED)
+    find_library(APPLE_CARBON_LIBRARY         "Carbon"         REQUIRED)
+    find_library(APPLE_COCOA_LIBRARY          "Cocoa"          REQUIRED)
+    find_library(APPLE_COREAUDIO_LIBRARY      "CoreAudio"      REQUIRED)
+    find_library(APPLE_COREFOUNDATION_LIBRARY "CoreFoundation" REQUIRED)
+    find_library(APPLE_COREMIDI_LIBRARY       "CoreMIDI"       REQUIRED)
+    find_library(APPLE_CORESERVICES_LIBRARY   "CoreServices"   REQUIRED)
+    find_library(APPLE_FOUNDATION_LIBRARY     "Foundation"     REQUIRED)
+    find_library(APPLE_OPENGL_LIBRARY         "OpenGL"         REQUIRED)
+    find_library(APPLE_QUARTZCORE_LIBRARY     "QuartzCore"     REQUIRED)
+endif()
+
 function(sfizz_ui_show_build_info)
     if(PROJECT_IS_MAIN)
         message(STATUS "
