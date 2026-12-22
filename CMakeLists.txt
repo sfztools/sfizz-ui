@@ -49,6 +49,12 @@ option_ex(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY "Only download dependencies into C
 option_ex(SFIZZ_UI_TESTS           "Build the tests" OFF)
 option_ex(ENABLE_LTO               "Enable Link Time Optimization" ON)
 
+if(APPLE AND PLUGIN_SFIZZ2_CLAP)
+    # clap-wrapper enables these in its directory, but then they are used in all of them
+    enable_language(OBJC)
+    enable_language(OBJCXX)
+endif()
+
 # This is useful with some IDE like QtCreator to avoid them to create additional virtual directories
 option_ex(SFIZZ_CMAKE_USE_EMPTY_SOURCE_GROUPS "Use CMake source_group by passing empty name" OFF)
 
