@@ -1,5 +1,5 @@
 # A plugin with the static libsndfile is under its license
-set(LV2_PLUGIN_SPDX_LICENSE_ID "ISC")
+set(LV2_PLUGIN_SPDX_LICENSE_ID "BSD-2-Clause")
 if(SFIZZ_USE_SNDFILE AND SFIZZ_SNDFILE_STATIC)
     set(LV2_PLUGIN_SPDX_LICENSE_ID "LGPL-3.0-only")
 endif()
@@ -240,6 +240,7 @@ endif()
 configure_ttl(_sfizz2 sfizz-2.ttl.in)
 file(WRITE "${SFIZZ2_BUNDLE_DIR}/sfizz-2.ttl" "${_sfizz2}")
 file(WRITE "${SFIZZ2_BUNDLE_DIR}/manifest.ttl" "${SFIZZ2_MANIFEST}")
+file(READ "${PROJECT_SOURCE_DIR}/LICENSE" SFIZZ_LICENSE)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.md.in" "${SFIZZ2_BUNDLE_DIR}/LICENSE.md")
 
 # --- Installation
