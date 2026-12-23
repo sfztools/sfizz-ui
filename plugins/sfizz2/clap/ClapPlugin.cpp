@@ -35,11 +35,11 @@ namespace {
             if (file.empty())
                 continue;
             try {
-                const fs::path path = fs::u8path(file);
+                const fs::path path = utf8ToPath(file);
                 std::error_code ec;
                 fs::path found;
                 if (!fs::is_regular_file(path, ec) && SfzFileScan::getInstance().locateRealFile(path, found))
-                    file = found.u8string();
+                    file = pathToUtf8(found);
             } catch (const std::exception&) {
                 // such as without a home directory
             }

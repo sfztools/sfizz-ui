@@ -27,12 +27,12 @@ fs::path FileTrie::operator[](size_t index) const
 fs::path FileTrie::pathFromEntry(size_t index) const
 {
     const Entry* currentEntry = &entries_[index];
-    fs::path path = fs::u8path(currentEntry->name);
+    fs::path path = utf8ToPath(currentEntry->name);
 
     size_t currentIndex;
     while ((currentIndex = currentEntry->parent) != npos) {
         currentEntry = &entries_[currentIndex];
-        path = fs::u8path(currentEntry->name) / path;
+        path = utf8ToPath(currentEntry->name) / path;
     }
 
     return path;
@@ -71,7 +71,7 @@ size_t FileTrieBuilder::addFile(const fs::path& path)
     FileTrie& trie = trie_;
     FileTrie::Entry ent;
     ent.parent = dirIndex;
-    ent.name = (--path.end())->u8string();
+    ent.name = pathToUtf8(*--path.end());
 
     size_t fileIndex = trie.entries_.size();
     trie.entries_.push_back(std::move(ent));
@@ -92,7 +92,7 @@ size_t FileTrieBuilder::ensureDirectory(const fs::path& dirPath)
     FileTrie& trie = trie_;
     FileTrie::Entry ent;
     ent.parent = FileTrie::npos;
-    ent.name = (--dirPath.end())->u8string();
+    ent.name = pathToUtf8(*--dirPath.end());
     if (dirPath.has_parent_path()) {
         fs::path parentPath = dirPath.parent_path();
         if (parentPath != dirPath)
@@ -100,7 +100,7 @@ size_t FileTrieBuilder::ensureDirectory(const fs::path& dirPath)
         else
             // On Windows, (--dirPath.end()) would be `\\` but `parent_path` and `dirPath`
             // would both be `C:\\` so we update the name to match.
-            ent.name = dirPath.u8string();
+            ent.name = pathToUtf8(dirPath);
     }
 
     size_t dirIndex = trie.entries_.size();

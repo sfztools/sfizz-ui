@@ -8,8 +8,7 @@
 #include <string>
 #include <vector>
 
-// Paths are in UTF-8. The code of the UI is in C++20, where those of
-// std::filesystem have another type.
+// Paths are in UTF-8
 
 namespace sfizz2 {
 

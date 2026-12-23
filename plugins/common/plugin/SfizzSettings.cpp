@@ -91,7 +91,7 @@ bool SfizzSettings::store(const char* name, absl::string_view value)
 
 static const fs::path getSettingsPath()
 {
-    const fs::path dirPath = getXdgConfigHome() / "SFZTools" / "sfizz";
+    const fs::path dirPath = getUserDataDirectory();
     std::error_code ec;
     fs::create_directories(dirPath, ec);
     if (ec)

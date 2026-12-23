@@ -8,6 +8,7 @@
 // VST3 and AU plugins are made are tested here too.
 
 #include "clap/Format.h"
+#include "plugin/Filesystem.h"
 #include <clap/factory/preset-discovery.h>
 #include <algorithm>
 #include <atomic>
@@ -21,8 +22,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 #define CHECK(condition)                                                \
     do {                                                                \
@@ -59,7 +58,7 @@ std::string writeFile(const char* name, const std::string& text)
     const fs::path path = testFolder() / name;
     fs::create_directories(path.parent_path());
     std::ofstream(path, std::ios::binary) << text;
-    return path.u8string();
+    return pathToUtf8(path);
 }
 
 template <class T>
@@ -484,7 +483,7 @@ bool testMissingFile()
     host.param(0, kCC0 + 20, 0.5);
     host.process();
     const std::string saved = host.save();
-    fs::remove(fs::u8path(sfz));
+    fs::remove(utf8ToPath(sfz));
 
     CHECK(!host.load(sfz));
     CHECK(host.presetErrors == 1);
@@ -519,7 +518,7 @@ bool testSessionWithLegacyLevels()
     }
     for (const bool missing : { false, true }) {
         if (missing)
-            fs::remove(fs::u8path(sfz));
+            fs::remove(utf8ToPath(sfz));
         for (const bool active : { false, true }) {
             Host host(sfizz2::kClapFormat, kStereo, active);
             host.loads = 0;
@@ -550,7 +549,7 @@ bool testSessionWithLegacyLevels()
             host.note(1, 60, 1.0);
             CHECK(host.process(2048) > 0.01);
             if (missing)
-                fs::remove(fs::u8path(sfz));
+                fs::remove(utf8ToPath(sfz));
         }
     }
     return true;
@@ -607,8 +606,8 @@ bool testIdle()
     run();
     CHECK(!host.callbackRequested);
 
-    std::ofstream(fs::u8path(sfz), std::ios::app) << "// modified\n";
-    fs::last_write_time(fs::u8path(sfz), fs::last_write_time(fs::u8path(sfz)) + std::chrono::seconds(2));
+    std::ofstream(utf8ToPath(sfz), std::ios::app) << "// modified\n";
+    fs::last_write_time(utf8ToPath(sfz), fs::last_write_time(utf8ToPath(sfz)) + std::chrono::seconds(2));
     run();
     CHECK(host.callbackRequested);
     return true;
@@ -908,9 +907,9 @@ bool testPresetDiscovery()
     Found all = found;
     const auto check = [&](const char* file, const fs::path& library, const char* folder) {
         found = {};
-        const std::string path = (root / fs::u8path(file)).make_preferred().u8string();
+        const std::string path = pathToUtf8((root / utf8ToPath(file)).make_preferred());
         return provider->get_metadata(provider, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path.c_str(), &receiver)
-            && (library.empty() ? found.library.empty() : fs::u8path(found.library) == root / library) && found.folder == folder;
+            && (library.empty() ? found.library.empty() : utf8ToPath(found.library) == root / library) && found.folder == folder;
     };
     CHECK(check("Pianos/Upright/soft.sfz", "Pianos", "Upright"));
     CHECK(check("Drums/kit.Sfz", "Drums", ""));

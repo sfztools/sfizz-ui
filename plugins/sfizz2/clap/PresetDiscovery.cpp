@@ -36,7 +36,7 @@ namespace {
         int count = 0;
         for (fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, ec), end;
              !ec && it != end; it.increment(ec)) {
-            if (absl::EqualsIgnoreCase(it->path().extension().u8string(), ".sfz"))
+            if (absl::EqualsIgnoreCase(pathToUtf8(it->path().extension()), ".sfz"))
                 return true;
             if (++count == 10000) // most likely one, with many samples
                 return true;
@@ -52,10 +52,10 @@ namespace {
             std::error_code entryError;
             if (!it->is_directory(entryError) || !hasInstrument(it->path()))
                 continue;
-            const std::string id = it->path().lexically_normal().u8string();
+            const std::string id = pathToUtf8(it->path().lexically_normal());
             if (provider.libraries.count(id) != 0) // the same folder by two paths
                 continue;
-            const std::string name = it->path().filename().u8string();
+            const std::string name = pathToUtf8(it->path().filename());
             const clap_preset_discovery_soundpack soundpack = { CLAP_PRESET_DISCOVERY_IS_USER_CONTENT,
                 id.c_str(), name.c_str(), nullptr, nullptr, nullptr, nullptr, CLAP_TIMESTAMP_UNKNOWN };
             if (provider.indexer->declare_soundpack(provider.indexer, &soundpack))
@@ -76,8 +76,8 @@ namespace {
                 std::error_code ec;
                 if (!fs::is_directory(path, ec))
                     continue;
-                const std::string name = path.filename().u8string();
-                const std::string text = path.u8string();
+                const std::string name = pathToUtf8(path.filename());
+                const std::string text = pathToUtf8(path);
                 const clap_preset_discovery_location location = { CLAP_PRESET_DISCOVERY_IS_USER_CONTENT,
                     name.empty() ? text.c_str() : name.c_str(), CLAP_PRESET_DISCOVERY_LOCATION_FILE, text.c_str() };
                 if (!indexer->declare_location(indexer, &location))
@@ -95,8 +95,8 @@ namespace {
     {
         if (kind != CLAP_PRESET_DISCOVERY_LOCATION_FILE || !location)
             return false;
-        const fs::path path = fs::u8path(location).lexically_normal();
-        const std::string name = path.stem().u8string();
+        const fs::path path = utf8ToPath(location).lexically_normal();
+        const std::string name = pathToUtf8(path.stem());
         if (!receiver->begin_preset(receiver, name.c_str(), nullptr))
             return false;
         for (const char* id : { kStereoId, kMultiId }) {
@@ -106,11 +106,11 @@ namespace {
 
         // Its library, and the folder in this library if any
         for (fs::path folder = path.parent_path(); folder.has_relative_path(); folder = folder.parent_path()) {
-            const std::string id = folder.u8string();
+            const std::string id = pathToUtf8(folder);
             if (self(provider).libraries.count(id) == 0)
                 continue;
             receiver->set_soundpack_id(receiver, id.c_str());
-            const std::string inside = path.parent_path().lexically_relative(folder).u8string();
+            const std::string inside = pathToUtf8(path.parent_path().lexically_relative(folder));
             if (inside != ".")
                 receiver->add_extra_info(receiver, "Folder", inside.c_str());
             break;

@@ -17,17 +17,17 @@ namespace sfizz2 {
 
 std::string stemOf(const std::string& path)
 {
-    return fs::u8path(path).stem().u8string();
+    return pathToUtf8(utf8ToPath(path).stem());
 }
 
 std::string folderOf(const std::string& path)
 {
-    return fs::u8path(path).parent_path().u8string();
+    return pathToUtf8(utf8ToPath(path).parent_path());
 }
 
 bool hasExtension(const std::string& path, const char* extension)
 {
-    std::string own = fs::u8path(path).extension().u8string();
+    std::string own = pathToUtf8(utf8ToPath(path).extension());
     std::transform(own.begin(), own.end(), own.begin(),
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return own == extension;
@@ -37,8 +37,8 @@ std::vector<std::string> instrumentsIn(const std::string& folder)
 {
     std::vector<std::string> paths;
     std::error_code ec;
-    for (fs::directory_iterator it(fs::u8path(folder), ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string path = it->path().u8string();
+    for (fs::directory_iterator it(utf8ToPath(folder), ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string path = pathToUtf8(it->path());
         std::error_code ignored;
         if (hasExtension(path, ".sfz") && it->is_regular_file(ignored))
             paths.push_back(path);
@@ -49,7 +49,7 @@ std::vector<std::string> instrumentsIn(const std::string& folder)
 
 bool createInstrument(const std::string& path)
 {
-    const fs::path file = fs::u8path(path);
+    const fs::path file = utf8ToPath(path);
     std::error_code ec;
     if (fs::exists(file, ec))
         return true;
@@ -60,7 +60,7 @@ bool createInstrument(const std::string& path)
 
 std::string readFile(const std::string& path)
 {
-    fs::ifstream stream(fs::u8path(path), std::ios::binary);
+    fs::ifstream stream(utf8ToPath(path), std::ios::binary);
     if (!stream)
         return {};
     return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
@@ -68,14 +68,14 @@ std::string readFile(const std::string& path)
 
 std::string joinPath(const std::string& folder, const std::string& path)
 {
-    return (fs::u8path(folder) / fs::u8path(path)).u8string();
+    return pathToUtf8(utf8ToPath(folder) / utf8ToPath(path));
 }
 
 std::string userFolder()
 {
     try {
         const auto path = SfizzPaths::getSfzConfigDefaultPath();
-        return (path ? *path : SfizzPaths::getSfzFallbackDefaultPath()).u8string();
+        return pathToUtf8(path ? *path : SfizzPaths::getSfzFallbackDefaultPath());
     } catch (const std::exception&) {
         return {}; // such as without a home directory
     }
@@ -83,7 +83,7 @@ std::string userFolder()
 
 void setUserFolder(const std::string& path)
 {
-    SfizzPaths::setSfzConfigDefaultPath(fs::u8path(path));
+    SfizzPaths::setSfzConfigDefaultPath(utf8ToPath(path));
 }
 
 int defaultZoom()

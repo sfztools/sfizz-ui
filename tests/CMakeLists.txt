@@ -56,7 +56,7 @@ endif()
 if(SFIZZ_UI_BUILD_CLAP)
     add_executable(sfizz2_clap_plugin_test sfizz2/clap_plugin_test.cpp)
     target_include_directories(sfizz2_clap_plugin_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins/sfizz2")
-    target_link_libraries(sfizz2_clap_plugin_test PRIVATE sfizz2_clap_core)
+    target_link_libraries(sfizz2_clap_plugin_test PRIVATE sfizz2_clap_core sfizz2::platform)
     add_test(NAME sfizz2_clap_plugin_test COMMAND sfizz2_clap_plugin_test)
 endif()
 

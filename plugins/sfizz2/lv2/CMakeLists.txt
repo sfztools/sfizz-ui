@@ -31,6 +31,7 @@ add_library(sfizz2_lv2 MODULE
 target_include_directories(sfizz2_lv2 PRIVATE external/ardour external/mod)
 target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::core plugins::lv2)
 set_target_properties(sfizz2_lv2 PROPERTIES
+    CXX_STANDARD ${SFIZZ2_LV2_CXX_STANDARD}
     PREFIX ""
     OUTPUT_NAME "sfizz"
     LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
@@ -41,7 +42,7 @@ sfizz_ui_set_link_options(sfizz2_lv2 "${CMAKE_CURRENT_SOURCE_DIR}/lv2.version")
 
 if(SFIZZ_UI_BUILD_LV2_UI)
     add_library(sfizz2_lv2_ui MODULE Lv2Ui.cpp Lv2Ids.h Ports.h)
-    target_link_libraries(sfizz2_lv2_ui PRIVATE sfizz2::ui plugins::common plugins::lv2)
+    target_link_libraries(sfizz2_lv2_ui PRIVATE sfizz2::ui plugins::lv2)
     set_target_properties(sfizz2_lv2_ui PROPERTIES
         PREFIX ""
         OUTPUT_NAME "sfizz_ui"

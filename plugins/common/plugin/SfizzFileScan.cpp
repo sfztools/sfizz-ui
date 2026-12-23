@@ -91,7 +91,7 @@ void SfzFileScan::refreshScan(bool force)
 
 std::string SfzFileScan::keyOf(const fs::path& path)
 {
-    std::string key = path.u8string();
+    std::string key = pathToUtf8(path);
     absl::AsciiStrToLower(&key);
     return key;
 }
@@ -218,7 +218,7 @@ std::vector<fs::path> getSfzSearchPaths()
 absl::optional<fs::path> getSfzConfigDefaultPath()
 {
     SfizzSettings settings;
-    fs::path path = fs::u8path(settings.load_or("user_files_dir", {}));
+    fs::path path = utf8ToPath(settings.load_or("user_files_dir", {}));
     if (path.empty() || !path.is_absolute())
         return {};
     return path;
@@ -229,7 +229,7 @@ void setSfzConfigDefaultPath(const fs::path& path)
     if (path.empty() || !path.is_absolute())
         return;
     SfizzSettings settings;
-    settings.store("user_files_dir", path.u8string());
+    settings.store("user_files_dir", pathToUtf8(path));
 }
 
 fs::path getSfzFallbackDefaultPath()
@@ -273,7 +273,7 @@ std::vector<fs::path> getEnvironmentSfzPaths()
     while (*env) {
         const char* endp;
         for (endp = env; *endp != ':' && *endp != '\0'; ++endp);
-        fs::path path = fs::u8path(env, endp);
+        fs::path path = utf8ToPath(std::string_view(env, endp - env));
         if (!path.empty() && path.is_absolute())
             paths.push_back(std::move(path));
         env = *endp ? (endp + 1) : endp;

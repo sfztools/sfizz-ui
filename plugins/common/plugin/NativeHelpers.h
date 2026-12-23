@@ -12,6 +12,8 @@
 #endif
 
 const fs::path& getUserDocumentsDirectory();
+/// Folder of the files of sfizz for the user, or empty. It may not exist.
+fs::path getUserDataDirectory();
 
 const fs::path toPlatformAgnosticPath(const std::string& filePath);
 const fs::path fromPlatformAgnosticPath(const char *filePath);

@@ -34,6 +34,7 @@ CPMAddPackage(
         "SFIZZ_SHARED OFF"
         "SFIZZ_STATIC ON"
         "SFIZZ_INSTALL OFF"
+        "CMAKE_CXX_STANDARD 17" # as the LV2 plugin
 )
 # In the builds other than Release, sfizz turns this one off in the cache
 set(ENABLE_LTO "${_enable_lto}" CACHE BOOL "Enable Link Time Optimization in the Release builds" FORCE)

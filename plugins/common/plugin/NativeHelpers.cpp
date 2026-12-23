@@ -18,24 +18,39 @@ const fs::path toPlatformAgnosticPath(const std::string& filePath)
 {
     std::string p { filePath };
     std::replace(p.begin(), p.end(), '\\', '/');
-    return fs::u8path(p);
+    return utf8ToPath(p);
 }
 const fs::path fromPlatformAgnosticPath(const char *filePath)
 {
     std::string p { filePath };
     std::replace(p.begin(), p.end(), '/', '\\');
-    return fs::u8path(p);
+    return utf8ToPath(p);
 }
 #else
 const fs::path toPlatformAgnosticPath(const std::string& filePath)
 {
-    return fs::u8path(filePath);
+    return utf8ToPath(filePath);
 }
 const fs::path fromPlatformAgnosticPath(const char *filePath)
 {
-    return fs::u8path(filePath);
+    return utf8ToPath(filePath);
 }
 #endif
+
+fs::path getUserDataDirectory()
+{
+    fs::path folder;
+#if defined(_WIN32)
+    if (const wchar_t* appData = _wgetenv(L"APPDATA"))
+        folder = appData;
+#elif defined(__APPLE__)
+    if (const char* home = std::getenv("HOME"))
+        folder = fs::path(home) / "Library" / "Application Support";
+#else
+    folder = getXdgConfigHome();
+#endif
+    return folder.is_absolute() ? folder / "SFZTools" / "sfizz" : fs::path();
+}
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -94,7 +109,7 @@ const fs::path& getUserHomeDirectory()
     static const fs::path directory = []() -> fs::path {
         const char* home = getenv("HOME");
         if (home && home[0] == '/')
-            return fs::u8path(home);
+            return utf8ToPath(home);
         else
             throw std::runtime_error("Cannot get the home directory.");
     }();
@@ -106,7 +121,7 @@ const fs::path& getXdgConfigHome()
     static const fs::path directory = []() -> fs::path {
         const char* config = getenv("XDG_CONFIG_HOME");
         if (config && config[0] == '/')
-            return fs::u8path(config);
+            return utf8ToPath(config);
         else
             return getUserHomeDirectory() / ".config";
 
@@ -153,10 +168,10 @@ std::vector<XdgUserDirsEntry> parseXdgUserDirs(const fs::path& userDirsPath)
         rawValue.remove_suffix(1);
 
         if (!rawValue.empty() && rawValue.front() == '/')
-            ent.value = fs::u8path(rawValue.begin(), rawValue.end());
+            ent.value = utf8ToPath(rawValue);
         else if (absl::StartsWith(rawValue, "$HOME")) {
             absl::string_view part = rawValue.substr(5);
-            ent.value = home / fs::u8path(part.begin(), part.end()).relative_path();
+            ent.value = home / utf8ToPath(part).relative_path();
         }
         else
             continue;

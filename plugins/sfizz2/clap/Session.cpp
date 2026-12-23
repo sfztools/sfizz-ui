@@ -34,7 +34,7 @@ namespace {
         }
         void path(const std::string& value)
         {
-            const std::string text = toPlatformAgnosticPath(value).u8string();
+            const std::string text = pathToUtf8(toPlatformAgnosticPath(value));
             integer(static_cast<int32_t>(text.size() + 1));
             data.append(text.c_str(), text.size() + 1);
         }
@@ -79,7 +79,7 @@ namespace {
             const std::string text(data_, position_, static_cast<size_t>(size));
             position_ += static_cast<size_t>(size);
             const std::string path = text.c_str(); // up to the terminating zero
-            return path.empty() ? path : fromPlatformAgnosticPath(path.c_str()).u8string();
+            return path.empty() ? path : pathToUtf8(fromPlatformAgnosticPath(path.c_str()));
         }
         float controlInteger() { return static_cast<float>(integer<int32_t>()); }
         float controlBoolean() { return integer<int16_t>() != 0 ? 1.0f : 0.0f; }
