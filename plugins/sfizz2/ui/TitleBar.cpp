@@ -372,6 +372,10 @@ void InfoPanel::paint(Canvas& canvas)
 
 // --- OutputRow
 
+namespace {
+    constexpr float kMemoryRight = 20 + 90 + 22; // from the right side of the window
+}
+
 class OutputRow::HdButton final : public Widget {
 public:
     using Widget::Widget;
@@ -422,15 +426,52 @@ private:
     int state_ = 0; // none of them, some, all
 };
 
+/// Voices which play. In the standalone application, a click stops them: the hosts
+/// of the plugins have a button for it.
+class OutputRow::VoiceCounter final : public Widget {
+public:
+    using Widget::Widget;
+    std::string tooltip() override { return context_.devices ? "Stop all the notes" : ""; }
+
+    /// Returns true if the text changed
+    bool update()
+    {
+        const std::string text = std::to_string(context_.host.voices()) + " / "
+            + std::to_string(std::lround(context_.host.value(paramOf(Control::Polyphony)))) + " voices";
+        if (text == text_)
+            return false;
+        text_ = text;
+        redraw();
+        return true;
+    }
+    float preferredWidth() const { return std::ceil(textWidth(text_, font(Weight::Regular, 12, 2.0f))) + 2; }
+
+private:
+    void paint(Canvas& canvas) override
+    {
+        canvas.setColor(hovered() && context_.devices ? theme().text : theme().secondaryText);
+        drawText(canvas, text_, Weight::Regular, 12, Align::kRight, 0, 0, w(), h());
+    }
+    void mouseDown(const MouseEvent& event) override
+    {
+        if (event.isLeftButton() && context_.devices)
+            context_.devices->stopNotes();
+    }
+
+    std::string text_;
+};
+
 OutputRow::OutputRow(Context& context)
     : Widget(context)
     , hd_(new HdButton(context))
+    , voices_(new VoiceCounter(context))
     , volume_(context, { SliderSpec::Kind::Volume, paramOfController(7), "Volume", "MIDI volume of the instrument (CC 7), double-click to reset", 60, 64, 100.0f / 127.0f })
     , pan_(context, { SliderSpec::Kind::Pan, paramOfController(10), "Pan", "MIDI pan of the instrument (CC 10), double-click to reset", 38, 58, 0.5f })
     , levels_(static_cast<size_t>(context.host.channels()))
     , newLevels_(levels_.size())
 {
     addChild(hd_.get());
+    addChild(voices_.get());
     addChild(volume_);
     addChild(pan_);
 }
@@ -455,12 +496,15 @@ void OutputRow::refresh()
     pan_.refresh();
 
     const double megabytes = static_cast<double>(context_.host.memory()) / 1e6;
-    const std::string status = std::to_string(context_.host.voices()) + " / "
-        + std::to_string(std::lround(context_.host.value(paramOf(Control::Polyphony)))) + " voices   "
-        + (megabytes < 999.5 ? decimal(megabytes, 0) + " MB" : decimal(megabytes / 1000.0, 1) + " GB");
+    const std::string memory = megabytes < 999.5 ? decimal(megabytes, 0) + " MB" : decimal(megabytes / 1000.0, 1) + " GB";
+    const bool voicesChanged = voices_->update();
     context_.host.levels(newLevels_.data());
-    if (status != status_ || newLevels_ != levels_) {
-        status_ = status;
+    if (voicesChanged || memory != memory_) {
+        memory_ = memory;
+        layout();
+        redraw();
+    }
+    if (newLevels_ != levels_) {
         levels_.swap(newLevels_);
         redraw();
     }
@@ -471,6 +515,8 @@ void OutputRow::layout()
     hd_->place(20, 7, 34, 24);
     volume_.place(79, 4, 213, 30);
     pan_.place(volume_.isVisible() ? 310 : 79, 4, 176, 30);
+    const float voicesWidth = voices_->preferredWidth();
+    voices_->place(w() - kMemoryRight - textWidth(memory_, font(Weight::Regular, 12, 2.0f)) - 10 - voicesWidth, 7, voicesWidth, 24);
 }
 
 void OutputRow::paint(Canvas& canvas)
@@ -482,7 +528,7 @@ void OutputRow::paint(Canvas& canvas)
     canvas.fill(0, h() - 1, w(), 1);
 
     canvas.setColor(theme().secondaryText);
-    drawText(canvas, status_, Weight::Regular, 12, Align::kRight, 486, 0, w() - 20 - 90 - 22 - 486, h() - 1);
+    drawText(canvas, memory_, Weight::Regular, 12, Align::kRight, w() - kMemoryRight - 100, 0, 100, h() - 1);
 
     const float count = static_cast<float>(levels_.size());
     const float pitch = std::min(7.0f, 32.0f / count);

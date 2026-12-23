@@ -118,6 +118,12 @@ bool testPlaying(const std::string& sine)
     sendMidi(app, 0x80, 69, 0);
     CHECK(waitFor(app, [&] { return !isPlaying(app) && !app.editorHost().keyDown(69); }));
 
+    // Without the note off
+    sendMidi(app, 0x90, 69, 127);
+    CHECK(waitFor(app, [&] { return isPlaying(app); }));
+    app.stopNotes();
+    CHECK(waitFor(app, [&] { return !isPlaying(app) && !app.editorHost().keyDown(69) && app.editorHost().voices() == 0; }));
+
     // The keyboard of the window, while the device changes
     app.editorHost().note(60, 0.8f);
     CHECK(waitFor(app, [&] { return isPlaying(app); }));

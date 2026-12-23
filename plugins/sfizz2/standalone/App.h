@@ -67,6 +67,7 @@ public:
     void choose(Setting setting, const std::string& id) override;
     std::string audioStatus() override { return audio_.status(); }
     std::string midiStatus() override { return midi_.status(); }
+    void stopNotes() override { stopWanted_ = true; }
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -90,6 +91,8 @@ private:
     static constexpr std::chrono::seconds kMaxRetryDelay { 32 };
     std::chrono::seconds retryDelay_ = kMinRetryDelay;
     Clock::time_point nextRetry_ {};
+
+    std::atomic<bool> stopWanted_ { false }; // asked by the UI
 
     // Asked by the plugin, from any thread
     std::atomic<bool> callbackWanted_ { false };

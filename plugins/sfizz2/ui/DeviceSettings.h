@@ -11,8 +11,8 @@
 namespace sfizz2 {
 
 /**
- * @brief The audio and MIDI devices of the standalone application, for the UI.
- *        Everything runs on the thread of the UI.
+ * @brief What only the standalone application has, for the UI: its audio and MIDI
+ *        devices. Everything runs on the thread of the UI.
  */
 class DeviceSettings {
 public:
@@ -38,6 +38,9 @@ public:
     /// What is running, or what went wrong
     virtual std::string audioStatus() = 0;
     virtual std::string midiStatus() = 0;
+
+    /// Cut the sound, such as when a note off was lost
+    virtual void stopNotes() = 0;
 };
 
 } // namespace sfizz2

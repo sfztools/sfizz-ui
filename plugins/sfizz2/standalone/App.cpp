@@ -258,6 +258,8 @@ void App::renderAudio(float* output, uint32_t frames)
                                       return true;
                                   } };
 
+    if (stopWanted_.exchange(false))
+        plugin_->reset(plugin_);
     if (frames > 0)
         takeMidi(frames);
     for (uint32_t start = 0; start < frames;) {

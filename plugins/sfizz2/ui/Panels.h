@@ -69,12 +69,14 @@ protected:
 
 private:
     class HdButton;
+    class VoiceCounter;
 
     std::unique_ptr<HdButton> hd_;
+    std::unique_ptr<VoiceCounter> voices_;
     Slider volume_;
     Slider pan_;
     std::shared_ptr<const InstrumentDescription> instrument_;
-    std::string status_;
+    std::string memory_;
     std::vector<float> levels_;
     std::vector<float> newLevels_;
 };
