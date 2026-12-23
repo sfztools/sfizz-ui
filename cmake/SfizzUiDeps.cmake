@@ -11,6 +11,25 @@ if(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
 endif()
 
 # ---------------------------------------------------------------------------
+# Abseil, only for GCC 9, which the toolchain of MOD devices has. The version
+# that sfizz would download needs GCC 10.
+# ---------------------------------------------------------------------------
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 10)
+    CPMAddPackage(
+        NAME absl
+        GITHUB_REPOSITORY abseil/abseil-cpp
+        GIT_TAG 20260107.1
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        OPTIONS
+            "BUILD_SHARED_LIBS OFF"
+            "ABSL_PROPAGATE_CXX_STD ON"
+            "ABSL_ENABLE_INSTALL OFF"
+            "CMAKE_CXX_STANDARD 17"
+    )
+endif()
+
+# ---------------------------------------------------------------------------
 # sfizz library (core DSP engine)
 #
 # Always pin commits, not branches: the CI dependency cache is keyed on this
