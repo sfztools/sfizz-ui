@@ -790,6 +790,8 @@ void Core::loadFile(FileKind kind, const std::string& path)
         std::lock_guard<SpinMutex> lock(pathsMutex_);
         file.failed = !ok;
     }
+    const uint32_t bit = 1u << enumIndex(kind);
+    ok ? failedFiles_.fetch_and(~bit) : failedFiles_.fetch_or(bit);
     if (kind == FileKind::Sfz)
         descriptionChanged_ = true;
     loadSerial_.fetch_add(1, std::memory_order_release);

@@ -266,6 +266,9 @@ public:
     /// Increases whenever a file is loaded, or fails to
     uint32_t loadSerial() const { return loadSerial_.load(std::memory_order_acquire); }
 
+    /// A bit for each `FileKind` whose file could not be loaded
+    uint32_t failedFiles() const { return failedFiles_.load(std::memory_order_acquire); }
+
     /// Whether there is a change of the state or of the description to take
     bool hasChanged() const { return stateChanged_.load(std::memory_order_acquire) || descriptionChanged_.load(std::memory_order_acquire); }
 
@@ -401,6 +404,7 @@ private:
     std::atomic<uint64_t> keysDown_[2] {};
     Counts counts_;
     std::atomic<uint32_t> loadSerial_ { 0 };
+    std::atomic<uint32_t> failedFiles_ { 0 };
     std::atomic<bool> stateChanged_ { false };
     std::atomic<bool> noteNamesChanged_ { false };
     std::atomic<bool> descriptionChanged_ { false };

@@ -17,6 +17,7 @@ namespace sfizz2 {
     COLOR(separator, 0x2d3932)         \
     COLOR(text, 0xe3ebe5)              \
     COLOR(label, 0xc5d0c8)             \
+    COLOR(warning, 0xe8a55a)           \
     COLOR(secondaryText, 0x9aaa9f)     \
     COLOR(accent, 0x9accab)            \
     COLOR(icon, 0x93a398)              \

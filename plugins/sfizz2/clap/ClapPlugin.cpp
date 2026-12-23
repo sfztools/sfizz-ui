@@ -725,7 +725,9 @@ bool ClapPlugin::guiCreate(const char* api, bool isFloating) noexcept
     if (!guiIsApiSupported(api, isFloating))
         return false;
     editor_ = std::make_unique<Editor>(static_cast<EditorHost&>(*this), editorState_);
-    editor_->onResizeRequest = [this] { _host.guiRequestResize(editor_->width(), editor_->height()); };
+    editor_->onResizeRequest = [this] {
+        return !_host.canUseGui() || _host.guiRequestResize(editor_->width(), editor_->height());
+    };
     uiActive_ = true;
     return true;
 }
@@ -750,7 +752,7 @@ bool ClapPlugin::guiSetParent(const clap_window* window) noexcept
         return false;
 #ifdef __linux__
     const int fd = editor_->fileDescriptor();
-    if (_host.canUsePosixFdSupport() && _host.posixFdSupportRegister(fd, CLAP_POSIX_FD_READ | CLAP_POSIX_FD_ERROR))
+    if (fd >= 0 && _host.canUsePosixFdSupport() && _host.posixFdSupportRegister(fd, CLAP_POSIX_FD_READ | CLAP_POSIX_FD_ERROR))
         editorFd_ = fd;
     else if (!_host.canUseTimerSupport() || !_host.timerSupportRegister(16, &editorTimer_))
         return false;
@@ -869,6 +871,12 @@ void ClapPlugin::setFile(FileKind kind, const std::string& path)
         uiFileSet_[enumIndex(kind)] = true;
     }
     requestUiFlush();
+}
+
+bool ClapPlugin::fileFailed(FileKind kind)
+{
+    file(kind); // forgets the wanted file once it is loaded
+    return !wantedFiles_[enumIndex(kind)].active && ((core_->failedFiles() >> enumIndex(kind)) & 1);
 }
 
 void ClapPlugin::levels(float* levels)

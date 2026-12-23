@@ -11,6 +11,7 @@
 #include <visage/app.h>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace sfizz2 {
 
@@ -33,15 +34,17 @@ namespace {
             setOnTop(true);
         }
 
-        void show(const std::string& text, Point anchor, float anchorHeight, float parentWidth, float parentHeight)
+        /// @param area what it is about, in the window
+        void show(const std::string& text, const visage::Bounds& area, float parentWidth, float parentHeight)
         {
-            if (isVisible() && text == text_)
+            if (isVisible() && text == text_ && area.topLeft() == anchor_)
                 return;
             text_ = text;
-            const float width = textWidth(text, font(Weight::Regular, 12, 2.0f)) + 17;
-            const float left = std::clamp(anchor.x, 4.0f, std::max(4.0f, parentWidth - width - 4));
-            const float below = anchor.y + anchorHeight + 4;
-            place(left, below + 24 < parentHeight ? below : anchor.y - 28, width, 24);
+            anchor_ = area.topLeft();
+            const float width = std::min(textWidth(text, font(Weight::Regular, 12, 2.0f)) + 17, parentWidth - 8);
+            const float left = std::clamp(area.x(), 4.0f, std::max(4.0f, parentWidth - width - 4));
+            const float below = area.bottom() + 4;
+            place(left, below + 24 < parentHeight ? below : area.y() - 28, width, 24);
             setVisible(true);
             redraw();
         }
@@ -49,15 +52,34 @@ namespace {
     private:
         void paint(Canvas& canvas) override
         {
-            canvas.setColor(theme().popupBorder);
-            canvas.fill(0, 0, w(), h());
-            canvas.setColor(theme().popup);
-            canvas.fill(1, 1, w() - 2, h() - 2);
+            paintPopupBox(canvas);
             canvas.setColor(theme().text);
-            drawText(canvas, text_, Weight::Regular, 12, Align::kLeft, 8, 0, w() - 8, h());
+            drawElidedText(canvas, text_, Weight::Regular, 12, Align::kLeft, 8, 0, w() - 15, h());
         }
 
         std::string text_;
+        Point anchor_;
+    };
+
+    /// Border around the window while the user drags a file over it
+    class DropBorder final : public Widget {
+    public:
+        explicit DropBorder(Context& context)
+            : Widget(context)
+        {
+            setIgnoresMouseEvents(true, false);
+            setOnTop(true);
+        }
+
+    private:
+        void paint(Canvas& canvas) override
+        {
+            canvas.setColor(theme().accent);
+            canvas.fill(0, 0, w(), 2);
+            canvas.fill(0, h() - 2, w(), 2);
+            canvas.fill(0, 0, 2, h());
+            canvas.fill(w() - 2, 0, 2, h());
+        }
     };
 
     /// Closes with a click or Escape
@@ -73,11 +95,11 @@ namespace {
     private:
         void paint(Canvas& canvas) override
         {
-            paintBackground(canvas);
+            paintPopupBox(canvas);
             float y = 14;
             for (const std::string& line : lines_) {
                 canvas.setColor(&line == &lines_.front() ? theme().text : theme().popupLabel);
-                drawText(canvas, line, &line == &lines_.front() ? Weight::Medium : Weight::Regular, 13, Align::kCenter, 0, y, w(), 20);
+                drawElidedText(canvas, line, &line == &lines_.front() ? Weight::Medium : Weight::Regular, 13, Align::kCenter, 10, y, w() - 20, 20);
                 y += 20;
             }
         }
@@ -101,6 +123,7 @@ namespace {
             , keyboard_(context_)
             , info_(context_)
             , tooltip_(context_)
+            , dropBorder_(context_)
         {
             context_.overlay = &overlay_;
             context_.chooseFile = [this](FileKind kind) { chooseFile(kind); };
@@ -109,6 +132,7 @@ namespace {
             context_.showPage = [this](Page page) { showPage(page); };
             context_.showInfo = [this](bool visible) { info_.setVisible(visible); };
             context_.setZoom = [this](int zoom) { setZoom(zoom); };
+            context_.saveZoom = [this] { saveZoom(); };
             context_.setTheme = [this](const std::string& name) { setTheme(name); };
 
             addChild(title_);
@@ -122,13 +146,14 @@ namespace {
             addChild(overlay_, false);
             addChild(info_, false);
             addChild(tooltip_, false);
+            addChild(dropBorder_, false);
             updatePalette();
             setPalette(&palette_);
             refresh();
             startTimer(30);
         }
 
-        std::function<void()> onZoom;
+        std::function<bool(int)> onZoom; // false if the host refuses the size
         std::function<void()> onTimer;
         std::function<void*()> nativeWindow;
 
@@ -145,25 +170,32 @@ namespace {
         }
 
         bool receivesDragDropFiles() override { return true; }
-        std::string dragDropFileExtensionRegex() override { return ".*"; } // checked when dropped
+        std::string dragDropFileExtensionRegex() override
+        {
+            return context_.host.hasFile(FileKind::Kbm) ? R"(\.([sS][fF][zZ]|[sS][cC][lL]|[kK][bB][mM])$)" : R"(\.([sS][fF][zZ]|[sS][cC][lL])$)";
+        }
+        void dragFilesEnter(const std::vector<std::string>&) override { dropBorder_.setVisible(true); }
+        void dragFilesExit() override { dropBorder_.setVisible(false); }
         void dropFiles(const std::vector<std::string>& paths) override
         {
-            for (const std::string& path : paths) {
-                const FileKind kind = hasExtension(path, ".scl") ? FileKind::Scala
-                    : hasExtension(path, ".kbm")                 ? FileKind::Kbm
-                                                                 : FileKind::Sfz;
-                if (context_.host.hasFile(kind))
-                    context_.host.setFile(kind, path);
+            dropBorder_.setVisible(false);
+            for (FileKind kind : kAllFiles) {
+                static constexpr const char* extensions[kNumFiles] = { ".sfz", ".scl", ".kbm" };
+                for (const std::string& path : paths) {
+                    if (hasExtension(path, extensions[enumIndex(kind)]) && context_.host.hasFile(kind))
+                        context_.host.setFile(kind, path);
+                }
             }
         }
 
     private:
         static Context& prepare(Context& context)
         {
+            context.preferences.load();
             if (context.state.zoom == 0)
-                context.state.zoom = defaultZoom();
+                context.state.zoom = context.preferences.zoom;
             context.zoom = static_cast<float>(context.state.zoom) / 100.0f;
-            context.theme = Theme::load(Theme::currentName());
+            context.theme = Theme::load(context.preferences.theme);
             context.instrument = context.host.description();
             return context;
         }
@@ -192,10 +224,8 @@ namespace {
             context_.instrument = context_.host.description();
             overlay_.refresh();
             const bool hadStrip = strip_.isVisible();
-            for (Widget* widget : std::initializer_list<Widget*> { &title_, &output_, &controls_, &settings_, &strip_, &keyboard_ })
+            for (Widget* widget : std::initializer_list<Widget*> { &title_, &output_, shownPage(), &strip_, &keyboard_ })
                 widget->refresh();
-            if (devices_ && devices_->isVisible())
-                devices_->refresh();
             if (strip_.empty() == hadStrip)
                 layout();
             updateTooltip();
@@ -206,14 +236,34 @@ namespace {
             Widget* widget = context_.hovered;
             const bool ready = widget && visage::time::milliseconds() - context_.hoveredSince > kTooltipDelay;
             const std::string text = ready ? widget->tooltip() : "";
-            if (text.empty())
+            if (text.empty()) {
                 tooltip_.setVisible(false);
-            else
-                tooltip_.show(text, widget->origin(), widget->h(), width() / context_.zoom, height() / context_.zoom);
+                return;
+            }
+            const visage::Bounds area = widget->tooltipArea();
+            const Point origin = widget->origin();
+            tooltip_.show(text, { origin.x + area.x(), origin.y + area.y(), area.width(), area.height() },
+                width() / context_.zoom, height() / context_.zoom);
+        }
+
+        Widget* shownPage()
+        {
+            switch (context_.state.page) {
+            case Page::Settings:
+                return &settings_;
+            case Page::Devices:
+                if (devices_)
+                    return devices_.get();
+                break;
+            case Page::Controls:
+                break;
+            }
+            return &controls_;
         }
 
         void layout()
         {
+            context_.zoom = static_cast<float>(context_.state.zoom) / 100.0f;
             const float w = width() / context_.zoom;
             const float h = height() / context_.zoom;
             const float strip = strip_.empty() ? 0.0f : kStripHeight;
@@ -228,6 +278,7 @@ namespace {
             strip_.place(0, h - kKeyboardHeight - strip, w, kStripHeight);
             keyboard_.place(0, h - kKeyboardHeight, w, kKeyboardHeight);
             overlay_.place(0, 0, w, h);
+            dropBorder_.place(0, 0, w, h);
             info_.place(w - 20 - InfoPanel::kWidth, kTitleHeight - 6, InfoPanel::kWidth, InfoPanel::kHeight);
         }
 
@@ -260,22 +311,33 @@ namespace {
             settings_.setVisible(page == Page::Settings);
             if (devices_)
                 devices_->setVisible(page == Page::Devices);
+            if (page == Page::Settings)
+                context_.preferences.load(); // another plugin can have changed them
+            shownPage()->refresh();
             redrawAll();
         }
 
         void setZoom(int zoom)
         {
-            context_.state.zoom = zoom;
-            context_.zoom = static_cast<float>(zoom) / 100.0f;
-            onZoom();
+            if (!onZoom(zoom)) {
+                showMessage({ "The host refuses this size." });
+                return;
+            }
             // Even if the host keeps the same size
             layout();
             redrawAll();
         }
 
+        void saveZoom()
+        {
+            setDefaultZoom(context_.state.zoom);
+            context_.preferences.zoom = context_.state.zoom;
+        }
+
         void setTheme(const std::string& name)
         {
             Theme::setCurrentName(name);
+            context_.preferences.theme = name;
             context_.theme = Theme::load(name);
             updatePalette();
             redrawAll();
@@ -308,8 +370,10 @@ namespace {
             openDialog(FileDialog::Kind::Save, "Create SFZ file", context_.host.file(FileKind::Sfz), "sfz",
                 [this](const std::string& chosen) {
                     const std::string path = hasExtension(chosen, ".sfz") ? chosen : chosen + ".sfz";
-                    if (!sfizz2::createInstrument(path))
+                    if (!sfizz2::createInstrument(path)) {
+                        showMessage({ "This file can't be created:", path });
                         return;
+                    }
                     context_.host.setFile(FileKind::Sfz, path);
                     openInEditor(path);
                 });
@@ -317,7 +381,10 @@ namespace {
 
         void chooseUserFolder()
         {
-            openDialog(FileDialog::Kind::Folder, "Choose your SFZ folder", "", "", [](const std::string& path) { setUserFolder(path); });
+            openDialog(FileDialog::Kind::Folder, "Choose your SFZ folder", "", "", [this](const std::string& path) {
+                setUserFolder(path);
+                context_.preferences.folder = userFolder();
+            });
         }
 
         Context context_;
@@ -332,10 +399,18 @@ namespace {
         Keyboard keyboard_;
         InfoPanel info_;
         Tooltip tooltip_;
+        DropBorder dropBorder_;
         std::unique_ptr<FileDialog> dialog_;
     };
 
 } // namespace
+
+void Preferences::load()
+{
+    theme = Theme::currentName();
+    folder = userFolder();
+    zoom = defaultZoom();
+}
 
 struct Editor::Impl {
     Impl(EditorHost& host, EditorState& state, DeviceSettings* devices)
@@ -346,9 +421,31 @@ struct Editor::Impl {
 
     float zoom() const { return static_cast<float>(state.zoom) / 100.0f; }
 
+    void setSize(float width, float height)
+    {
+        window.setMinimumDimensions(kWidth * zoom(), kHeight * zoom());
+        window.setWindowDimensions(visage::Dimension::logicalPixels(width), visage::Dimension::logicalPixels(height));
+    }
+
+    bool setZoom(int percent)
+    {
+        const int previousZoom = std::exchange(state.zoom, percent);
+        const float previousWidth = window.width();
+        const float previousHeight = window.height();
+        refused = false;
+        setSize(kWidth * zoom(), kHeight * zoom());
+        if (!refused)
+            return true;
+        state.zoom = previousZoom;
+        setSize(previousWidth, previousHeight);
+        return false;
+    }
+
     EditorState& state;
     visage::ApplicationWindow window;
     Root root;
+    bool sizedByHost = false; // some hosts do it, but answer that they don't
+    bool refused = false;
 };
 
 bool Editor::supported()
@@ -371,17 +468,12 @@ Editor::Editor(EditorHost& host, EditorState& state, DeviceSettings* devices)
     window.onResize() += [this] {
         impl_->root.setBounds(0, 0, impl_->window.width(), impl_->window.height());
     };
-    const auto applyZoom = [this] {
-        const float zoom = impl_->zoom();
-        impl_->window.setMinimumDimensions(kWidth * zoom, kHeight * zoom);
-        impl_->window.setWindowDimensions(visage::Dimension::logicalPixels(kWidth * zoom), visage::Dimension::logicalPixels(kHeight * zoom));
-    };
-    applyZoom();
+    impl_->setZoom(state.zoom);
     window.onWindowContentsResized() += [this] {
-        if (onResizeRequest)
-            onResizeRequest();
+        impl_->sizedByHost = false;
+        impl_->refused = onResizeRequest && !onResizeRequest() && !impl_->sizedByHost;
     };
-    impl_->root.onZoom = applyZoom;
+    impl_->root.onZoom = [this](int zoom) { return impl_->setZoom(zoom); };
     impl_->root.onTimer = [this] {
         if (onTimer)
             onTimer();
@@ -414,6 +506,7 @@ void Editor::run()
 
 void Editor::setSize(uint32_t width, uint32_t height)
 {
+    impl_->sizedByHost = true;
 #ifdef __APPLE__
     impl_->window.setWindowDimensionsFromHost(static_cast<int>(width), static_cast<int>(height));
 #else
@@ -425,8 +518,8 @@ void Editor::adjustSize(uint32_t& width, uint32_t& height) const
 {
 #ifdef __APPLE__
     // Visage would apply the minimum in pixels, while these are points
-    width = std::max(width, static_cast<uint32_t>(kWidth * impl_->zoom()));
-    height = std::max(height, static_cast<uint32_t>(kHeight * impl_->zoom()));
+    width = std::max(width, static_cast<uint32_t>(std::lround(kWidth * impl_->zoom())));
+    height = std::max(height, static_cast<uint32_t>(std::lround(kHeight * impl_->zoom())));
 #else
     impl_->window.adjustWindowDimensions(&width, &height, true, true);
 #endif

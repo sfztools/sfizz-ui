@@ -93,6 +93,12 @@ ardour:inlineMixerControl a lv2:PortProperty .
     rdfs:comment "A bit for each of the 128 keys, in two 64-bit integers" ;
     rdfs:subClassOf atom:Atom .
 
+<@SFIZZ2_URI@#FilesFailed>
+    a rdfs:Class ;
+    rdfs:label "Files which could not be loaded" ;
+    rdfs:comment "A 32-bit integer with a bit for the SFZ file, the Scala file and the keyboard mapping" ;
+    rdfs:subClassOf atom:Atom .
+
 <@SFIZZ2_URI@#DescriptionPart>
     a rdfs:Class ;
     rdfs:label "Part of the description of the instrument, for the UI" ;

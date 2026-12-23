@@ -13,6 +13,7 @@
 #include <visage/widgets.h>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,15 @@ using Align = visage::Font::Justification;
 class Overlay;
 class Widget;
 
+/// Settings of the user, which all the plugins share
+struct Preferences {
+    std::string theme;
+    std::string folder; // of the SFZ files
+    int zoom = 100; // of a new window, in percent
+
+    void load();
+};
+
 /// What all the widgets share
 struct Context {
     Context(EditorHost& host, EditorState& state, DeviceSettings* devices)
@@ -38,6 +48,7 @@ struct Context {
     EditorHost& host;
     EditorState& state;
     DeviceSettings* const devices; // or null
+    Preferences preferences; // as last read
     Theme theme;
     std::shared_ptr<const InstrumentDescription> instrument;
     float zoom = 1.0f;
@@ -54,6 +65,7 @@ struct Context {
     std::function<void(Page)> showPage;
     std::function<void(bool)> showInfo;
     std::function<void(int)> setZoom;
+    std::function<void()> saveZoom; // as the default one
     std::function<void(const std::string&)> setTheme;
 };
 
@@ -67,7 +79,12 @@ float textWidth(const std::string& text, const visage::Font& font);
 /// The text itself, or its beginning with an ellipsis
 std::string elide(const std::string& text, const visage::Font& font, float width);
 
+const char* pitchClassName(int key); // such as C#
 std::string noteName(int key); // such as C#4
+/// Number as text, always with a point, whatever the language of the host
+std::string decimal(double number, int decimals);
+/// Number at the beginning of a text, with a point or a comma
+std::optional<float> parseNumber(const std::string& text);
 std::string grouped(unsigned number); // such as 1,760
 
 /// Icon made of lines, in a square of the given size
@@ -100,8 +117,16 @@ public:
 
     bool hovered() const { return hovered_; }
     virtual std::string tooltip() { return {}; }
+    /// What the tooltip is about, in this widget
+    virtual visage::Bounds tooltipArea() const { return { 0, 0, w(), h() }; }
     /// Read what the plugin changed
     virtual void refresh() { }
+
+    static void drawText(Canvas& canvas, const std::string& text, Weight weight, float size, Align align,
+        float x, float y, float width, float height);
+    /// Same, with an ellipsis if there is not enough room
+    static void drawElidedText(Canvas& canvas, const std::string& text, Weight weight, float size, Align align,
+        float x, float y, float width, float height);
 
 protected:
     virtual void paint(Canvas& canvas) = 0;
@@ -110,8 +135,8 @@ protected:
     virtual void hoverMoved(Point) { }
 
     const Theme& theme() const { return context_.theme; }
-    void drawText(Canvas& canvas, const std::string& text, Weight weight, float size, Align align,
-        float x, float y, float width, float height) const;
+    /// Background and border of what is over the window
+    void paintPopupBox(Canvas& canvas) const;
     /// Centered on a point
     void drawIcon(Canvas& canvas, const Icon& icon, float x, float y, float thickness = 1.3f) const;
 
@@ -164,6 +189,8 @@ public:
     {
     }
     std::string tooltip() override { return tooltip_; }
+    /// Whether it looks as if it had nothing to do
+    void setDimmed(bool dimmed);
 
 protected:
     void paint(Canvas& canvas) override;
@@ -172,6 +199,7 @@ protected:
     const Icon icon_;
     const std::string tooltip_;
     const std::function<void()> action_;
+    bool dimmed_ = false;
 };
 
 /// Contents of the overlay
@@ -183,9 +211,6 @@ public:
     virtual void opened() { requestKeyboardFocus(); }
     /// Whether it has the look of a popup: border, background and shadow
     virtual bool framed() const { return true; }
-
-protected:
-    void paintBackground(Canvas& canvas) const;
 };
 
 /**
@@ -266,6 +291,7 @@ struct SliderSpec {
         Volume, // MIDI controller 7, in dB
         Pan, // MIDI controller 10
         Percent,
+        Decibels,
     } kind;
     ParamId param;
     std::string label;
@@ -273,6 +299,8 @@ struct SliderSpec {
     float labelWidth;
     float valueWidth;
     float fallback; // default value
+    float min = 0.0f;
+    float max = 1.0f;
 };
 
 class Slider : public Widget {
@@ -281,7 +309,9 @@ public:
     ~Slider() override;
 
     std::string tooltip() override;
+    visage::Bounds tooltipArea() const override;
     void refresh() override;
+    void setFallback(float value);
 
     /// Show a field in place of the value
     void editValue();
@@ -297,6 +327,8 @@ protected:
     void mouseDrag(const MouseEvent& event) override;
     void mouseUp(const MouseEvent& event) override;
     bool mouseWheel(const MouseEvent& event) override;
+    void hoverMoved(Point point) override;
+    void hoverChanged() override;
 
 private:
     class ValueField;
@@ -309,15 +341,24 @@ private:
     void stopEditing(bool cancelled);
 
     float trackWidth() const { return std::max(10.0f, w() - spec_.labelWidth - spec_.valueWidth); }
-    void drag(Point point);
+    float valueLeft() const { return spec_.labelWidth + trackWidth() + 8.0f; }
+    /// Position on the track, from 0 to 1
+    float position() const;
+    void moveTo(float position) { change(spec_.min + position * (spec_.max - spec_.min)); }
+    void drag(const MouseEvent& event);
     void change(float value);
     void commitValue(float value);
 
-    const SliderSpec spec_;
+    SliderSpec spec_;
     std::unique_ptr<ValueField> field_; // created when needed
     bool editing_ = false;
+    bool editedInHighResolution_ = false;
+    std::string editedText_; // before the user changed it
     float value_ = 0.0f;
+    bool valueHovered_ = false;
     bool dragging_ = false;
+    float dragPosition_ = 0.0f; // of the mouse
+    float dragOffset_ = 0.0f; // from the mouse to the handle
     long long keepUntil_ = 0; // until when the value of the plugin may be an old one
 };
 

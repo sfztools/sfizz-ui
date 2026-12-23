@@ -236,7 +236,7 @@ struct FileDialog::Impl {
         if (output >= 0)
             close(output);
         if (pid > 0) {
-            kill(-pid, SIGTERM);
+            kill(-pid, SIGKILL); // which can't make the UI wait
             waitFor(pid);
         }
     }
@@ -260,7 +260,8 @@ void FileDialog::Impl::runScript()
 {
     // Arguments: kind, title, folder, extension
     static constexpr const char* script = R"sh(
-kind=$1 title=$2 folder=$3 pattern="*.$4"
+kind=$1 title=$2 folder=$3 pattern="*.$4 *.$(echo "$4" | tr a-z A-Z)"
+[ -n "$4" ] || pattern="*"
 if command -v zenity >/dev/null 2>&1; then
     set -- --file-selection --title="$title"
     [ -n "$folder" ] && set -- "$@" --filename="$folder/"
@@ -268,10 +269,11 @@ if command -v zenity >/dev/null 2>&1; then
         folder) set -- "$@" --directory ;;
         save) set -- "$@" --save --confirm-overwrite ;;
     esac
-    [ "$kind" != folder ] && set -- "$@" --file-filter="$pattern | $pattern $(echo "$pattern" | tr a-z A-Z)" --file-filter="* | *"
+    [ "$kind" != folder ] && set -- "$@" --file-filter="${pattern%% *} | $pattern" --file-filter="* | *"
     exec zenity "$@" 2>/dev/null
 elif command -v kdialog >/dev/null 2>&1; then
     [ -n "$folder" ] || folder=$HOME
+    pattern="${pattern%% *} ($pattern)|* (*)"
     case $kind in
         folder) exec kdialog --title "$title" --getexistingdirectory "$folder" ;;
         save) exec kdialog --title "$title" --getsavefilename "$folder" "$pattern" ;;
@@ -321,9 +323,10 @@ bool FileDialog::update()
         return true;
 
     // The dialog is closed
-    unavailable_ = waitFor(impl_->pid) == kNoDialog;
+    const int code = waitFor(impl_->pid); // -1 if the host already has it
+    unavailable_ = code == kNoDialog;
     impl_->pid = -1;
-    std::string path = std::move(impl_->text);
+    std::string path = code <= 0 ? std::move(impl_->text) : "";
     impl_.reset();
     while (!path.empty() && path.back() == '\n')
         path.pop_back();
