@@ -41,38 +41,37 @@ endif()
 if(PLUGIN_LV2 AND NOT WIN32)
     find_package(Threads REQUIRED)
     foreach(_test lv2_plugin_test lv2_stress_test)
-        add_executable(sfizz2_${_test} sfizz2/${_test}.cpp sfizz2/Lv2TestHost.h)
-        target_include_directories(sfizz2_${_test} PRIVATE
-            "${PROJECT_SOURCE_DIR}/plugins/sfizz2/lv2"
-            "${PROJECT_SOURCE_DIR}/plugins/sfizz2/lv2/external/ardour"
-            "${PROJECT_SOURCE_DIR}/plugins/sfizz2/lv2/external/mod")
-        target_link_libraries(sfizz2_${_test} PRIVATE plugins::lv2 ${CMAKE_DL_LIBS} Threads::Threads)
-        add_dependencies(sfizz2_${_test} sfizz2_lv2)
-        add_test(NAME sfizz2_${_test} COMMAND sfizz2_${_test} "$<TARGET_FILE:sfizz2_lv2>")
+        add_executable(${_test} ${_test}.cpp Lv2TestHost.h)
+        target_include_directories(${_test} PRIVATE
+            "${PROJECT_SOURCE_DIR}/plugins/lv2"
+            "${PROJECT_SOURCE_DIR}/plugins/lv2/external/ardour"
+            "${PROJECT_SOURCE_DIR}/plugins/lv2/external/mod")
+        target_link_libraries(${_test} PRIVATE plugins::lv2 ${CMAKE_DL_LIBS} Threads::Threads)
+        add_dependencies(${_test} sfizz2_lv2)
+        add_test(NAME ${_test} COMMAND ${_test} "$<TARGET_FILE:sfizz2_lv2>")
     endforeach()
 endif()
 
 # --- CLAP --- #
 if(SFIZZ_UI_BUILD_CLAP)
-    add_executable(sfizz2_clap_plugin_test sfizz2/clap_plugin_test.cpp)
-    target_include_directories(sfizz2_clap_plugin_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins/sfizz2")
-    target_link_libraries(sfizz2_clap_plugin_test PRIVATE sfizz2_clap_core)
-    add_test(NAME sfizz2_clap_plugin_test COMMAND sfizz2_clap_plugin_test)
+    add_executable(clap_plugin_test clap_plugin_test.cpp)
+    target_include_directories(clap_plugin_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(clap_plugin_test PRIVATE sfizz2_clap_core sfizz2::platform)
+    add_test(NAME clap_plugin_test COMMAND clap_plugin_test)
 endif()
 
 # --- Standalone application --- #
 if(SFIZZ_UI_STANDALONE)
-    add_executable(sfizz2_standalone_test sfizz2/standalone_test.cpp)
-    target_include_directories(sfizz2_standalone_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins/sfizz2")
-    target_link_libraries(sfizz2_standalone_test PRIVATE sfizz2_standalone_core)
-    add_test(NAME sfizz2_standalone_test COMMAND sfizz2_standalone_test)
+    add_executable(standalone_test standalone_test.cpp)
+    target_include_directories(standalone_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(standalone_test PRIVATE sfizz2_standalone_core sfizz2::platform)
+    add_test(NAME standalone_test COMMAND standalone_test)
 
-    add_executable(sfizz2_midi_test sfizz2/midi_test.cpp)
-    set_target_properties(sfizz2_midi_test PROPERTIES CXX_STANDARD 20)
-    target_include_directories(sfizz2_midi_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins/sfizz2")
-    target_link_libraries(sfizz2_midi_test PRIVATE sfizz2_midi sfizz2_libremidi)
-    add_test(NAME sfizz2_midi_test COMMAND sfizz2_midi_test)
-    set_tests_properties(sfizz2_midi_test PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(midi_test midi_test.cpp)
+    target_include_directories(midi_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(midi_test PRIVATE sfizz2_libremidi sfizz2_standalone_core)
+    add_test(NAME midi_test COMMAND midi_test)
+    set_tests_properties(midi_test PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # --- AU --- #

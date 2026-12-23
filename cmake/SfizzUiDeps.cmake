@@ -34,6 +34,7 @@ CPMAddPackage(
         "SFIZZ_SHARED OFF"
         "SFIZZ_STATIC ON"
         "SFIZZ_INSTALL OFF"
+        "CMAKE_CXX_STANDARD 17" # as the LV2 plugin
 )
 # In the builds other than Release, sfizz turns this one off in the cache
 set(ENABLE_LTO "${_enable_lto}" CACHE BOOL "Enable Link Time Optimization in the Release builds" FORCE)
@@ -82,7 +83,7 @@ endif()
 
 # ---------------------------------------------------------------------------
 # CLAP, and clap-wrapper which makes the VST3 and AU plugins from it.
-# They are configured in plugins/sfizz2/clap.
+# They are configured in plugins/clap.
 # ---------------------------------------------------------------------------
 if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
@@ -153,7 +154,7 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Audio and MIDI devices of the standalone application. Both are only headers,
-# used in plugins/sfizz2/standalone.
+# used in plugins/standalone.
 # ---------------------------------------------------------------------------
 if(SFIZZ_UI_STANDALONE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(

@@ -8,15 +8,15 @@ ctest --test-dir build/linux -C Release --output-on-failure
 
 ## Plugins
 
-`sfizz2_lv2_plugin_test` checks what the LV2 plugin does in a small host, and
-`sfizz2_lv2_stress_test` uses it from several threads at once. The latter is also
+`lv2_plugin_test` checks what the LV2 plugin does in a small host, and
+`lv2_stress_test` uses it from several threads at once. The latter is also
 meant to be run with `-fsanitize=thread` and `-fsanitize=address`.
 
-`sfizz2_clap_plugin_test` does both for the CLAP plugin, from which the VST3 and AU
+`clap_plugin_test` does both for the CLAP plugin, from which the VST3 and AU
 plugins are made.
 
-`sfizz2_standalone_test` runs the standalone application without its window, on an audio
-device which makes no sound. `sfizz2_midi_test` sends messages to it from a virtual MIDI
+`standalone_test` runs the standalone application without its window, on an audio
+device which makes no sound. `midi_test` sends messages to it from a virtual MIDI
 device, so it is skipped on Windows, and where there is no MIDI.
 `scripts/check-standalone.sh` opens the window.
 

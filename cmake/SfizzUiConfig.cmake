@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT _is_multi_config)
     set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
 endif()
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD 99)
@@ -106,7 +106,7 @@ function(sfizz_ui_show_build_info)
     if(PROJECT_IS_TOP_LEVEL)
         message(STATUS "
 Project name:                  ${PROJECT_NAME}
-C++ standard version:          ${CMAKE_CXX_STANDARD}
+C++ standard version:          ${CMAKE_CXX_STANDARD} (17 for the LV2 plugin)
 Build type:                    ${CMAKE_BUILD_TYPE}${CMAKE_CONFIGURATION_TYPES}
 Build processor:               ${PROJECT_SYSTEM_PROCESSOR}
 Build using LTO:               ${SFIZZ_UI_LTO} (only in Release)

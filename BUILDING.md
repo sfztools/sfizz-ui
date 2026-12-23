@@ -9,7 +9,7 @@ This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, 
 | Requirement | Minimum Supported | Notes |
 | :--- | :--- | :--- |
 | **CMake** | **3.21+** | |
-| **C++ Standard** | **C++20** | For the UI, the rest is in C++17. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
+| **C++ Standard** | **C++20** | Only **C++17** for the LV2 plugin without its UI, for the toolchains of some devices. Abseil needs GCC 10 or later. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
 | **Linux** | | See the packages below. The UI needs a Vulkan driver to run. |
 | **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). The UI needs the Metal compiler. |
 | **Windows** | **Windows 10+ (MSVC x64 & x86)** | Ninja Multi-Config generator recommended. |

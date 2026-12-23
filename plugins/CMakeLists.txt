@@ -1,41 +1,3 @@
-# What several plugins share
-add_library(plugins_common STATIC EXCLUDE_FROM_ALL
-    common/plugin/FileTrie.cpp
-    common/plugin/FileTrie.h
-    common/plugin/Filesystem.h
-    common/plugin/InstrumentDescription.cpp
-    common/plugin/InstrumentDescription.h
-    common/plugin/NativeHelpers.cpp
-    common/plugin/NativeHelpers.h
-    common/plugin/RMSFollower.h
-    common/plugin/SfizzFileScan.cpp
-    common/plugin/SfizzFileScan.h
-    common/plugin/SfizzForeignPaths.cpp
-    common/plugin/SfizzForeignPaths.h
-    common/plugin/SfizzSettings.cpp
-    common/plugin/SfizzSettings.h
-)
-add_library(plugins::common ALIAS plugins_common)
-target_include_directories(plugins_common PUBLIC common)
-target_link_libraries(plugins_common
-    PUBLIC
-        absl::strings
-        sfizz::simde # for RMSFollower.h
-    PRIVATE
-        pugixml::pugixml
-        sfizz::internal
-        sfizz::sfizz
-)
-if(APPLE)
-    target_sources(plugins_common PRIVATE
-        common/plugin/NativeHelpers.mm
-        common/plugin/SfizzForeignPaths.mm
-        common/plugin/SfizzSettings.mm
-    )
-    target_compile_options(plugins_common PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
-    target_link_libraries(plugins_common PRIVATE "-framework Foundation")
-endif()
-
 # The version, with the commit in the development builds
 add_custom_target(generate_plugins_version
     COMMAND
@@ -48,17 +10,31 @@ add_custom_target(generate_plugins_version
         "${PROJECT_BINARY_DIR}/PluginVersion.c"
 )
 add_library(plugins_version STATIC EXCLUDE_FROM_ALL
-    version/PluginVersion.h
+    core/PluginVersion.h
     "${PROJECT_BINARY_DIR}/PluginVersion.c"
 )
 add_library(plugins::version ALIAS plugins_version)
-target_include_directories(plugins_version PUBLIC version)
+target_include_directories(plugins_version PRIVATE core)
 add_dependencies(plugins_version generate_plugins_version)
 
-if(PLUGIN_LV2 OR SFIZZ_UI_BUILD_CLAP)
-    add_subdirectory(sfizz2)
-endif()
+# The LV2 plugin (not its UI) and what it uses stay compatible with C++17, for
+# the older toolchains of some devices
+set(SFIZZ2_LV2_CXX_STANDARD 17)
 
+add_subdirectory(core)
+if(SFIZZ_UI_BUILD_EDITOR)
+    add_subdirectory(platform)
+    add_subdirectory(ui)
+endif()
+if(SFIZZ_UI_BUILD_CLAP)
+    add_subdirectory(clap)
+endif()
+if(PLUGIN_LV2)
+    add_subdirectory(lv2)
+endif()
 if(PLUGIN_PUREDATA)
     add_subdirectory(puredata)
+endif()
+if(SFIZZ_UI_STANDALONE)
+    add_subdirectory(standalone)
 endif()
