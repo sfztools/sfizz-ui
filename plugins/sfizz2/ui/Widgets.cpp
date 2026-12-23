@@ -8,8 +8,6 @@
 #include "embedded/sfizz2_resources.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 
 namespace sfizz2 {
 
@@ -45,25 +43,73 @@ float textWidth(const std::string& text, const Font& font)
 
 std::string elide(const std::string& text, const Font& font, float width)
 {
-    std::u32string characters = visage::String(text).toUtf32();
-    if (font.stringWidth(characters) <= width)
+    const std::u32string characters = visage::String(text).toUtf32();
+    if (characters.empty() || font.stringWidth(characters) <= width)
         return text;
-    do {
-        characters.pop_back();
-        while (!characters.empty() && characters.back() == U' ')
-            characters.pop_back();
-        characters.push_back(U'\u2026');
-        if (characters.size() == 1 || font.stringWidth(characters) <= width)
-            break;
-        characters.pop_back();
-    } while (true);
-    return visage::String(characters).toUtf8();
+    const auto beginning = [&characters](size_t count) {
+        while (count > 0 && characters[count - 1] == U' ')
+            --count;
+        return characters.substr(0, count) + U'\u2026';
+    };
+    size_t fitting = 0, tooMany = characters.size();
+    while (fitting + 1 < tooMany) {
+        const size_t middle = (fitting + tooMany) / 2;
+        (font.stringWidth(beginning(middle)) <= width ? fitting : tooMany) = middle;
+    }
+    return visage::String(beginning(fitting)).toUtf8();
+}
+
+const char* pitchClassName(int key)
+{
+    static constexpr const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return names[key % 12];
 }
 
 std::string noteName(int key)
 {
-    static constexpr const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    return names[key % 12] + std::to_string(key / 12 - 1);
+    return pitchClassName(key) + std::to_string(key / 12 - 1);
+}
+
+// The functions of C follow the language which the host sets, and those of C++
+// are recent for the numbers with a point.
+std::string decimal(double number, int decimals)
+{
+    long long unit = 1;
+    for (int i = 0; i < decimals; ++i)
+        unit *= 10;
+    const long long rounded = std::llround(std::abs(number) * static_cast<double>(unit));
+    std::string text = std::to_string(rounded / unit);
+    if (decimals > 0) {
+        const std::string fraction = std::to_string(rounded % unit);
+        text += '.' + std::string(static_cast<size_t>(decimals) - fraction.size(), '0') + fraction;
+    }
+    return number < 0.0 && rounded != 0 ? '-' + text : text;
+}
+
+std::optional<float> parseNumber(const std::string& text)
+{
+    size_t i = 0;
+    while (i < text.size() && (text[i] == ' ' || text[i] == '\t'))
+        ++i;
+    const bool negative = i < text.size() && text[i] == '-';
+    if (i < text.size() && (text[i] == '-' || text[i] == '+'))
+        ++i;
+    double number = 0.0;
+    double unit = 1.0;
+    bool digits = false, fraction = false;
+    for (; i < text.size(); ++i) {
+        if (text[i] >= '0' && text[i] <= '9') {
+            digits = true;
+            number = 10.0 * number + (text[i] - '0');
+            unit *= fraction ? 10.0 : 1.0;
+        } else if (!fraction && (text[i] == '.' || text[i] == ',')) {
+            fraction = true;
+        } else {
+            break;
+        }
+    }
+    const float result = static_cast<float>(negative ? -number / unit : number / unit);
+    return digits && std::isfinite(result) ? std::optional<float>(result) : std::nullopt;
 }
 
 std::string grouped(unsigned number)
@@ -134,7 +180,7 @@ void Widget::mouseMove(const MouseEvent& event)
 }
 
 void Widget::drawText(Canvas& canvas, const std::string& text, Weight weight, float size, Align align,
-    float x, float y, float width, float height) const
+    float x, float y, float width, float height)
 {
     // Characters are only sharp when they start on a pixel, which is not the case
     // of a text aligned to the right or centered
@@ -145,6 +191,20 @@ void Widget::drawText(Canvas& canvas, const std::string& text, Weight weight, fl
                                                                                    : free * 0.5f);
     const auto snap = [scale](float position) { return std::round(position * scale) / scale; };
     canvas.text(text, textFont, align, x + snap(start) - start, snap(y), width, height);
+}
+
+void Widget::drawElidedText(Canvas& canvas, const std::string& text, Weight weight, float size, Align align,
+    float x, float y, float width, float height)
+{
+    drawText(canvas, elide(text, font(weight, size, canvas.state()->scale), width), weight, size, align, x, y, width, height);
+}
+
+void Widget::paintPopupBox(Canvas& canvas) const
+{
+    canvas.setColor(theme().popupBorder);
+    canvas.fill(0, 0, w(), h());
+    canvas.setColor(theme().popup);
+    canvas.fill(1, 1, w() - 2, h() - 2);
 }
 
 void Widget::drawIcon(Canvas& canvas, const Icon& icon, float x, float y, float thickness) const
@@ -201,8 +261,9 @@ bool Scroller::press(Point point, float right)
 
 bool Scroller::drag(Point point)
 {
-    if (dragged_)
-        moveTo((point.y - dragOffset_) / (view_ - barHeight()) * (content_ - view_));
+    const float free = view_ - barHeight();
+    if (dragged_ && free > 0.0f)
+        moveTo((point.y - dragOffset_) / free * (content_ - view_));
     return dragged_;
 }
 
@@ -222,8 +283,15 @@ void IconButton::paint(Canvas& canvas)
         canvas.setColor(theme().iconHovered);
         canvas.fill(0, 0, w(), h());
     }
-    canvas.setColor(theme().icon);
+    canvas.setColor(dimmed_ ? theme().fieldHovered : theme().icon);
     drawIcon(canvas, icon_, w() * 0.5f, h() * 0.5f);
+}
+
+void IconButton::setDimmed(bool dimmed)
+{
+    if (dimmed != dimmed_)
+        redraw();
+    dimmed_ = dimmed;
 }
 
 void IconButton::mouseDown(const MouseEvent& event)
@@ -233,14 +301,6 @@ void IconButton::mouseDown(const MouseEvent& event)
 }
 
 // --- Overlay
-
-void Popup::paintBackground(Canvas& canvas) const
-{
-    canvas.setColor(theme().popupBorder);
-    canvas.fill(0, 0, w(), h());
-    canvas.setColor(theme().popup);
-    canvas.fill(1, 1, w() - 2, h() - 2);
-}
 
 Overlay::Overlay(Context& context)
     : Widget(context)
@@ -347,7 +407,7 @@ void Menu::opened()
 
 void Menu::paint(Canvas& canvas)
 {
-    paintBackground(canvas);
+    paintPopupBox(canvas);
     const bool checks = std::any_of(items_.begin(), items_.end(), [](const Item& item) { return item.selected; });
     canvas.saveState();
     canvas.trimClampBounds(1, 1, w() - 2, h() - 2);
@@ -367,8 +427,7 @@ void Menu::paint(Canvas& canvas)
         }
         const float left = checks ? 30.0f : 12.0f;
         canvas.setColor(theme().text);
-        drawText(canvas, elide(item.text, font(Weight::Regular, 12), w() - left - 12), Weight::Regular, 12, Align::kLeft,
-            left, y, w() - left - 8, kItemHeight);
+        drawElidedText(canvas, item.text, Weight::Regular, 12, Align::kLeft, left, y, w() - left - 10, kItemHeight);
     }
     scroller_.paint(canvas, theme(), w());
     canvas.restoreState();
@@ -395,6 +454,8 @@ void Menu::hoverMoved(Point point)
 
 void Menu::mouseDown(const MouseEvent& event)
 {
+    if (!event.isLeftButton())
+        return;
     if (scroller_.press(at(event), w()))
         redraw();
     else
@@ -421,6 +482,8 @@ bool Menu::mouseWheel(const MouseEvent& event)
 
 bool Menu::keyPress(const visage::KeyEvent& event)
 {
+    if (items_.empty())
+        return false;
     const int count = static_cast<int>(items_.size());
     int current = current_;
     for (int i = 0; current < 0 && i < count; ++i) {
@@ -484,18 +547,7 @@ void TextField::begin(const std::string& text)
 
 // --- Slider
 
-namespace {
-
-    using Kind = SliderSpec::Kind;
-
-    std::string format(const char* pattern, double value)
-    {
-        char text[32];
-        std::snprintf(text, sizeof(text), pattern, value);
-        return text;
-    }
-
-} // namespace
+using Kind = SliderSpec::Kind;
 
 /// Field to type a value. It closes when it loses the focus.
 class Slider::ValueField final : public TextField {
@@ -542,7 +594,44 @@ Slider::~Slider()
 
 std::string Slider::tooltip()
 {
-    return spec_.tooltip;
+    if (editing_)
+        return {};
+    if (!valueHovered_)
+        return spec_.tooltip;
+    if (!canBeHighResolution())
+        return "Click to type a value";
+    return highResolution() ? "Click to type a value, right-click to show it from 0 to 127"
+                            : "Click to type a value, right-click to show it from 0 to 1";
+}
+
+visage::Bounds Slider::tooltipArea() const
+{
+    return valueHovered_ ? visage::Bounds(valueLeft(), 0, w() - valueLeft(), h()) : Widget::tooltipArea();
+}
+
+void Slider::setFallback(float value)
+{
+    if (value != spec_.fallback)
+        redraw();
+    spec_.fallback = value;
+}
+
+void Slider::hoverMoved(Point point)
+{
+    const bool overValue = point.x >= valueLeft();
+    if (overValue != valueHovered_)
+        redraw();
+    valueHovered_ = overValue;
+}
+
+void Slider::hoverChanged()
+{
+    valueHovered_ = valueHovered_ && hovered();
+}
+
+float Slider::position() const
+{
+    return std::clamp((value_ - spec_.min) / (spec_.max - spec_.min), 0.0f, 1.0f);
 }
 
 void Slider::refresh()
@@ -566,7 +655,7 @@ std::string Slider::valueText(bool withUnit) const
     switch (spec_.kind) {
     case Kind::Volume: {
         // The library applies the square of this controller
-        const std::string text = value_ > 0.0f ? format("%.1f", 40.0 * std::log10(value_)) : "-inf";
+        const std::string text = value_ > 0.0f ? decimal(40.0 * std::log10(value_), 1) : "-inf";
         return withUnit ? text + " dB" : text;
     }
     case Kind::Pan: {
@@ -579,17 +668,19 @@ std::string Slider::valueText(bool withUnit) const
     }
     case Kind::Percent:
         return std::to_string(std::lround(value_ * 100.0f)) + (withUnit ? "%" : "");
+    case Kind::Decibels:
+        return decimal(value_, 1) + (withUnit ? " dB" : "");
     default:
-        return highResolution() ? format("%.3f", value_) : std::to_string(std::lround(value_ * 127.0f));
+        return highResolution() ? decimal(value_, 3) : std::to_string(std::lround(value_ * 127.0f));
     }
 }
 
 void Slider::commit(const std::string& text)
 {
-    char* end = nullptr;
-    const float number = std::strtof(text.c_str(), &end);
-    if (end == text.c_str() || std::isnan(number))
+    const std::optional<float> parsed = parseNumber(text);
+    if (!parsed)
         return;
+    const float number = *parsed;
     switch (spec_.kind) {
     case Kind::Volume:
         commitValue(std::pow(10.0f, number / 40.0f));
@@ -601,8 +692,11 @@ void Slider::commit(const std::string& text)
     case Kind::Percent:
         commitValue(number / 100.0f);
         break;
+    case Kind::Decibels:
+        commitValue(number);
+        break;
     default:
-        commitValue(highResolution() ? number : number / 127.0f);
+        commitValue(editedInHighResolution_ ? number : number / 127.0f);
         break;
     }
 }
@@ -612,13 +706,12 @@ void Slider::paint(Canvas& canvas)
     const float left = spec_.labelWidth;
     const float width = trackWidth();
     const float top = std::round(h() * 0.5f) - 2.0f;
-    const float position = left + width * value_;
+    const float position = left + width * this->position();
 
     if (left > 0.0f) {
         canvas.setColor(theme().label);
         // Some characters start a little before their place, and would be cut at the edge
-        drawText(canvas, elide(spec_.label, font(Weight::Regular, 13), left - 14), Weight::Regular, 13, Align::kRight,
-            0, 0, left - 12, h());
+        drawElidedText(canvas, spec_.label, Weight::Regular, 13, Align::kRight, 0, 0, left - 12, h());
     }
 
     canvas.setColor(theme().sliderTrack);
@@ -636,7 +729,7 @@ void Slider::paint(Canvas& canvas)
     const bool active = hovered() || dragging_;
     if (active) {
         canvas.setColor(theme().sliderDefault);
-        canvas.fill(left + width * spec_.fallback - 1, top + 8, 2, 3);
+        canvas.fill(left + width * (spec_.fallback - spec_.min) / (spec_.max - spec_.min) - 1, top + 8, 2, 3);
     }
 
     // The gap around the handle is transparent for the image behind, except
@@ -649,13 +742,14 @@ void Slider::paint(Canvas& canvas)
 
     if (editing_)
         return;
-    canvas.setColor(active ? theme().valueHovered : theme().text);
+    canvas.setColor(valueHovered_ || dragging_ ? theme().valueHovered : theme().text);
     drawText(canvas, valueText(true), Weight::Medium, 13, Align::kLeft, left + width + 12, 0, spec_.valueWidth, h());
 }
 
 void Slider::mouseDown(const MouseEvent& event)
 {
     const Point point = at(event);
+    stopEditing(false);
     if (event.shouldTriggerPopup()) {
         if (canBeHighResolution()) {
             context_.state.highResolution.flip(static_cast<size_t>(controllerOf(spec_.param)));
@@ -665,11 +759,11 @@ void Slider::mouseDown(const MouseEvent& event)
     }
     if (!event.isLeftButton() || dragging_)
         return;
-    if (event.repeatClickCount() == 2 && point.x < spec_.labelWidth + trackWidth() + 8) {
+    if (event.repeatClickCount() == 2 && point.x < valueLeft()) {
         commitValue(spec_.fallback);
         return;
     }
-    if (point.x >= spec_.labelWidth + trackWidth() + 8) {
+    if (point.x >= valueLeft()) {
         editValue();
         return;
     }
@@ -677,13 +771,16 @@ void Slider::mouseDown(const MouseEvent& event)
         return;
     dragging_ = true;
     context_.host.beginEdit(spec_.param);
-    drag(point);
+    // The handle comes under the mouse, unless the user wants to be precise
+    dragPosition_ = (point.x - spec_.labelWidth) / trackWidth();
+    dragOffset_ = event.isShiftDown() ? position() - dragPosition_ : 0.0f;
+    drag(event);
 }
 
 void Slider::mouseDrag(const MouseEvent& event)
 {
     if (dragging_)
-        drag(at(event));
+        drag(event);
 }
 
 void Slider::mouseUp(const MouseEvent&)
@@ -697,20 +794,31 @@ void Slider::mouseUp(const MouseEvent&)
 
 bool Slider::mouseWheel(const MouseEvent& event)
 {
-    if (!wheelEnabled || dragging_)
+    if (!wheelEnabled || dragging_ || editing_)
         return false;
-    commitValue(value_ + event.precise_wheel_delta_y * 0.01f);
+    // macOS turns the wheel sideways with Shift
+    const bool fine = event.isShiftDown();
+    const float delta = fine && event.precise_wheel_delta_y == 0.0f ? event.precise_wheel_delta_x : event.precise_wheel_delta_y;
+    float step = spec_.kind == Kind::Decibels ? 0.5f : spec_.kind == Kind::Percent || highResolution() ? 0.01f
+                                                                                                       : 1.0f / 127.0f;
+    if (fine)
+        step *= spec_.kind == Kind::Decibels ? 0.2f : 0.1f;
+    commitValue(value_ + delta * step);
     return true;
 }
 
-void Slider::drag(Point point)
+void Slider::drag(const MouseEvent& event)
 {
-    change((point.x - spec_.labelWidth) / trackWidth());
+    const float previous = dragPosition_;
+    dragPosition_ = (at(event).x - spec_.labelWidth) / trackWidth();
+    if (event.isShiftDown())
+        dragOffset_ -= 0.9f * (dragPosition_ - previous); // ten times slower than the mouse
+    moveTo(dragPosition_ + dragOffset_);
 }
 
 void Slider::change(float value)
 {
-    value_ = std::clamp(value, 0.0f, 1.0f);
+    value_ = std::clamp(value, spec_.min, spec_.max);
     keepUntil_ = visage::time::milliseconds() + 500;
     context_.host.setValue(spec_.param, value_);
     redraw();
@@ -742,8 +850,10 @@ void Slider::editValue()
         layout();
     }
     editing_ = true;
+    editedInHighResolution_ = highResolution();
+    editedText_ = valueText(false);
     field_->setVisible(true);
-    field_->begin(valueText(false));
+    field_->begin(editedText_);
     redraw();
 }
 
@@ -754,7 +864,7 @@ void Slider::stopEditing(bool cancelled)
     editing_ = false; // first, since hiding the field takes its focus away
     const std::string text = field_->text().toUtf8();
     field_->setVisible(false);
-    if (!cancelled && text != valueText(false))
+    if (!cancelled && text != editedText_)
         commit(text);
     redraw();
 }

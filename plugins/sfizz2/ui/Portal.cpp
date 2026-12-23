@@ -8,16 +8,17 @@
 // https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html
 
 #include "Portal.h"
-#include <X11/Xlib.h>
 #include <dbus/dbus.h>
 #include <dlfcn.h>
 #include <unistd.h>
+#include <xcb/xcb.h>
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 namespace sfizz2 {
@@ -198,8 +199,11 @@ namespace {
             DBusMessageIter entry, variant, uris;
             const char* key = "";
             dbus().dbus_message_iter_recurse(&entries, &entry);
+            // The library stops the process if the types are not those expected
+            if (typeOf(entry) != DBUS_TYPE_STRING)
+                continue;
             dbus().dbus_message_iter_get_basic(&entry, &key);
-            if (std::strcmp(key, "uris") || !dbus().dbus_message_iter_next(&entry))
+            if (std::strcmp(key, "uris") || !dbus().dbus_message_iter_next(&entry) || typeOf(entry) != DBUS_TYPE_VARIANT)
                 continue;
             dbus().dbus_message_iter_recurse(&entry, &variant);
             if (typeOf(variant) != DBUS_TYPE_ARRAY)
@@ -214,40 +218,41 @@ namespace {
         return {};
     }
 
-    /// Identifier of the window of the host, over which to show the dialog
+    /// Whatever malloc allocated
+    struct Free {
+        void operator()(void* data) const { std::free(data); }
+    };
+    template <class T>
+    using Reply = std::unique_ptr<T, Free>;
+
+    /// Identifier of the window of the host, over which to show the dialog. With
+    /// XCB, since Xlib stops the process if the window does not exist anymore.
     std::string parentWindow(void* window)
     {
-        Display* display = window ? XOpenDisplay(nullptr) : nullptr;
-        if (!display)
+        if (!window)
             return {};
-        // The window manager sets this property on the windows of applications
-        const Atom managed = XInternAtom(display, "WM_STATE", False);
+        xcb_connection_t* connection = xcb_connect(nullptr, nullptr);
         std::string result;
-        auto current = static_cast<Window>(reinterpret_cast<uintptr_t>(window));
-        while (current && result.empty()) {
-            Atom type = None;
-            int format = 0;
-            unsigned long count = 0, remaining = 0;
-            unsigned char* data = nullptr;
-            XGetWindowProperty(display, current, managed, 0, 0, False, AnyPropertyType, &type, &format, &count, &remaining, &data);
-            if (data)
-                XFree(data);
-            if (type != None) {
+        // The window manager sets this property on the windows of applications
+        const std::string name = "WM_STATE";
+        const Reply<xcb_intern_atom_reply_t> managed(xcb_intern_atom_reply(connection,
+            xcb_intern_atom(connection, 0, static_cast<uint16_t>(name.size()), name.c_str()), nullptr));
+        auto current = static_cast<xcb_window_t>(reinterpret_cast<uintptr_t>(window));
+        while (managed && current && result.empty()) {
+            const auto property = xcb_get_property(connection, 0, current, managed->atom, XCB_GET_PROPERTY_TYPE_ANY, 0, 0);
+            const auto tree = xcb_query_tree(connection, current);
+            const Reply<xcb_get_property_reply_t> state(xcb_get_property_reply(connection, property, nullptr));
+            const Reply<xcb_query_tree_reply_t> position(xcb_query_tree_reply(connection, tree, nullptr));
+            if (!state || !position)
+                break;
+            if (state->type != XCB_NONE) {
                 char text[32];
-                std::snprintf(text, sizeof(text), "x11:%lx", current);
+                std::snprintf(text, sizeof(text), "x11:%x", current);
                 result = text;
-                break;
             }
-            Window root = 0, parent = 0;
-            Window* children = nullptr;
-            unsigned int numChildren = 0;
-            if (!XQueryTree(display, current, &root, &parent, &children, &numChildren))
-                break;
-            if (children)
-                XFree(children);
-            current = parent == root ? 0 : parent;
+            current = position->parent == position->root ? 0 : position->parent;
         }
-        XCloseDisplay(display);
+        xcb_disconnect(connection);
         return result;
     }
 
@@ -258,12 +263,13 @@ struct PortalDialog::Impl {
     std::string handle; // path of the request
     dbus_uint32_t serial = 0;
     bool shown = false;
+    bool finished = false;
 
     ~Impl()
     {
         if (!connection)
             return;
-        if (shown)
+        if (serial != 0 && !finished) // even if the portal has not replied yet
             call(handle, kRequestInterface, "Close", [](Writer&) {});
         dbus().dbus_connection_flush(connection);
         dbus().dbus_connection_close(connection);
@@ -303,7 +309,10 @@ PortalDialog::PortalDialog(const FileDialog::Request& request)
 
     static std::atomic<unsigned> counter { 0 };
     const std::string token = "sfizz" + std::to_string(++counter);
-    std::string sender = dbus().dbus_bus_get_unique_name(impl_->connection) + 1; // without the colon
+    const char* name = dbus().dbus_bus_get_unique_name(impl_->connection);
+    if (!name || name[0] != ':')
+        return;
+    std::string sender = name + 1;
     std::replace(sender.begin(), sender.end(), '.', '_');
     // Listen before asking, to not miss the answer
     impl_->handle = std::string(kPath) + "/request/" + sender + "/" + token;
@@ -317,7 +326,7 @@ PortalDialog::PortalDialog(const FileDialog::Request& request)
             options.option("handle_token", "s", [&](Writer& value) { value.string(token); });
             if (request.kind == FileDialog::Kind::Folder)
                 options.option("directory", "b", [](Writer& value) { value.boolean(true); });
-            else
+            else if (!request.extension.empty())
                 addFilters(options, request.extension);
             if (!request.folder.empty())
                 options.option("current_folder", "ay", [&](Writer& value) { value.bytes(request.folder); });
@@ -343,6 +352,7 @@ PortalDialog::State PortalDialog::update()
         if (dbus().dbus_message_get_reply_serial(message) == impl_->serial) {
             if (type == DBUS_MESSAGE_TYPE_ERROR) {
                 state = State::Unavailable;
+                impl_->finished = true;
             } else if (type == DBUS_MESSAGE_TYPE_METHOD_RETURN) {
                 impl_->shown = true;
                 // Before version 0.9, the portal chose the path by itself
@@ -358,7 +368,7 @@ PortalDialog::State PortalDialog::update()
         } else if (dbus().dbus_message_is_signal(message, kRequestInterface, "Response")
             && dbus().dbus_message_has_path(message, impl_->handle.c_str())) {
             state = State::Closed;
-            impl_->shown = false;
+            impl_->finished = true;
             path_ = hasArguments ? readResponse(&iter) : "";
         }
         dbus().dbus_message_unref(message);

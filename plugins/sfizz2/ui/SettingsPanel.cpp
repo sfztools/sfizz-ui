@@ -8,8 +8,6 @@
 #include "Panels.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 
 namespace sfizz2 {
 
@@ -30,17 +28,20 @@ namespace {
         }
 
         std::function<bool()> enabled = [] { return true; };
-        std::string tip;
+        std::function<bool()> failed = [] { return false; };
+        std::function<std::string()> tip = [] { return std::string(); };
 
-        std::string tooltip() override { return tip; }
+        std::string tooltip() override { return tip(); }
 
         void refresh() override
         {
             const std::string text = textFunction_();
             const bool isEnabled = enabled();
-            if (text != text_ || isEnabled != enabled_) {
+            const bool hasFailed = failed();
+            if (text != text_ || isEnabled != enabled_ || hasFailed != failed_) {
                 text_ = text;
                 enabled_ = isEnabled;
+                failed_ = hasFailed;
                 redraw();
             }
         }
@@ -50,15 +51,15 @@ namespace {
         {
             canvas.setColor(hovered() && enabled_ ? theme().fieldHovered : theme().field);
             canvas.fill(0, 0, w(), h());
-            canvas.setColor(enabled_ ? theme().text : theme().secondaryText);
             if (text_.empty()) {
-                canvas.setColor(theme().fieldIcon);
+                canvas.setColor(enabled_ ? theme().fieldIcon : theme().fieldHovered);
                 drawIcon(canvas, *icon_, w() * 0.5f, h() * 0.5f);
                 return;
             }
+            canvas.setColor(!enabled_ ? theme().secondaryText : failed_ ? theme().warning
+                                                                        : theme().text);
             const float width = w() - 18 - (icon_ ? 18 : 0);
-            drawText(canvas, elide(text_, font(Weight::Regular, 12), width), Weight::Regular, 12,
-                icon_ ? Align::kLeft : Align::kCenter, 9, 0, width + (icon_ ? 6 : 0), h());
+            drawElidedText(canvas, text_, Weight::Regular, 12, icon_ ? Align::kLeft : Align::kCenter, 9, 0, width, h());
             if (icon_) {
                 canvas.setColor(theme().fieldIcon);
                 drawIcon(canvas, *icon_, w() - 9 - icon_->size * 0.5f, h() * 0.5f);
@@ -75,6 +76,7 @@ namespace {
         const std::function<void(Field&)> action_;
         std::string text_;
         bool enabled_ = true;
+        bool failed_ = false;
     };
 
     class Switch final : public Widget {
@@ -137,11 +139,8 @@ namespace {
             addChild(menu_);
             menu_.setAcceptsKeystrokes(true);
             field_.onEnterKey() += [this] {
-                char* end = nullptr;
-                const std::string text = field_.text().toUtf8();
-                const float number = std::strtof(text.c_str(), &end);
-                if (end != text.c_str() && std::isfinite(number))
-                    set_(number);
+                if (const std::optional<float> number = parseNumber(field_.text().toUtf8()))
+                    set_(*number);
                 context_.overlay->close();
             };
             field_.onEscapeKey() += [this] { context_.overlay->close(true); };
@@ -150,9 +149,7 @@ namespace {
         void opened() override
         {
             menu_.opened();
-            char text[32];
-            std::snprintf(text, sizeof(text), "%.1f", value_);
-            field_.begin(text);
+            field_.begin(decimal(value_, 1));
         }
 
     private:
@@ -163,7 +160,7 @@ namespace {
         }
         void paint(Canvas& canvas) override
         {
-            paintBackground(canvas);
+            paintPopupBox(canvas);
             canvas.setColor(theme().popupLabel);
             drawText(canvas, "Hz, from 300 to 500", Weight::Regular, 12, Align::kLeft, 82, 8, 150, 26);
         }
@@ -174,18 +171,13 @@ namespace {
         Menu menu_;
     };
 
-    /// A setting of the user, not read from the disk each time
-    template <class T>
-    std::function<T()> cached(T (*read)())
+    std::string folderName(std::string path)
     {
-        return [read, value = T {}, time = 0ll]() mutable {
-            const long long now = visage::time::milliseconds();
-            if (time == 0 || now - time > 1000) {
-                value = read();
-                time = now;
-            }
-            return value;
-        };
+        const size_t end = path.find_last_not_of("/\\");
+        if (end == std::string::npos)
+            return path.empty() ? "None" : path;
+        path.resize(end + 1);
+        return path.substr(path.find_last_of("/\\") + 1);
     }
 
     struct Choice {
@@ -215,6 +207,8 @@ struct SettingsPanel::Row {
 struct SettingsPanel::Group {
     const char* name;
     std::vector<Row> rows;
+    float x = 0.0f; // of the heading
+    float y = 0.0f;
 };
 
 SettingsPanel::SettingsPanel(Context& context)
@@ -242,7 +236,7 @@ SettingsPanel::SettingsPanel(Context& context)
         choices.erase(std::remove_if(choices.begin(), choices.end(), [&](const Choice& c) { return !host.acceptsValue(control, c.value); }), choices.end());
         const auto current = [&host, control, choices] {
             const float value = host.value(paramOf(control));
-            const auto it = std::find_if(choices.begin(), choices.end(), [value](const Choice& c) { return c.value == value; });
+            const auto it = std::find_if(choices.begin(), choices.end(), [value](const Choice& c) { return std::abs(c.value - value) < 0.5f; });
             return it != choices.end() ? it->text : std::to_string(std::lround(value));
         };
         Row row { label, {} };
@@ -264,14 +258,18 @@ SettingsPanel::SettingsPanel(Context& context)
     };
     const auto fileRow = [&](const char* label, FileKind kind, const char* fallback) {
         Row row { label, {} };
-        row.cells.push_back({ std::make_unique<Field>(
-                                  context, &kIconFolder, [&host, kind, fallback] {
-                                      const std::string path = host.file(kind);
-                                      return path.empty() ? fallback : stemOf(path); }, [this, kind](Field&) { context_.chooseFile(kind); }),
-            kFieldWidth - 4 - kFieldHeight });
+        auto file = std::make_unique<Field>(
+            context, &kIconFolder, [&host, kind, fallback] {
+                const std::string path = host.file(kind);
+                return path.empty() ? fallback : stemOf(path); },
+            [this, kind](Field&) { context_.chooseFile(kind); });
+        file->failed = [&host, kind] { return host.fileFailed(kind); };
+        file->tip = [&host, kind] { return (host.fileFailed(kind) ? "Can't load " : "") + host.file(kind); };
+        row.cells.push_back({ std::move(file), kFieldWidth - 4 - kFieldHeight });
         auto reset = std::make_unique<Field>(
             context, &kIconReset, [] { return std::string(); }, [&host, kind](Field&) { host.setFile(kind, ""); });
-        reset->tip = "Use the default";
+        reset->enabled = [&host, kind] { return !host.file(kind).empty(); };
+        reset->tip = [&host, kind] { return host.file(kind).empty() ? "" : "Use the default"; };
         row.cells.push_back({ std::move(reset), kFieldHeight });
         return row;
     };
@@ -279,6 +277,11 @@ SettingsPanel::SettingsPanel(Context& context)
     // --- Engine
 
     Group engine { "Engine", {} };
+    const ControlSpec& volumeSpec = controlSpec(Control::Volume);
+    Row volume { "Master volume", {} };
+    volume.cells.push_back({ std::make_unique<Slider>(context, SliderSpec { SliderSpec::Kind::Decibels, paramOf(Control::Volume), "", "Volume of the plugin, whatever the instrument. Double-click to reset", 0, 62, volumeSpec.fallback, -60.0f, volumeSpec.max }),
+        kFieldWidth });
+    engine.rows.push_back(std::move(volume));
     std::vector<Choice> voices;
     for (int count : { 1, 2, 4, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256 })
         voices.push_back({ std::to_string(count), static_cast<float>(count) });
@@ -314,16 +317,16 @@ SettingsPanel::SettingsPanel(Context& context)
     // A mapping file sets these two instead
     const auto withoutMapping = [&host] { return !host.hasFile(FileKind::Kbm) || host.file(FileKind::Kbm).empty(); };
 
-    const auto rootKey = [&host] { return static_cast<int>(std::lround(host.value(paramOf(Control::ScalaRootKey)))); };
+    const auto rootKey = [&host] { return std::clamp(static_cast<int>(std::lround(host.value(paramOf(Control::ScalaRootKey)))), 0, 127); };
     Row root { "Root key", {} };
     root.cells.push_back(dropdown(
-        [rootKey] { const std::string name = noteName(rootKey() % 12); return name.substr(0, name.size() - 2); },
+        [rootKey] { return std::string(pitchClassName(rootKey())); },
         [set, rootKey] {
             std::vector<Menu::Item> items;
             for (int note = 0; note < 12; ++note) {
-                const std::string name = noteName(note);
-                const int key = std::min(127, rootKey() / 12 * 12 + note);
-                items.push_back({ name.substr(0, name.size() - 2), note == rootKey() % 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
+                const int key = rootKey() / 12 * 12 + note;
+                if (key <= 127)
+                    items.push_back({ pitchClassName(note), note == rootKey() % 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
             }
             return items;
         },
@@ -333,8 +336,9 @@ SettingsPanel::SettingsPanel(Context& context)
         [set, rootKey] {
             std::vector<Menu::Item> items;
             for (int octave = 0; octave <= 10; ++octave) {
-                const int key = std::min(127, octave * 12 + rootKey() % 12);
-                items.push_back({ std::to_string(octave - 1), octave == rootKey() / 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
+                const int key = octave * 12 + rootKey() % 12;
+                if (key <= 127)
+                    items.push_back({ std::to_string(octave - 1), octave == rootKey() / 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
             }
             return items;
         },
@@ -345,10 +349,7 @@ SettingsPanel::SettingsPanel(Context& context)
 
     Row frequency { "Frequency", {} };
     auto frequencyField = std::make_unique<Field>(
-        context, &kIconDown, [&host] {
-            char text[32];
-            std::snprintf(text, sizeof(text), "%.1f Hz", host.value(paramOf(Control::TuningFrequency)));
-            return std::string(text); },
+        context, &kIconDown, [&host] { return decimal(host.value(paramOf(Control::TuningFrequency)), 1) + " Hz"; },
         [this, &host, set](Field& field) {
             static const Choice presets[] = {
                 { "English pitchpipe 380 (1720)", 380.0f },
@@ -377,7 +378,7 @@ SettingsPanel::SettingsPanel(Context& context)
     tuning.rows.push_back(std::move(frequency));
 
     Row stretch { "Stretch", {} };
-    stretch.cells.push_back({ std::make_unique<Slider>(context, SliderSpec { SliderSpec::Kind::Percent, paramOf(Control::StretchedTuning), "", "", 0, 46, 0.0f }), kFieldWidth });
+    stretch.cells.push_back({ std::make_unique<Slider>(context, SliderSpec { SliderSpec::Kind::Percent, paramOf(Control::StretchedTuning), "", "Double-click to reset", 0, 46, 0.0f }), kFieldWidth });
     tuning.rows.push_back(std::move(stretch));
     groups_.push_back(std::move(tuning));
 
@@ -386,24 +387,21 @@ SettingsPanel::SettingsPanel(Context& context)
     Group display { "Interface", {} };
     Row theme { "Theme", {} };
     theme.cells.push_back(dropdown(
-        cached(Theme::currentName),
+        [this] { return context_.preferences.theme; },
         [this] {
             std::vector<Menu::Item> items;
-            const std::string current = Theme::currentName();
             for (const std::string& name : Theme::names())
-                items.push_back({ name, name == current, [this, name] { context_.setTheme(name); } });
+                items.push_back({ name, name == context_.preferences.theme, [this, name] { context_.setTheme(name); } });
             return items;
         },
         kFieldWidth, true));
     display.rows.push_back(std::move(theme));
 
     Row folder { "User SFZ folder", {} };
-    folder.cells.push_back({ std::make_unique<Field>(
-                                 context, &kIconFolder, [read = cached(userFolder)] {
-                                     const std::string path = read();
-                                     const std::string name = path.substr(path.find_last_of("/\\") + 1);
-                                     return name.empty() ? path : name; }, [this](Field&) { context_.chooseUserFolder(); }),
-        kFieldWidth });
+    auto folderField = std::make_unique<Field>(
+        context, &kIconFolder, [this] { return folderName(context_.preferences.folder); }, [this](Field&) { context_.chooseUserFolder(); });
+    folderField->tip = [this] { return context_.preferences.folder; };
+    folder.cells.push_back({ std::move(folderField), kFieldWidth });
     display.rows.push_back(std::move(folder));
 
     Row zoom { "Zoom", {} };
@@ -419,12 +417,12 @@ SettingsPanel::SettingsPanel(Context& context)
     display.rows.push_back(std::move(zoom));
 
     Row standard { "Default zoom", {} };
-    standard.cells.push_back({ std::make_unique<Field>(
-                                   context, nullptr, [this, read = cached(defaultZoom)] {
-                                       const int zoom = read();
-                                       return zoom == context_.state.zoom ? std::to_string(zoom) + "%, as now" : "Use current"; },
-                                   [this](Field&) { setDefaultZoom(context_.state.zoom); }),
-        kFieldWidth });
+    const auto zoomDiffers = [this] { return context_.preferences.zoom != context_.state.zoom; };
+    auto standardField = std::make_unique<Field>(
+        context, nullptr, [this, zoomDiffers] { return zoomDiffers() ? "Use current" : std::to_string(context_.state.zoom) + "%, as now"; },
+        [this](Field&) { context_.saveZoom(); });
+    standardField->enabled = zoomDiffers;
+    standard.cells.push_back({ std::move(standardField), kFieldWidth });
     display.rows.push_back(std::move(standard));
     groups_.push_back(std::move(display));
 
@@ -450,7 +448,8 @@ void SettingsPanel::refresh()
 
 namespace {
     constexpr float kHeading = 21.0f;
-    constexpr float kRowHeight = 29.0f;
+    constexpr float kMinRowHeight = 26.0f;
+    constexpr float kMaxRowHeight = 29.0f;
     constexpr float kGroupGap = 14.0f;
     constexpr float kColumnGap = 56.0f;
 }
@@ -458,20 +457,23 @@ namespace {
 void SettingsPanel::layout()
 {
     const float column = (w() - 40 - kColumnGap) * 0.5f;
-    const auto heightOf = [](const Group& group) { return kHeading + kRowHeight * static_cast<float>(group.rows.size()); };
-    const float upper = std::max(heightOf(groups_[0]), heightOf(groups_[1]));
-    const float lower = std::max(heightOf(groups_[2]), heightOf(groups_[3]));
+    const auto rowsOf = [this](size_t left) { return static_cast<float>(std::max(groups_[left].rows.size(), groups_[left + 1].rows.size())); };
+    // Closer rows if the key switches take some of the height
+    rowHeight_ = std::clamp((h() - 2 * kHeading - kGroupGap) / (rowsOf(0) + rowsOf(2)), kMinRowHeight, kMaxRowHeight);
+    const float upper = kHeading + rowHeight_ * rowsOf(0);
+    const float lower = kHeading + rowHeight_ * rowsOf(2);
     const float top = std::max(0.0f, (h() - upper - lower - kGroupGap) * 0.5f);
     for (size_t g = 0; g < groups_.size(); ++g) {
-        const float left = 20 + static_cast<float>(g % 2) * (column + kColumnGap);
-        float y = top + kHeading + (g < 2 ? 0.0f : upper + kGroupGap);
+        groups_[g].x = 20 + static_cast<float>(g % 2) * (column + kColumnGap);
+        groups_[g].y = top + (g < 2 ? 0.0f : upper + kGroupGap);
+        float y = groups_[g].y + kHeading;
         for (Row& row : groups_[g].rows) {
-            float x = left + column - kFieldWidth;
+            float x = groups_[g].x + column - kFieldWidth;
             for (Row::Cell& cell : row.cells) {
-                cell.widget->place(x, y + 2, cell.width, kFieldHeight);
+                cell.widget->place(x, y + (rowHeight_ - kFieldHeight) * 0.5f, cell.width, kFieldHeight);
                 x += cell.width + 4;
             }
-            y += kRowHeight;
+            y += rowHeight_;
         }
     }
 }
@@ -479,15 +481,13 @@ void SettingsPanel::layout()
 void SettingsPanel::paint(Canvas& canvas)
 {
     const float column = (w() - 40 - kColumnGap) * 0.5f;
-    for (size_t g = 0; g < groups_.size(); ++g) {
-        const float left = 20 + static_cast<float>(g % 2) * (column + kColumnGap);
-        const float first = (groups_[g].rows.front().cells.front().widget->y() / context_.zoom) - 2;
+    for (const Group& group : groups_) {
         canvas.setColor(theme().accent);
-        drawText(canvas, groups_[g].name, Weight::SemiBold, 12, Align::kLeft, left, first - kHeading, column, 18);
+        drawText(canvas, group.name, Weight::SemiBold, 12, Align::kLeft, group.x, group.y, column, 18);
         canvas.setColor(theme().label);
-        for (size_t r = 0; r < groups_[g].rows.size(); ++r)
-            drawText(canvas, groups_[g].rows[r].label, Weight::Regular, 13, Align::kLeft,
-                left, first + static_cast<float>(r) * kRowHeight, column - kFieldWidth, kRowHeight);
+        for (size_t r = 0; r < group.rows.size(); ++r)
+            drawText(canvas, group.rows[r].label, Weight::Regular, 13, Align::kLeft,
+                group.x, group.y + kHeading + static_cast<float>(r) * rowHeight_, column - kFieldWidth, rowHeight_);
     }
 }
 

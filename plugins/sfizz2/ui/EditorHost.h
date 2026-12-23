@@ -51,6 +51,7 @@ public:
     virtual bool hasFile(FileKind) const { return true; }
     virtual std::string file(FileKind kind) = 0;
     virtual void setFile(FileKind kind, const std::string& path) = 0;
+    virtual bool fileFailed(FileKind) { return false; } // whether it could not be loaded
 
     // Instrument, never null. It is another object when something changed.
     virtual std::shared_ptr<const InstrumentDescription> description() = 0;

@@ -65,6 +65,7 @@ namespace {
         bool hasFile(FileKind kind) const override { return properties_.files[enumIndex(kind)] != 0; }
         std::string file(FileKind kind) override { return files_[enumIndex(kind)]; }
         void setFile(FileKind kind, const std::string& path) override;
+        bool fileFailed(FileKind kind) override { return (filesFailed_ >> enumIndex(kind)) & 1; }
         std::shared_ptr<const InstrumentDescription> description() override { return description_; }
         void note(int key, float velocity) override;
         bool keyDown(int key) override { return (keysDown_[static_cast<size_t>(key / 64)] >> (key % 64)) & 1; }
@@ -100,13 +101,14 @@ namespace {
         LV2_Atom_Forge forge_;
         struct {
             LV2_URID eventTransfer, midiEvent, patchGet, patchSet, patchProperty, patchValue;
-            LV2_URID uiActive, oscBlob, audioLevels, keysDown, descriptionPart;
+            LV2_URID uiActive, oscBlob, audioLevels, keysDown, filesFailed, descriptionPart;
         } uris_;
         int portOfControl_[kNumControls];
 
         float controls_[kNumControls];
         float controllers_[kNumCCs] {};
         std::string files_[kNumFiles];
+        uint32_t filesFailed_ = 0;
         std::shared_ptr<const InstrumentDescription> description_ = std::make_shared<InstrumentDescription>();
         std::string descriptionBlob_; // the parts received
         uint32_t descriptionSerial_ = 0;
@@ -141,6 +143,7 @@ namespace {
         uris_.oscBlob = map(SFIZZ2__OSCBlob);
         uris_.audioLevels = map(SFIZZ2__AudioLevels);
         uris_.keysDown = map(SFIZZ2__KeysDown);
+        uris_.filesFailed = map(SFIZZ2__FilesFailed);
         uris_.descriptionPart = map(SFIZZ2__DescriptionPart);
         lv2_atom_forge_init(&forge_, features.map);
 
@@ -156,8 +159,8 @@ namespace {
 
         editor_ = std::make_unique<Editor>(static_cast<EditorHost&>(*this), editorState_);
         editor_->onResizeRequest = [this] {
-            if (features_.resize)
-                features_.resize->ui_resize(features_.resize->handle, static_cast<int>(editor_->width()), static_cast<int>(editor_->height()));
+            return !features_.resize
+                || features_.resize->ui_resize(features_.resize->handle, static_cast<int>(editor_->width()), static_cast<int>(editor_->height())) == 0;
         };
     }
 
@@ -336,6 +339,8 @@ namespace {
             receiveDescription(body, atom.size);
         } else if (atom.type == uris_.keysDown && atom.size == sizeof(keysDown_)) {
             std::memcpy(keysDown_.data(), body, sizeof(keysDown_));
+        } else if (atom.type == uris_.filesFailed && atom.size == sizeof(filesFailed_)) {
+            std::memcpy(&filesFailed_, body, sizeof(filesFailed_));
         } else if (atom.type == uris_.audioLevels) {
             const size_t size = static_cast<size_t>(variant_.channels) * sizeof(float);
             if (atom.size >= sizeof(LV2_Atom_Vector_Body) + size)
@@ -388,12 +393,12 @@ namespace {
         std::memcpy(&part, data, sizeof(part));
         size -= sizeof(part);
 
-        if (part.offset == 0) {
+        if (part.offset == 0 || part.serial != descriptionSerial_) {
             descriptionBlob_.clear();
             descriptionSerial_ = part.serial;
-            descriptionComplete_ = false;
+            descriptionComplete_ = false; // even if the first part is lost
         }
-        if (part.serial != descriptionSerial_ || part.offset != descriptionBlob_.size())
+        if (part.offset != descriptionBlob_.size())
             return; // some parts were lost
         descriptionBlob_.append(static_cast<const char*>(data) + sizeof(part), size);
         descriptionProgress_ = true;

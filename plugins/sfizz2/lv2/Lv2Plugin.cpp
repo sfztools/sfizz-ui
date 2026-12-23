@@ -54,7 +54,7 @@ namespace {
         LV2_URID patchGet, patchSet, patchProperty, patchValue;
         LV2_URID stateChanged;
         LV2_URID timePosition, timeBar, timeBarBeat, timeBeatUnit, timeBeatsPerBar, timeBeatsPerMinute, timeSpeed;
-        LV2_URID uiActive, oscBlob, audioLevels, keysDown, descriptionPart;
+        LV2_URID uiActive, oscBlob, audioLevels, keysDown, filesFailed, descriptionPart;
 
         explicit Uris(LV2_URID_Map* m)
         {
@@ -88,6 +88,7 @@ namespace {
             oscBlob = map(SFIZZ2__OSCBlob);
             audioLevels = map(SFIZZ2__AudioLevels);
             keysDown = map(SFIZZ2__KeysDown);
+            filesFailed = map(SFIZZ2__FilesFailed);
             descriptionPart = map(SFIZZ2__DescriptionPart);
         }
     };
@@ -219,6 +220,7 @@ namespace {
         bool sendDescriptionParts_ = false;
         DescriptionPart nextPart_ {};
         std::array<uint64_t, 2> sentKeysDown_ {};
+        uint32_t sentFilesFailed_ = 0;
         uint32_t framesSinceLevels_ = 0;
 
         // What the Inline Display and the MOD HMI show from the audio thread
@@ -431,6 +433,7 @@ namespace {
             if (readNumber(value, number)) {
                 core_->setUiActive(number != 0.0);
                 sentKeysDown_ = {};
+                sentFilesFailed_ = 0;
                 restartDescription();
             }
             return;
@@ -627,6 +630,13 @@ namespace {
                     && lv2_atom_forge_write(&forge_, keysDown.data(), sizeof(keysDown));
             }))
             sentKeysDown_ = keysDown;
+
+        const uint32_t filesFailed = core_->failedFiles();
+        if (filesFailed != sentFilesFailed_ && writeEvent([&] {
+                return lv2_atom_forge_atom(&forge_, sizeof(filesFailed), uris_.filesFailed)
+                    && lv2_atom_forge_write(&forge_, &filesFailed, sizeof(filesFailed));
+            }))
+            sentFilesFailed_ = filesFailed;
 
         framesSinceLevels_ += std::min(frames, 1u << 30);
         if (framesSinceLevels_ < kLevelsPeriod * sampleRate_)

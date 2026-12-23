@@ -1267,6 +1267,21 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
     std::memcpy(masks, LV2_ATOM_BODY_CONST(keys), sizeof(masks));
     CHECK(masks[0] == uint64_t(1) << 60 && masks[1] == 0);
     CHECK(!host.output_atom(SFIZZ2__DescriptionPart)); // only when it changes
+
+    // The UI knows when a file can't be loaded
+    const auto failed_files = [&host](const std::string& scala) {
+        host.patch_set_path(host.urid(SFIZZ2__scalaFile), scala);
+        std::vector<uint32_t> masks;
+        for (int b = 0; b < 5; ++b) {
+            host.run_and_settle(128);
+            const LV2_Atom* atom = host.output_atom(SFIZZ2__FilesFailed);
+            if (atom && atom->size == sizeof(uint32_t))
+                masks.push_back(*static_cast<const uint32_t*>(LV2_ATOM_BODY_CONST(atom)));
+        }
+        return masks;
+    };
+    CHECK(failed_files("/missing/file.scl") == std::vector<uint32_t> { 2 }); // only when it changes
+    CHECK(failed_files("") == std::vector<uint32_t> { 0 });
     for (int b = 0; b < 20; ++b)
         host.run(128);
     host.atom(0, SFIZZ2__OSCBlob, query, sizeof(query));

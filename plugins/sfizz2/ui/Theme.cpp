@@ -20,8 +20,7 @@ namespace {
     constexpr const char* kDefaultName = "Default";
     constexpr const char* kSettingsKey = "current_theme"; // as in sfizz 1
 
-    /// Folder with the themes of the user, or empty
-    fs::path themesFolder()
+    fs::path themesFolderPath()
     {
 #if defined(_WIN32)
         const wchar_t* appData = _wgetenv(L"APPDATA");
@@ -34,15 +33,18 @@ namespace {
 #endif
     }
 
+    /// Folder with the themes of the user, or empty
+    fs::path themesFolder()
+    {
+        const fs::path path = themesFolderPath();
+        return path.is_absolute() ? path : fs::path();
+    }
+
     bool readColor(const char* text, uint32_t& color)
     {
-        if (text[0] != '#' || std::strlen(text) != 7)
+        if (text[0] != '#' || std::strspn(text + 1, "0123456789abcdefABCDEF") != 6 || text[7] != '\0')
             return false;
-        char* end = nullptr;
-        const unsigned long value = std::strtoul(text + 1, &end, 16);
-        if (*end)
-            return false;
-        color = 0xff000000 | static_cast<uint32_t>(value);
+        color = 0xff000000 | static_cast<uint32_t>(std::strtoul(text + 1, nullptr, 16));
         return true;
     }
 
@@ -51,11 +53,12 @@ namespace {
 Theme Theme::load(const std::string& name)
 {
     Theme theme;
-    if (name == kDefaultName)
+    const fs::path folder = themesFolder();
+    if (name == kDefaultName || folder.empty())
         return theme;
 
     pugi::xml_document document;
-    const fs::path path = themesFolder() / fs::u8path(name + ".xml");
+    const fs::path path = folder / fs::u8path(name + ".xml");
     if (!document.load_file(path.c_str()))
         return theme;
     for (pugi::xml_node node : document.child("sfizz-theme").children("color")) {

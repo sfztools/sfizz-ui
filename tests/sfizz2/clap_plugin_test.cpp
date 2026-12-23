@@ -39,9 +39,24 @@ constexpr const char* kMulti = "tools.sfz.sfizz.multi";
 constexpr clap_id kVolume = 0, kPolyphony = 1, kUnused = 2, kAftertouch = 12, kPitchBend = 13, kCC0 = 14, kBypass = 1000, kLegacyLevels = 1001;
 constexpr uint32_t kFrames = 512;
 
+/// Removed at the end. Several of these tests can run at the same time.
+const fs::path& testFolder()
+{
+    struct Folder {
+        fs::path path = fs::temp_directory_path() / ("sfizz-clap-test-" + std::to_string(std::random_device {}()));
+        ~Folder()
+        {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+        }
+    };
+    static const Folder folder;
+    return folder.path;
+}
+
 std::string writeFile(const char* name, const std::string& text)
 {
-    const fs::path path = fs::temp_directory_path() / "sfizz-clap-test" / name;
+    const fs::path path = testFolder() / name;
     fs::create_directories(path.parent_path());
     std::ofstream(path, std::ios::binary) << text;
     return path.u8string();
@@ -833,8 +848,7 @@ bool testRemoteControls()
 bool testPresetDiscovery()
 {
     // Two libraries, and a folder without any instrument
-    const fs::path root = fs::temp_directory_path() / "sfizz-clap-test" / "library folders";
-    fs::remove_all(root);
+    const fs::path root = testFolder() / "library folders";
     writeFile("library folders/Pianos/Upright/soft.sfz", "<region> sample=*sine\n");
     writeFile("library folders/Drums/kit.Sfz", "<region> sample=*sine\n");
     writeFile("library folders/Pictures/cover.txt", "");

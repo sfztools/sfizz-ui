@@ -11,7 +11,6 @@
 #include "embedded/sfizz2_resources.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 namespace sfizz2 {
 
@@ -29,10 +28,14 @@ public:
 private:
     void paint(Canvas& canvas) override
     {
-        canvas.setColor(0xffffffff);
+        canvas.setColor(theme().text);
         canvas.image(resources::logo_png, 0, 0, w(), h());
     }
-    void mouseDown(const MouseEvent&) override { action_(); }
+    void mouseDown(const MouseEvent& event) override
+    {
+        if (event.isLeftButton())
+            action_();
+    }
 
     const std::function<void()> action_;
 };
@@ -40,7 +43,6 @@ private:
 class TitleBar::NameButton final : public Widget {
 public:
     static constexpr float kPadding = 8.0f;
-    static constexpr float kMaxName = 200.0f;
 
     NameButton(Context& context, std::function<void()> action)
         : Widget(context)
@@ -48,16 +50,26 @@ public:
     {
     }
 
-    void setName(const std::string& name)
+    void setFile(const std::string& path, bool failed)
     {
-        const visage::Font nameFont = font(Weight::SemiBold, 15, 2.0f);
-        full_ = name;
-        shown_ = elide(name, nameFont, kMaxName);
-        width_ = textWidth(shown_, nameFont);
+        full_ = path.empty() ? "Default sine" : stemOf(path);
+        path_ = path;
+        failed_ = failed;
         redraw();
     }
-    float preferredWidth() const { return width_ + 2 * kPadding + 16; }
-    std::string tooltip() override { return shown_ != full_ ? full_ : "Choose an instrument"; }
+    /// @return the width of the button, for a name not wider than this
+    float fit(float available)
+    {
+        const visage::Font nameFont = font(Weight::SemiBold, 15, 2.0f);
+        shown_ = elide(full_, nameFont, available);
+        width_ = textWidth(shown_, nameFont);
+        return width_ + 2 * kPadding + 16;
+    }
+    std::string tooltip() override
+    {
+        return failed_ ? "Can't load " + path_ : shown_ != full_ ? full_
+                                                                 : "Choose an instrument";
+    }
 
 private:
     void paint(Canvas& canvas) override
@@ -66,7 +78,7 @@ private:
             canvas.setColor(theme().iconHovered);
             canvas.fill(0, 0, w(), h());
         }
-        canvas.setColor(theme().text);
+        canvas.setColor(failed_ ? theme().warning : theme().text);
         drawText(canvas, shown_, Weight::SemiBold, 15, Align::kLeft, kPadding, 0, width_ + 8, h());
         canvas.setColor(theme().icon);
         drawIcon(canvas, kIconDown, kPadding + width_ + 12, h() * 0.5f + 1);
@@ -78,8 +90,10 @@ private:
     }
 
     const std::function<void()> action_;
+    std::string path_;
     std::string full_;
     std::string shown_;
+    bool failed_ = false;
     float width_ = 0.0f;
 };
 
@@ -131,6 +145,8 @@ private:
 
 namespace {
 
+    constexpr float kCountsRight = 144.0f; // from the right side of the window
+
     std::string count(unsigned number, const char* noun)
     {
         return grouped(number) + " " + noun + (number == 1 ? "" : "s");
@@ -152,13 +168,13 @@ namespace {
         int linkAt(Point point) const
         {
             const int index = static_cast<int>(std::floor((point.y - kLinksTop) / 24.0f));
-            return index >= 0 && index < 2 ? index : -1;
+            return point.x >= 12.0f && point.x < kWidth - 12.0f && index >= 0 && index < 2 ? index : -1;
         }
 
         void paint(Canvas& canvas) override
         {
-            paintBackground(canvas);
-            canvas.setColor(0xffffffff);
+            paintPopupBox(canvas);
+            canvas.setColor(theme().text);
             canvas.image(resources::logo_png, 20, 20, 73, 36);
             canvas.setColor(theme().text);
             drawText(canvas, std::string("sfizz ") + PluginVersion, Weight::SemiBold, 15, Align::kLeft, 112, 18, 180, 20);
@@ -186,7 +202,7 @@ namespace {
         }
         void mouseDown(const MouseEvent& event) override
         {
-            if (linkAt(at(event)) >= 0)
+            if (event.isLeftButton() && linkAt(at(event)) >= 0)
                 openUrl(kLinks[linkAt(at(event))][1]);
         }
 
@@ -224,13 +240,20 @@ TitleBar::~TitleBar() = default;
 void TitleBar::refresh()
 {
     const std::string file = context_.host.file(FileKind::Sfz);
-    if (file != file_) {
-        file_ = file;
-        name_->setName(file.empty() ? "Default sine" : stemOf(file));
-        layout();
-    }
-    if (instrument_ != context_.instrument) {
+    const bool failed = context_.host.fileFailed(FileKind::Sfz);
+    if (file != file_ || failed != failed_ || instrument_ != context_.instrument) {
+        if (file != file_) {
+            file_ = file;
+            const std::vector<std::string> files = instrumentsIn(folder());
+            const bool alone = files.empty() || (files.size() == 1 && files[0] == file);
+            previous_.setDimmed(alone);
+            next_.setDimmed(alone);
+        }
+        failed_ = failed;
         instrument_ = context_.instrument;
+        counts_ = count(instrument_->numRegions, "region") + "   " + count(instrument_->numSamples, "sample");
+        name_->setFile(file, failed);
+        layout();
         redraw();
     }
 }
@@ -240,8 +263,11 @@ void TitleBar::layout()
     logo_->place(20, 11, 53, 26);
     previous_.place(94, 10, 26, 28);
     next_.place(120, 10, 26, 28);
-    name_->place(152, 10, name_->preferredWidth(), 28);
-    fileMenu_.place(152 + name_->preferredWidth() + 4, 10, 28, 28);
+    // The name has the room which the counts leave
+    const float counts = w() - kCountsRight - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
+    const float name = name_->fit(std::clamp(counts - 152 - 32 - 4 - 28 - 16, 80.0f, 400.0f));
+    name_->place(152, 10, name, 28);
+    fileMenu_.place(152 + name + 4, 10, 28, 28);
     info_->place(w() - 20 - 72 - 14 - 28, 10, 28, 28);
     tabs_[0]->place(w() - 20 - 72, 0, 32, h() - 1);
     tabs_[1]->place(w() - 20 - 32, 0, 32, h() - 1);
@@ -250,8 +276,7 @@ void TitleBar::layout()
 void TitleBar::paint(Canvas& canvas)
 {
     canvas.setColor(theme().secondaryText);
-    drawText(canvas, count(context_.instrument->numRegions, "region") + "   " + count(context_.instrument->numSamples, "sample"),
-        Weight::Regular, 12, Align::kRight, w() - 144 - 220, 0, 220, h() - 1);
+    drawText(canvas, counts_, Weight::Regular, 12, Align::kRight, w() - kCountsRight - 300, 0, 300, h() - 1);
     canvas.setColor(theme().separator);
     canvas.fill(0, h() - 1, w(), 1);
 }
@@ -272,7 +297,9 @@ void TitleBar::step(int offset)
     const bool found = it != files.end() && *it == file_;
     if (offset < 0 || found)
         index += offset;
-    context_.host.setFile(FileKind::Sfz, files[static_cast<size_t>((index + count) % count)]);
+    const std::string& path = files[static_cast<size_t>((index + count) % count)];
+    if (path != file_)
+        context_.host.setFile(FileKind::Sfz, path);
 }
 
 void TitleBar::openFiles()
@@ -292,8 +319,10 @@ void TitleBar::openFileMenu()
 {
     std::vector<Menu::Item> items;
     items.push_back({ "Load file\u2026", false, [this] { context_.chooseFile(FileKind::Sfz); } });
-    if (!file_.empty())
+    if (!file_.empty()) {
+        items.push_back({ "Reload file", false, [this] { context_.host.setFile(FileKind::Sfz, file_); } });
         items.push_back({ "Edit file", false, [this] { openInEditor(file_); } });
+    }
     items.push_back({ "Create new file\u2026", false, [this] { context_.createInstrument(); } });
     items.push_back({ "Open SFZ folder", false, [this] { openFolder(folder()); } });
     const float height = Menu::heightFor(items.size());
@@ -316,10 +345,7 @@ InfoPanel::InfoPanel(Context& context)
 
 void InfoPanel::paint(Canvas& canvas)
 {
-    canvas.setColor(theme().popupBorder);
-    canvas.fill(0, 0, w(), h());
-    canvas.setColor(theme().popup);
-    canvas.fill(1, 1, w() - 2, h() - 2);
+    paintPopupBox(canvas);
 
     const InstrumentDescription& instrument = *context_.instrument;
     const std::pair<const char*, unsigned> lines[] = {
@@ -354,6 +380,10 @@ public:
                 continue;
             ++shown;
             high += context_.state.highResolution.test(static_cast<size_t>(cc));
+        }
+        if (shown == 0) { // for the next instrument
+            shown = kNumCCs;
+            high = context_.state.highResolution.count();
         }
         const int state = high == 0 ? 0 : (high < shown ? 1 : 2);
         if (state != state_) {
@@ -390,9 +420,10 @@ private:
 OutputRow::OutputRow(Context& context)
     : Widget(context)
     , hd_(new HdButton(context))
-    , volume_(context, { SliderSpec::Kind::Volume, paramOfController(7), "Volume", "", 60, 64, 100.0f / 127.0f })
-    , pan_(context, { SliderSpec::Kind::Pan, paramOfController(10), "Pan", "", 38, 58, 0.5f })
+    , volume_(context, { SliderSpec::Kind::Volume, paramOfController(7), "Volume", "MIDI volume of the instrument (CC 7), double-click to reset", 60, 64, 100.0f / 127.0f })
+    , pan_(context, { SliderSpec::Kind::Pan, paramOfController(10), "Pan", "MIDI pan of the instrument (CC 10), double-click to reset", 38, 58, 0.5f })
     , levels_(static_cast<size_t>(context.host.channels()))
+    , newLevels_(levels_.size())
 {
     addChild(hd_.get());
     addChild(volume_);
@@ -403,20 +434,29 @@ OutputRow::~OutputRow() = default;
 
 void OutputRow::refresh()
 {
+    if (instrument_ != context_.instrument) {
+        instrument_ = context_.instrument;
+        // An instrument which is not loaded has none of them. Those with another
+        // role are with the other controls.
+        const auto shown = [this](int cc) { return instrument_->ccUsed.test(static_cast<size_t>(cc)) && !isInstrumentControl(*instrument_, cc); };
+        volume_.setVisible(shown(7));
+        pan_.setVisible(shown(10));
+        volume_.setFallback(instrument_->ccDefault[7]);
+        pan_.setFallback(instrument_->ccDefault[10]);
+        layout();
+    }
     hd_->refresh();
     volume_.refresh();
     pan_.refresh();
 
     const double megabytes = static_cast<double>(context_.host.memory()) / 1e6;
-    char status[64];
-    std::snprintf(status, sizeof(status), "%d / %d voices   %.*f %s", context_.host.voices(),
-        static_cast<int>(context_.host.value(paramOf(Control::Polyphony))),
-        megabytes >= 1000.0 ? 1 : 0, megabytes >= 1000.0 ? megabytes / 1000.0 : megabytes, megabytes >= 1000.0 ? "GB" : "MB");
-    std::vector<float> levels(levels_.size());
-    context_.host.levels(levels.data());
-    if (status != status_ || levels != levels_) {
+    const std::string status = std::to_string(context_.host.voices()) + " / "
+        + std::to_string(std::lround(context_.host.value(paramOf(Control::Polyphony)))) + " voices   "
+        + (megabytes < 999.5 ? decimal(megabytes, 0) + " MB" : decimal(megabytes / 1000.0, 1) + " GB");
+    context_.host.levels(newLevels_.data());
+    if (status != status_ || newLevels_ != levels_) {
         status_ = status;
-        levels_ = std::move(levels);
+        levels_.swap(newLevels_);
         redraw();
     }
 }
@@ -425,7 +465,7 @@ void OutputRow::layout()
 {
     hd_->place(20, 7, 34, 24);
     volume_.place(79, 4, 213, 30);
-    pan_.place(310, 4, 176, 30);
+    pan_.place(volume_.isVisible() ? 310 : 79, 4, 176, 30);
 }
 
 void OutputRow::paint(Canvas& canvas)

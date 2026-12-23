@@ -105,6 +105,7 @@ private:
     void endEdit(ParamId param) override;
     std::string file(FileKind kind) override;
     void setFile(FileKind kind, const std::string& path) override;
+    bool fileFailed(FileKind kind) override;
     std::shared_ptr<const InstrumentDescription> description() override { return core_->description(); }
     void note(int key, float velocity) override;
     bool keyDown(int key) override { return (core_->keysDown()[static_cast<size_t>(key / 64)] >> (key % 64)) & 1; }

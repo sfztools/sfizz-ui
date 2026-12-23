@@ -33,6 +33,8 @@ private:
     void openAbout();
 
     std::string file_;
+    bool failed_ = false;
+    std::string counts_;
     std::shared_ptr<const InstrumentDescription> instrument_;
     IconButton previous_;
     IconButton next_;
@@ -71,8 +73,10 @@ private:
     std::unique_ptr<HdButton> hd_;
     Slider volume_;
     Slider pan_;
+    std::shared_ptr<const InstrumentDescription> instrument_;
     std::string status_;
     std::vector<float> levels_;
+    std::vector<float> newLevels_;
 };
 
 /// The controllers of the instrument, over its image
@@ -115,13 +119,17 @@ private:
     struct Row;
     struct Group;
     std::vector<Group> groups_;
+    float rowHeight_ = 0.0f;
 };
 
 /// Key switches of the instrument
 class KeyswitchStrip : public Widget {
 public:
     explicit KeyswitchStrip(Context& context);
+    ~KeyswitchStrip() override;
     void refresh() override;
+    std::string tooltip() override;
+    visage::Bounds tooltipArea() const override;
     bool empty() const { return keys_.empty(); }
 
 protected:
@@ -133,6 +141,7 @@ protected:
 
 private:
     class Grid;
+    static constexpr int kPageSize = 5;
     static constexpr int kNone = -1;
     static constexpr int kPrevious = -2;
     static constexpr int kNext = -3;
@@ -143,6 +152,8 @@ private:
     /// Position and width of a button, by its index or from the constants above
     std::pair<float, float> bounds(int button) const;
     int buttonAt(Point point) const;
+    int keyOf(int button) const { return keys_[static_cast<size_t>(button + (paged() ? page_ * kPageSize : 0))]; }
+    void release();
 
     std::shared_ptr<const InstrumentDescription> instrument_;
     std::vector<int> keys_;
@@ -158,6 +169,7 @@ public:
     ~Keyboard() override;
     void refresh() override;
     std::string tooltip() override;
+    visage::Bounds tooltipArea() const override;
 
 protected:
     void paint(Canvas& canvas) override;

@@ -40,8 +40,9 @@ public:
     int fileDescriptor() const;
     void processEvents();
 
-    /// Called when the UI wants the size which `width` and `height` return
-    std::function<void()> onResizeRequest;
+    /// Called when the UI wants the size which `width` and `height` return.
+    /// Returns false if the host refuses it.
+    std::function<bool()> onResizeRequest;
 
 private:
     struct Impl;
