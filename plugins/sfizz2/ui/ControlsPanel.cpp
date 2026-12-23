@@ -68,17 +68,6 @@ ControlsPanel::ControlsPanel(Context& context)
 
 ControlsPanel::~ControlsPanel() = default;
 
-bool ControlsPanel::shows(const InstrumentDescription& instrument, int cc)
-{
-    const auto index = static_cast<size_t>(cc);
-    // The output row has the volume and the pan, which every instrument uses.
-    // Those with another label than the default are likely to have another role.
-    const std::string& label = instrument.ccLabel[index];
-    if ((cc == 7 && (label.empty() || label == "Volume")) || (cc == 10 && (label.empty() || label == "Pan")))
-        return false;
-    return instrument.ccUsed.test(index);
-}
-
 void ControlsPanel::refresh()
 {
     if (instrument_ != context_.instrument)
@@ -96,7 +85,7 @@ void ControlsPanel::instrumentChanged()
     sliders_.clear();
     std::vector<int> controllers;
     for (int cc = 0; cc < kNumCCs; ++cc) {
-        if (shows(instrument, cc))
+        if (isInstrumentControl(instrument, cc))
             controllers.push_back(cc);
     }
     const bool few = controllers.size() <= 12;

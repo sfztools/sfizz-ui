@@ -1,0 +1,10 @@
+// Instrument for what the VST3 plugin tells to the host. Its name is as long as
+// the one of session.sfz, to take its place in a session.
+<control>
+label_cc20=Tone
+label_key60=Middle
+
+<global>
+sw_lokey=24 sw_hikey=25 sw_default=24
+<region> sw_last=24 sw_label=Sustain sample=*sine cutoff=500 cutoff_cc20=4800
+<region> sw_last=25 sw_label=Staccato sample=*saw cutoff=500 cutoff_cc20=4800

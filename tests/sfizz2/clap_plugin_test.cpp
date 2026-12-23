@@ -219,7 +219,7 @@ public:
     // What the plugin told
     std::atomic<bool> callbackRequested { false };
     std::atomic<int> loads { 0 };
-    int dirty = 0, rescans = 0, presetsLoaded = 0, presetErrors = 0;
+    int dirty = 0, rescans = 0, remoteChanges = 0, presetsLoaded = 0, presetErrors = 0;
 
 private:
     union Event {
@@ -242,6 +242,12 @@ private:
             [](const clap_host* host, uint32_t, const char*, const char*, int32_t, const char*) { ++self(host).presetErrors; },
             [](const clap_host* host, uint32_t, const char*, const char*) { ++self(host).presetsLoaded; }
         };
+        static const clap_host_remote_controls remoteControls = {
+            [](const clap_host* host) { ++self(host).remoteChanges; },
+            [](const clap_host*, clap_id) {}
+        };
+        if (!std::strcmp(id, CLAP_EXT_REMOTE_CONTROLS))
+            return &remoteControls;
         static const clap_host_log log = { [](const clap_host* host, clap_log_severity, const char* text) {
             if (std::strstr(text, " SFZ file: ")) // loaded, or failed to
                 ++self(host).loads;
@@ -712,14 +718,128 @@ bool testAuFormat()
     return true;
 }
 
+// The VST3 wrapper makes key switches of all the keys which have a name
+bool testNoteNames()
+{
+    const std::string sfz = writeFile("switches.sfz", "<control> label_key60=Middle\n"
+        "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
+    for (const sfizz2::Format* format : { &sfizz2::kClapFormat, &sfizz2::kVst3Format }) {
+        Host host(*format, kStereo);
+        CHECK(host.load(sfz));
+        CHECK(host.noteName->count(host.plugin) == (format == &sfizz2::kClapFormat ? 2 : 1));
+        clap_note_name name;
+        CHECK(host.noteName->get(host.plugin, 0, &name));
+        CHECK(name.key == 24 && !std::strcmp(name.name, "Sustain"));
+    }
+    return true;
+}
+
+bool testHiddenParameters()
+{
+    const std::string sfz = sineSfz(); // uses CC 20
+    const auto count = [](Host& host) {
+        uint32_t shown = 0;
+        clap_param_info info;
+        for (uint32_t i = 0; i < host.params->count(host.plugin); ++i)
+            shown += host.params->get_info(host.plugin, i, &info) && !(info.flags & CLAP_PARAM_IS_HIDDEN);
+        return shown;
+    };
+    const auto shown = [](Host& host, clap_id id) {
+        clap_param_info info;
+        return host.info(id, info) && !(info.flags & CLAP_PARAM_IS_HIDDEN);
+    };
+    for (const sfizz2::Format* format : { &sfizz2::kClapFormat, &sfizz2::kVst3Format }) {
+        const bool clap = format == &sfizz2::kClapFormat;
+        Host host(*format, kStereo);
+        CHECK(shown(host, kVolume) && shown(host, kPitchBend) && shown(host, kBypass));
+        CHECK(shown(host, kCC0 + 20) == !clap);
+        CHECK(clap || !shown(host, kUnused));
+
+        const int rescans = host.rescans;
+        CHECK(host.load(sfz));
+        CHECK(host.rescans > rescans);
+        CHECK(shown(host, kCC0 + 20));
+        CHECK(!shown(host, kCC0 + 21) && !shown(host, kCC0 + 300));
+        CHECK(shown(host, kCC0 + 64)); // the sustain pedal
+        CHECK(count(host) < 30);
+
+        // They still work: the session keeps them
+        host.param(0, kCC0 + 21, 0.5);
+        host.process();
+        CHECK(host.value(kCC0 + 21) == 0.5);
+
+        // The legacy levels use the expression, which keeps its value
+        clap_param_info info;
+        CHECK(!shown(host, kCC0 + 11));
+        CHECK(host.info(kCC0 + 11, info) && info.default_value == 1.0 && host.value(kCC0 + 11) == 1.0);
+        const int loads = host.loads;
+        host.param(0, kLegacyLevels, 1.0);
+        host.process();
+        for (int i = 0; i < 500 && host.loads == loads; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(shown(host, kCC0 + 11));
+        CHECK(host.info(kCC0 + 11, info) && info.default_value == 1.0 && host.value(kCC0 + 11) == 1.0);
+
+        // Those of a missing instrument are not known
+        CHECK(!host.load(sfz + ".missing"));
+        CHECK(shown(host, kCC0 + 21));
+    }
+    return true;
+}
+
+bool testRemoteControls()
+{
+    Host host(sfizz2::kClapFormat, kStereo);
+    const auto* remote = static_cast<const clap_plugin_remote_controls*>(host.plugin->get_extension(host.plugin, CLAP_EXT_REMOTE_CONTROLS));
+    CHECK(remote && remote->count(host.plugin) == 1); // the general one
+
+    std::string text = "<region> sample=*sine";
+    for (int cc = 20; cc < 30; ++cc)
+        text += " amplitude_oncc" + std::to_string(cc) + "=10";
+    const int changes = host.remoteChanges;
+    CHECK(host.load(writeFile("remote.sfz", text + "\n")));
+    CHECK(host.remoteChanges > changes);
+    CHECK(remote->count(host.plugin) == 3);
+    clap_remote_controls_page pages[3];
+    for (uint32_t i = 0; i < 3; ++i) {
+        CHECK(remote->get(host.plugin, i, &pages[i]));
+        CHECK(pages[i].is_for_preset == (i < 2));
+        for (const clap_id id : pages[i].param_ids) {
+            clap_param_info info;
+            CHECK(id == CLAP_INVALID_ID || (host.info(id, info) && !(info.flags & CLAP_PARAM_IS_HIDDEN)));
+        }
+    }
+    CHECK(!remote->get(host.plugin, 3, &pages[0]));
+    CHECK(pages[0].param_ids[0] == kCC0 + 20 && pages[0].param_ids[7] == kCC0 + 27);
+    CHECK(pages[1].param_ids[1] == kCC0 + 29 && pages[1].param_ids[2] == CLAP_INVALID_ID);
+    CHECK(pages[2].param_ids[0] == kCC0 + 7 && pages[2].param_ids[2] == kVolume);
+    CHECK(pages[0].page_id != pages[1].page_id && pages[1].page_id != pages[2].page_id);
+    return true;
+}
+
 bool testPresetDiscovery()
 {
+    // Two libraries, and a folder without any instrument
+    const fs::path root = fs::temp_directory_path() / "sfizz-clap-test" / "library folders";
+    fs::remove_all(root);
+    writeFile("library folders/Pianos/Upright/soft.sfz", "<region> sample=*sine\n");
+    writeFile("library folders/Drums/kit.sfz", "<region> sample=*sine\n");
+    writeFile("library folders/Pictures/cover.txt", "");
+    writeFile("library folders/alone.sfz", "<region> sample=*sine\n");
+#ifdef _WIN32
+    _wputenv_s(L"SFZ_PATH", root.wstring().c_str());
+#else
+    setenv("SFZ_PATH", root.c_str(), 1);
+#endif
+
     sfizz2::initPlugin(sfizz2::kClapFormat);
     const auto* discovery = factory<clap_preset_discovery_factory>(CLAP_PRESET_DISCOVERY_FACTORY_ID);
     CHECK(discovery->count(discovery) == 1);
 
     struct Found {
         std::vector<std::string> extensions, locations, names, plugins;
+        std::vector<std::string> libraries; // names
+        std::string library, folder; // of the preset
     } found;
     clap_preset_discovery_indexer indexer {};
     indexer.clap_version = CLAP_VERSION;
@@ -732,11 +852,21 @@ bool testPresetDiscovery()
         static_cast<Found*>(self->indexer_data)->locations.push_back(location->location);
         return true;
     };
+    indexer.declare_soundpack = [](const clap_preset_discovery_indexer* self, const clap_preset_discovery_soundpack* soundpack) {
+        static_cast<Found*>(self->indexer_data)->libraries.push_back(soundpack->name);
+        return true;
+    };
     clap_preset_discovery_metadata_receiver receiver {};
     receiver.receiver_data = &found;
     receiver.begin_preset = [](const clap_preset_discovery_metadata_receiver* self, const char* name, const char*) {
         static_cast<Found*>(self->receiver_data)->names.push_back(name);
         return true;
+    };
+    receiver.set_soundpack_id = [](const clap_preset_discovery_metadata_receiver* self, const char* id) {
+        static_cast<Found*>(self->receiver_data)->library = id;
+    };
+    receiver.add_extra_info = [](const clap_preset_discovery_metadata_receiver* self, const char*, const char* value) {
+        static_cast<Found*>(self->receiver_data)->folder = value;
     };
     receiver.add_plugin_id = [](const clap_preset_discovery_metadata_receiver* self, const clap_universal_plugin_id* id) {
         static_cast<Found*>(self->receiver_data)->plugins.push_back(id->id);
@@ -745,6 +875,20 @@ bool testPresetDiscovery()
     const auto* provider = discovery->create(discovery, &indexer, discovery->get_descriptor(discovery, 0)->id);
     CHECK(provider && provider->init(provider));
     CHECK(provider->get_metadata(provider, CLAP_PRESET_DISCOVERY_LOCATION_FILE, sineSfz().c_str(), &receiver));
+    CHECK(found.library.empty());
+    const auto has = [&](const char* name) { return std::count(found.libraries.begin(), found.libraries.end(), name) == 1; };
+    CHECK(has("Pianos") && has("Drums") && !has("Pictures"));
+    Found all = found;
+    const auto check = [&](const char* file, const fs::path& library, const char* folder) {
+        found = {};
+        const std::string path = (root / fs::u8path(file)).make_preferred().u8string();
+        return provider->get_metadata(provider, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path.c_str(), &receiver)
+            && (library.empty() ? found.library.empty() : fs::u8path(found.library) == root / library) && found.folder == folder;
+    };
+    CHECK(check("Pianos/Upright/soft.sfz", "Pianos", "Upright"));
+    CHECK(check("Drums/kit.sfz", "Drums", ""));
+    CHECK(check("alone.sfz", "", ""));
+    found = all;
     provider->destroy(provider);
     CHECK(found.extensions == std::vector<std::string>({ "sfz" }));
     CHECK(found.names == std::vector<std::string>({ "sine" }));
@@ -824,6 +968,9 @@ int main()
         { "offline rendering", testOffline },
         { "VST3 format", testVst3Format },
         { "AU format", testAuFormat },
+        { "note names", testNoteNames },
+        { "hidden parameters", testHiddenParameters },
+        { "remote controls", testRemoteControls },
         { "preset discovery", testPresetDiscovery },
         { "threads", testThreads },
     };

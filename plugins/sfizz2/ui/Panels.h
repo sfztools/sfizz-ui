@@ -82,9 +82,6 @@ public:
     ~ControlsPanel() override;
     void refresh() override;
 
-    /// Whether this controller is among them
-    static bool shows(const InstrumentDescription& instrument, int cc);
-
 protected:
     void paint(Canvas& canvas) override;
     void layout() override;

@@ -34,11 +34,25 @@ struct Format {
      * changes along with the files.
      */
     bool presetDiscovery;
+    /**
+     * @brief Hide all the controllers until an instrument is loaded
+     *
+     * The other formats don't, in case a host does not notice when they are
+     * shown again. Once an instrument is loaded, those it does not use are
+     * hidden in all the formats.
+     */
+    bool hideControllersAtFirst;
+    /**
+     * @brief Only name the key switches, not the other keys
+     *
+     * The VST3 wrapper gives the named keys to the host as key switches.
+     */
+    bool keyswitchNamesOnly;
 };
 
-constexpr Format kClapFormat { "CLAP", false, false, true };
-constexpr Format kVst3Format { "VST3", true, false, false };
-constexpr Format kAuFormat { "AU", true, true, false };
+constexpr Format kClapFormat { "CLAP", false, false, true, true, false };
+constexpr Format kVst3Format { "VST3", true, false, false, false, true };
+constexpr Format kAuFormat { "AU", true, true, false, false, false };
 
 // Functions of the CLAP entry point. Each format has its own copy of the library.
 bool initPlugin(const Format& format);

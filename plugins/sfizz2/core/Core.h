@@ -300,9 +300,17 @@ public:
         bool failed = false;
     };
     std::array<FileStatus, kNumFiles> files() const;
+    FileStatus file(FileKind kind) const;
 
     std::string noteNames() const;
     std::shared_ptr<const InstrumentDescription> description() const;
+    /**
+     * @brief Default value of a controller which the instrument does not use.
+     *
+     * The synth has the expression at its maximum. Whether it is used depends on
+     * the legacy levels, which must not change its value.
+     */
+    static constexpr float unusedDefault(int cc) { return cc == 11 ? 1.0f : 0.0f; }
 
 private:
     static bool take(std::atomic<bool>& flag)

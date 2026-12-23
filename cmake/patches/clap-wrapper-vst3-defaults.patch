@@ -1,8 +1,8 @@
 diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
-index a329f43..d5acf62 100644
+index a329f43..d8deb10 100644
 --- a/src/wrapasvst3.cpp
 +++ b/src/wrapasvst3.cpp
-@@ -1786,6 +1786,12 @@ void ClapAsVst3::param_rescan(clap_param_rescan_flags flags)
+@@ -1786,6 +1786,22 @@ void ClapAsVst3::param_rescan(clap_param_rescan_flags flags)
        if (_plugin->_ext._params->get_info(_plugin->_plugin, p->param_index_for_clap_get_info, &info))
        {
          str8ToStr16(p->getInfo().title, info.name, str16BufferSize(p->getInfo().title));
@@ -12,6 +12,16 @@ index a329f43..d5acf62 100644
 +          p->getInfo().defaultNormalizedValue =
 +              (info.default_value - info.min_value) / (info.max_value - info.min_value);
 +        }
++        // and whether it is hidden, which VST3 only allows if it is not automated
++        auto &paramFlags = p->getInfo().flags;
++        const bool hidden = (info.flags & CLAP_PARAM_IS_HIDDEN) != 0;
++        const bool automatable = !hidden && (info.flags & CLAP_PARAM_IS_AUTOMATABLE) != 0;
++        const bool readOnly = hidden || (info.flags & CLAP_PARAM_IS_READONLY) != 0;
++        paramFlags &= ~(Vst::ParameterInfo::kIsHidden | Vst::ParameterInfo::kCanAutomate |
++                        Vst::ParameterInfo::kIsReadOnly);
++        paramFlags |= (hidden ? Vst::ParameterInfo::kIsHidden : 0) |
++                      (automatable ? Vst::ParameterInfo::kCanAutomate : 0) |
++                      (readOnly ? Vst::ParameterInfo::kIsReadOnly : 0);
        }
      }
    }

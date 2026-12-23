@@ -350,7 +350,7 @@ public:
     {
         size_t shown = 0, high = 0;
         for (int cc = 0; cc < kNumCCs; ++cc) {
-            if (!ControlsPanel::shows(*context_.instrument, cc))
+            if (!isInstrumentControl(*context_.instrument, cc))
                 continue;
             ++shown;
             high += context_.state.highResolution.test(static_cast<size_t>(cc));
