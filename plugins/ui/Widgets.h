@@ -298,6 +298,7 @@ struct SliderSpec {
     float fallback; // default value
     float min = 0.0f;
     float max = 1.0f;
+    std::string detail = {}; // small text under the label
 };
 
 class Slider : public Widget {
@@ -337,6 +338,8 @@ private:
     void commit(const std::string& text);
     void stopEditing(bool cancelled);
 
+    /// Whether the label has an ellipsis
+    bool labelElided() const;
     float trackWidth() const { return std::max(10.0f, w() - spec_.labelWidth - spec_.valueWidth); }
     float valueLeft() const { return spec_.labelWidth + trackWidth() + 8.0f; }
     /// Position on the track, from 0 to 1
@@ -353,6 +356,7 @@ private:
     std::string editedText_; // before the user changed it
     float value_ = 0.0f;
     bool valueHovered_ = false;
+    bool labelHovered_ = false;
     bool dragging_ = false;
     float dragPosition_ = 0.0f; // of the mouse
     float dragOffset_ = 0.0f; // from the mouse to the handle

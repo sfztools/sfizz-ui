@@ -102,6 +102,7 @@ private:
 
     std::shared_ptr<const InstrumentDescription> instrument_;
     std::vector<std::unique_ptr<Slider>> sliders_;
+    int columns_ = 1;
     std::unique_ptr<Background> background_;
     Scroller scroller_;
 };
