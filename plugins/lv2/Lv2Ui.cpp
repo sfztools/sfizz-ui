@@ -106,7 +106,7 @@ namespace {
         LV2_Atom_Forge forge_;
         struct {
             LV2_URID eventTransfer, midiEvent, patchGet, patchSet, patchProperty, patchValue;
-            LV2_URID uiActive, oscBlob, audioLevels, keysDown, filesFailed, descriptionPart;
+            LV2_URID uiActive, oscBlob, audioLevels, keysDown, filesFailed, controllerValue, descriptionPart;
         } uris_;
         int portOfControl_[kNumControls];
 
@@ -150,6 +150,7 @@ namespace {
         uris_.audioLevels = map(SFIZZ2__AudioLevels);
         uris_.keysDown = map(SFIZZ2__KeysDown);
         uris_.filesFailed = map(SFIZZ2__FilesFailed);
+        uris_.controllerValue = map(SFIZZ2__ControllerValue);
         uris_.descriptionPart = map(SFIZZ2__DescriptionPart);
         lv2_atom_forge_init(&forge_, features.map);
 
@@ -347,6 +348,11 @@ namespace {
             std::memcpy(keysDown_.data(), body, sizeof(keysDown_));
         } else if (atom.type == uris_.filesFailed && atom.size == sizeof(filesFailed_)) {
             std::memcpy(&filesFailed_, body, sizeof(filesFailed_));
+        } else if (atom.type == uris_.controllerValue && atom.size == sizeof(ControllerValue)) {
+            ControllerValue data;
+            std::memcpy(&data, body, sizeof(data));
+            if (data.controller >= 0 && data.controller < kNumCCs)
+                controllers_[data.controller] = data.value;
         } else if (atom.type == uris_.audioLevels) {
             const auto channels = static_cast<size_t>(variant_.channels);
             if (atom.size >= sizeof(LV2_Atom_Vector_Body) + 2 * channels * sizeof(float)) {

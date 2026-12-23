@@ -579,6 +579,11 @@ private:
     Slider& slider_;
 };
 
+namespace {
+    constexpr float kLabelSize = 13.0f;
+    constexpr float kLabelMargin = 12.0f; // before the track
+}
+
 Slider::Slider(Context& context, SliderSpec spec)
     : Widget(context)
     , spec_(std::move(spec))
@@ -597,6 +602,8 @@ std::string Slider::tooltip()
 {
     if (editing_)
         return {};
+    if (!valueHovered_ && spec_.tooltip.empty())
+        return labelHovered_ && labelElided() ? spec_.label : std::string();
     if (!valueHovered_)
         return spec_.tooltip;
     if (!canBeHighResolution())
@@ -607,7 +614,14 @@ std::string Slider::tooltip()
 
 visage::Bounds Slider::tooltipArea() const
 {
-    return valueHovered_ ? visage::Bounds(valueLeft(), 0, w() - valueLeft(), h()) : Widget::tooltipArea();
+    if (valueHovered_)
+        return { valueLeft(), 0, w() - valueLeft(), h() };
+    return Widget::tooltipArea();
+}
+
+bool Slider::labelElided() const
+{
+    return textWidth(spec_.label, font(Weight::Regular, kLabelSize, 2.0f)) > spec_.labelWidth - kLabelMargin;
 }
 
 void Slider::setFallback(float value)
@@ -623,6 +637,7 @@ void Slider::hoverMoved(Point point)
     if (overValue != valueHovered_)
         redraw();
     valueHovered_ = overValue;
+    labelHovered_ = point.x < spec_.labelWidth - kLabelMargin;
 }
 
 void Slider::hoverChanged()
@@ -712,7 +727,15 @@ void Slider::paint(Canvas& canvas)
     if (left > 0.0f) {
         canvas.setColor(theme().label);
         // Some characters start a little before their place, and would be cut at the edge
-        drawElidedText(canvas, spec_.label, Weight::Regular, 13, Align::kRight, 0, 0, left - 12, h());
+        const float width = left - kLabelMargin;
+        if (spec_.detail.empty()) {
+            drawElidedText(canvas, spec_.label, Weight::Regular, kLabelSize, Align::kRight, 0, 0, width, h());
+        } else {
+            const float middle = std::round(h() * 0.5f);
+            drawElidedText(canvas, spec_.label, Weight::Regular, kLabelSize, Align::kRight, 0, middle - 14, width, 16);
+            canvas.setColor(theme().secondaryText);
+            drawText(canvas, spec_.detail, Weight::Regular, 10, Align::kRight, 0, middle + 1, width, 12);
+        }
     }
 
     canvas.setColor(theme().sliderTrack);

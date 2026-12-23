@@ -1117,9 +1117,11 @@ int test_controllers(const Library& lib, const TempDir& dir)
         return value ? *static_cast<const float*>(value) : -1.0f;
     };
 
-    // Once loaded, the controllers which the instrument uses are reported.
+    // Once loaded, the controllers which the instrument uses are reported, if
+    // they are properties: hosts complain about the others.
     load(host, SFIZZ2__sfzFile, sfz);
-    CHECK(near(controller(SFIZZ2_URI "#cc020"), 64.0 / 127.0, 0.01));
+    CHECK(controller(SFIZZ2_URI "#cc020") == -1.0f);
+    CHECK(!host.output_atom(SFIZZ2__ControllerValue));
     CHECK(controller(SFIZZ2_URI "#cc200") == 0.0f);
     CHECK(controller(SFIZZ2_URI "#cc021") == -1.0f);
     host.note_on(0, 60);
@@ -1301,6 +1303,23 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
     const auto* values = reinterpret_cast<const float*>(static_cast<const LV2_Atom_Vector_Body*>(LV2_ATOM_BODY_CONST(levels)) + 1);
     CHECK(values[0] > 0.01f && values[1] > 0.01f); // RMS
     CHECK(values[2] > values[0] && values[2] < 1.0f && values[3] > values[1] && values[3] < 1.0f); // peaks
+
+    // The UI gets the controllers which are not properties
+    const std::string controllers = dir.write("ui_controllers.sfz", "<control> set_cc20=127\n<region> sample=*sine volume_oncc20=0\n");
+    host.patch_set_path(host.urid(SFIZZ2__sfzFile), controllers);
+    bool received = false;
+    for (int b = 0; b < 5; ++b) {
+        host.run_and_settle(128);
+        LV2_ATOM_SEQUENCE_FOREACH(host.output(), event)
+        {
+            sfizz2::ControllerValue data;
+            if (event->body.type != host.urid(SFIZZ2__ControllerValue) || event->body.size != sizeof(data))
+                continue;
+            std::memcpy(&data, event + 1, sizeof(data));
+            received = received || (data.controller == 20 && data.value == 1.0f);
+        }
+    }
+    CHECK(received);
 
     host.patch_set_number(host.urid(SFIZZ2__uiActive), 0.0f);
     host.run(128);

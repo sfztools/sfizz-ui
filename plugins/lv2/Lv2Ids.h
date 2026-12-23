@@ -11,7 +11,8 @@
 #define SFIZZ2_MULTI_URI SFIZZ2_URI "-multi"
 
 // Properties, which can be read and written with patch:Get and patch:Set. The
-// controllers are also properties, from #cc000 to #cc511.
+// controllers from #cc128 to #cc511 are also properties. Those before are set
+// with MIDI events; their properties, from #cc000, are only in the state.
 #define SFIZZ2__sfzFile SFIZZ2_URI "#sfzfile"
 #define SFIZZ2__scalaFile SFIZZ2_URI "#scalafile"
 #define SFIZZ2__kbmFile SFIZZ2_URI "#kbmfile"
@@ -25,6 +26,7 @@
 #define SFIZZ2__AudioLevels SFIZZ2_URI "#AudioLevels" // body of an atom:Vector of atom:Float: RMS of the channels, then their peaks
 #define SFIZZ2__KeysDown SFIZZ2_URI "#KeysDown" // two 64-bit masks of the keys held
 #define SFIZZ2__FilesFailed SFIZZ2_URI "#FilesFailed" // 32-bit mask of the `FileKind` which could not be loaded
+#define SFIZZ2__ControllerValue SFIZZ2_URI "#ControllerValue" // a `ControllerValue`, for those which are not properties
 #define SFIZZ2__DescriptionPart SFIZZ2_URI "#DescriptionPart" // a `DescriptionPart`, then its bytes
 #define SFIZZ2_UI_URI SFIZZ2_URI "#ui"
 
@@ -37,6 +39,15 @@
 #define SFIZZ1__lastKeyswitch SFIZZ1_URI ":last_keyswitch"
 
 namespace sfizz2 {
+
+/// First controller which is a property in the description of the plugin
+constexpr int kFirstControllerProperty = 128;
+
+/// Value of a controller, for the UI
+struct ControllerValue {
+    int32_t controller;
+    float value;
+};
 
 /// Header of a part of the description of the instrument, for the UI
 struct DescriptionPart {

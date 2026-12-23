@@ -98,20 +98,17 @@ void ControlsPanel::instrumentChanged()
         if (isInstrumentControl(instrument, cc))
             controllers.push_back(cc);
     }
-    const bool few = controllers.size() <= 12;
+    columns_ = controllers.size() <= 8 ? 1 : controllers.size() <= 12 ? 2 : 3;
+    const float labelWidth = columns_ == 1 ? 180.0f : columns_ == 2 ? 112.0f : 84.0f;
     for (int cc : controllers) {
         const auto index = static_cast<size_t>(cc);
         const std::string number = "CC " + std::to_string(cc);
         const std::string& label = instrument.ccLabel[index];
-        sliders_.push_back(std::make_unique<Slider>(context_, SliderSpec {
-                                                                  SliderSpec::Kind::Controller,
-                                                                  paramOfController(cc),
-                                                                  label.empty() ? number : label,
-                                                                  label.empty() ? number : label + " (" + number + ")",
-                                                                  few ? 84.0f : 78.0f,
-                                                                  56.0f,
-                                                                  std::clamp(instrument.ccDefault[index], 0.0f, 1.0f),
-                                                              }));
+        SliderSpec spec { SliderSpec::Kind::Controller, paramOfController(cc), label.empty() ? number : label, "",
+            labelWidth, 56.0f, std::clamp(instrument.ccDefault[index], 0.0f, 1.0f) };
+        if (!label.empty())
+            spec.detail = number;
+        sliders_.push_back(std::make_unique<Slider>(context_, std::move(spec)));
         addChild(sliders_.back().get());
         sliders_.back()->onEditOther = [this, i = sliders_.size() - 1](int step) { editValue(static_cast<int>(i) + step); };
     }
@@ -149,21 +146,21 @@ void ControlsPanel::layout()
 {
     if (sliders_.empty())
         return;
-    const bool few = sliders_.size() <= 12;
-    const int columns = few ? 2 : 3;
-    const float gap = few ? 40.0f : 20.0f;
-    const int rows = (static_cast<int>(sliders_.size()) + columns - 1) / columns;
+    const float gap = columns_ == 3 ? 20.0f : 32.0f;
+    const int rows = (static_cast<int>(sliders_.size()) + columns_ - 1) / columns_;
     // Rows spread out in a window higher than usual
-    const float usual = few ? 42.0f : 24.0f;
-    const float row = std::clamp((h() - 8) / static_cast<float>(rows), usual, few ? 60.0f : 36.0f);
+    const float row = std::clamp((h() - 8) / static_cast<float>(rows), columns_ == 3 ? 30.0f : 34.0f, columns_ == 3 ? 42.0f : 56.0f);
     const float content = row * static_cast<float>(rows);
 
     scroller_.setSizes(content + 8, h());
     const float top = scroller_.needed() ? 4 - scroller_.position() : (h() - content) * 0.5f;
-    const float width = (w() - 40 - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    // A single column doesn't need the whole width
+    const float total = columns_ == 1 ? std::min(w() - 40, 620.0f) : w() - 40;
+    const float left = std::round((w() - total) * 0.5f);
+    const float width = (total - gap * static_cast<float>(columns_ - 1)) / static_cast<float>(columns_);
     for (size_t i = 0; i < sliders_.size(); ++i) {
-        const auto [line, column] = std::div(static_cast<int>(i), columns);
-        sliders_[i]->place(20 + static_cast<float>(column) * (width + gap), top + static_cast<float>(line) * row, width + 8, row);
+        const auto [line, column] = std::div(static_cast<int>(i), columns_);
+        sliders_[i]->place(left + static_cast<float>(column) * (width + gap), top + static_cast<float>(line) * row, width + 8, row);
         sliders_[i]->wheelEnabled = !scroller_.needed();
     }
 }
