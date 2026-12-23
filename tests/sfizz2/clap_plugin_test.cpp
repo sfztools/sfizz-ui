@@ -611,6 +611,7 @@ bool testTransport()
     transport.tempo = 120.0;
     transport.tsig_num = 4;
     transport.tsig_denom = 4;
+    transport.bar_number = 1;
     host.transport = &transport;
 
     // Two beats before the next bar. The second time, the song has a bar of 3 beats before.
@@ -768,6 +769,18 @@ bool testHiddenParameters()
         host.process();
         CHECK(host.value(kCC0 + 21) == 0.5);
 
+        // and once set, they stay shown: they may be automated
+        const std::string session = host.save();
+        CHECK(host.load(writeFile("other.sfz", "<region> sample=*sine volume_oncc22=-10\n")));
+        CHECK(shown(host, kCC0 + 21) && shown(host, kCC0 + 22) && !shown(host, kCC0 + 23));
+        CHECK(host.load(sfz));
+        CHECK(shown(host, kCC0 + 21) && !shown(host, kCC0 + 22));
+        {
+            Host next(*format, kStereo);
+            CHECK(next.restore(session));
+            CHECK(shown(next, kCC0 + 21) && !shown(next, kCC0 + 22));
+        }
+
         // The legacy levels use the expression, which keeps its value
         clap_param_info info;
         CHECK(!shown(host, kCC0 + 11));
@@ -823,7 +836,7 @@ bool testPresetDiscovery()
     const fs::path root = fs::temp_directory_path() / "sfizz-clap-test" / "library folders";
     fs::remove_all(root);
     writeFile("library folders/Pianos/Upright/soft.sfz", "<region> sample=*sine\n");
-    writeFile("library folders/Drums/kit.sfz", "<region> sample=*sine\n");
+    writeFile("library folders/Drums/kit.Sfz", "<region> sample=*sine\n");
     writeFile("library folders/Pictures/cover.txt", "");
     writeFile("library folders/alone.sfz", "<region> sample=*sine\n");
 #ifdef _WIN32
@@ -886,7 +899,7 @@ bool testPresetDiscovery()
             && (library.empty() ? found.library.empty() : fs::u8path(found.library) == root / library) && found.folder == folder;
     };
     CHECK(check("Pianos/Upright/soft.sfz", "Pianos", "Upright"));
-    CHECK(check("Drums/kit.sfz", "Drums", ""));
+    CHECK(check("Drums/kit.Sfz", "Drums", ""));
     CHECK(check("alone.sfz", "", ""));
     found = all;
     provider->destroy(provider);
