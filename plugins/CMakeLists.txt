@@ -18,7 +18,7 @@ target_include_directories(plugins_version PRIVATE core)
 add_dependencies(plugins_version generate_plugins_version)
 
 # The LV2 plugin (not its UI) and what it uses stay compatible with C++17, for
-# the older toolchains of some devices
+# the toolchain of MOD devices, which has GCC 9
 set(SFIZZ2_LV2_CXX_STANDARD 17)
 
 add_subdirectory(core)

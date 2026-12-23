@@ -25,6 +25,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - The UI needs Vulkan on Linux.
 - Development versions show their commit, such as `2.0.0-dev-1a2b3c4`.
 - Avoid duplicated LV2 State Extension path mapping features (#124 by @rncbc).
+- The LV2 plugin is under the BSD 2-Clause license, as its source files and the
+  other plugins.
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
 
