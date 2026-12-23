@@ -11,12 +11,13 @@ Please check [our website] for more details, or [our wiki] for further informati
 
 ## Using sfizz
 
-The standalone application plays an instrument from a MIDI keyboard, without a host.
-Otherwise, sfizz can be used most easily within an [LV2] host such as [Carla] or [Ardour].
-It can also be integrated as a library within your own program; check out our [API] bindings for C and C++.
-Our [releases] are an immediate way to get a working library and plugins for Windows and Mac.
+Load the plugin in any host for [CLAP], VST3, AU or [LV2], such as [Ardour], [Carla] or REAPER,
+or play an instrument from a MIDI keyboard with the standalone application.
+Our [releases] have installers for Windows and macOS.
 Linux builds are available over at [OBS].
 On any operating system, you might prefer to [build from source]!
+
+To play SFZ files in your own program, use the [sfizz library](https://github.com/sfztools/sfizz/) and its [API] for C and C++.
 
 ## Contributing to sfizz
 
@@ -69,7 +70,7 @@ Other than some of sfizz library dependencies, the UI uses:
 [Ardour]:                https://ardour.org/
 [API]:                   https://sfztools.github.io/sfizz/api/
 [Open Collective]:       https://opencollective.com/sfztools
-[build from source]:     https://sfztools.github.io/sfizz/development/build/
+[build from source]:     BUILDING.md
 [Discord Badge Image]:   https://img.shields.io/discord/587748534321807416?label=discord&logo=discord
 [build actions]:         https://github.com/sfztools/sfizz-ui/actions/workflows/build.yml/badge.svg?branch=develop
 [build obs]:             https://build.opensuse.org/projects/home:sfztools:sfizz:develop/packages/sfizz/badge.svg

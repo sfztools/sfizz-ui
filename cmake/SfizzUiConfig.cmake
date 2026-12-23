@@ -1,92 +1,124 @@
-include(CMakeDependentOption)
-include(CheckCCompilerFlag)
-include(CheckCXXCompilerFlag)
-include(GNUInstallDirs)
-include(GNUWarnings)
+# Compiler settings, common to all the targets
 
-set(CMAKE_CXX_STANDARD 17 CACHE STRING "C++ standard to be used")
+include(CheckIPOSupported)
+
+get_property(_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT CMAKE_BUILD_TYPE AND NOT _is_multi_config)
+    message(STATUS "Setting build type to 'RelWithDebInfo' as none was specified.")
+    set(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "Choose the type of build." FORCE)
+    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-if(NOT DEFINED CMAKE_CXX_EXTENSIONS)
-    set(CMAKE_CXX_EXTENSIONS OFF)
-endif()
-if(NOT DEFINED CMAKE_C_STANDARD)
-    set(CMAKE_C_STANDARD 99)
-endif()
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 99)
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_OBJCXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_SKIP_INSTALL_ALL_DEPENDENCY TRUE)
 
-if(PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    set(PROJECT_IS_MAIN TRUE)
-else()
-    set(PROJECT_IS_MAIN FALSE)
+# clap-wrapper changes this one if it is not set
+if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 endif()
 
-# Process sources as UTF-8
-if(MSVC)
-    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-Wall;-Wextra;-Wno-multichar;-Werror=return-type>")
+elseif(MSVC)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8;/Zc:__cplusplus>")
 endif()
 
-# Define the math constants everywhere and avoid min/max macros
 if(WIN32)
-    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX)
+    # Windows 10, the math constants, and no min/max macros
+    add_compile_definitions(_WIN32_WINNT=0x0A00 _USE_MATH_DEFINES NOMINMAX)
 endif()
 
-# The variable CMAKE_SYSTEM_PROCESSOR is incorrect on Visual Studio
-if(NOT PROJECT_SYSTEM_PROCESSOR)
-    if(MSVC AND MSVC_CXX_ARCHITECTURE_ID)
-        set(PROJECT_SYSTEM_PROCESSOR "${MSVC_CXX_ARCHITECTURE_ID}")
-    elseif(APPLE AND CMAKE_OSX_ARCHITECTURES)
-        string(JOIN ";" PROJECT_SYSTEM_PROCESSOR ${CMAKE_OSX_ARCHITECTURES})
-    else()
-        set(PROJECT_SYSTEM_PROCESSOR "${CMAKE_SYSTEM_PROCESSOR}")
+# If we build with Clang, optionally use libc++, which is always used on Apple OS
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT APPLE)
+    option(USE_LIBCPP "Use libc++ with clang" OFF)
+    if(USE_LIBCPP)
+        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-stdlib=libc++>")
+        add_link_options(-stdlib=libc++)
     endif()
 endif()
 
-# Add required flags for the builds
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    gw_warn(-Wall -Wextra -Wno-multichar -Werror=return-type)
-elseif(MSVC)
-    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/Zc:__cplusplus>)
+# --- Architecture
+
+# CMAKE_SYSTEM_PROCESSOR is the one of the host with Visual Studio
+if(MSVC)
+    set(PROJECT_SYSTEM_PROCESSOR "${MSVC_CXX_ARCHITECTURE_ID}")
+elseif(APPLE AND CMAKE_OSX_ARCHITECTURES)
+    set(PROJECT_SYSTEM_PROCESSOR "${CMAKE_OSX_ARCHITECTURES}")
+else()
+    set(PROJECT_SYSTEM_PROCESSOR "${CMAKE_SYSTEM_PROCESSOR}")
 endif()
 
-# If we build with Clang, optionally use libc++. Enabled by default on Apple OS.
-cmake_dependent_option(USE_LIBCPP "Use libc++ with clang" "${APPLE}"
-    "CMAKE_CXX_COMPILER_ID MATCHES Clang" OFF)
-if(USE_LIBCPP AND NOT APPLE)
-    add_compile_options(-stdlib=libc++)
-    add_link_options(-stdlib=libc++)
+# Folder of the binary in the VST3 bundle. macOS has another layout.
+if(WIN32)
+    string(TOLOWER "${PROJECT_SYSTEM_PROCESSOR}" _arch)
+    if(_arch MATCHES "^(x64|amd64|x86_64)$")
+        set(VST3_PACKAGE_ARCHITECTURE "x86_64-win")
+    elseif(_arch MATCHES "^(x86|i.86)$")
+        set(VST3_PACKAGE_ARCHITECTURE "x86-win")
+    else()
+        set(VST3_PACKAGE_ARCHITECTURE "${_arch}-win") # arm64 and arm64ec
+    endif()
+else()
+    # The hosts look for the name which `uname -m` gives, such as i686
+    set(VST3_PACKAGE_ARCHITECTURE "${PROJECT_SYSTEM_PROCESSOR}-linux")
 endif()
 
-# Find the macOS frameworks used by the plugins and the tests
-if(APPLE)
-    find_library(APPLE_AUDIOTOOLBOX_LIBRARY   "AudioToolbox"   REQUIRED)
-    find_library(APPLE_COCOA_LIBRARY          "Cocoa"          REQUIRED)
-    find_library(APPLE_COREFOUNDATION_LIBRARY "CoreFoundation" REQUIRED)
-    find_library(APPLE_FOUNDATION_LIBRARY     "Foundation"     REQUIRED)
+# --- Properties of the plugins
+
+set(SFIZZ_UI_LTO OFF)
+if(ENABLE_LTO AND NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "armv7l")
+    check_ipo_supported(RESULT SFIZZ_UI_LTO OUTPUT _output)
+    if(NOT SFIZZ_UI_LTO)
+        message(WARNING "LTO is not available: ${_output}")
+    endif()
 endif()
+
+# How a plugin or a program is linked. The optional argument is the version
+# script with the symbols which it exports on Linux.
+function(sfizz_ui_set_link_options TARGET)
+    if(SFIZZ_UI_LTO)
+        set_target_properties("${TARGET}" PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    endif()
+    if(MINGW)
+        target_link_options("${TARGET}" PRIVATE -static)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # The host may have loaded another version of the library
+        target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc)
+        if(ARGC GREATER 1)
+            target_link_options("${TARGET}" PRIVATE "-Wl,--version-script=${ARGV1}")
+            set_property(TARGET "${TARGET}" APPEND PROPERTY LINK_DEPENDS "${ARGV1}")
+        endif()
+    endif()
+endfunction()
 
 function(sfizz_ui_show_build_info)
-    if(PROJECT_IS_MAIN)
+    if(PROJECT_IS_TOP_LEVEL)
         message(STATUS "
 Project name:                  ${PROJECT_NAME}
 C++ standard version:          ${CMAKE_CXX_STANDARD}
-Build type:                    ${CMAKE_BUILD_TYPE}
+Build type:                    ${CMAKE_BUILD_TYPE}${CMAKE_CONFIGURATION_TYPES}
 Build processor:               ${PROJECT_SYSTEM_PROCESSOR}
-Build using LTO:               ${ENABLE_LTO}
+Build using LTO:               ${SFIZZ_UI_LTO} (only in Release)
 
 Build AU plug-in:              ${PLUGIN_AU}
 Build CLAP plug-in:            ${PLUGIN_CLAP}
-Build LV2 plug-in:             ${PLUGIN_LV2}
-Build LV2 user interface:      ${PLUGIN_LV2_UI}
+Build LV2 plug-in:             ${PLUGIN_LV2} (for MOD devices: ${PLUGIN_LV2_MOD})
+Build LV2 user interface:      ${SFIZZ_UI_BUILD_LV2_UI}
 Build Pure Data plug-in:       ${PLUGIN_PUREDATA}
 Build VST3 plug-in:            ${PLUGIN_VST3}
 Build standalone application:  ${SFIZZ_UI_STANDALONE}
+Build the tests:               ${SFIZZ_UI_TESTS}
 
 Use system lv2:                ${SFIZZ_USE_SYSTEM_LV2}
 Use system dependencies:       ${SFIZZ_USE_SYSTEM_DEPS}

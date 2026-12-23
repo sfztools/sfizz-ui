@@ -54,13 +54,13 @@ target_link_libraries(sfizz2_standalone_core
         sfizz2_clap_core
         sfizz2_midi
     PRIVATE
-        plugins::git_build_id
+        plugins::version
         sfizz2_miniaudio
 )
 
 add_executable(sfizz2_standalone main.cpp Platform.cpp Platform.h)
 target_link_libraries(sfizz2_standalone PRIVATE
-    plugins::git_build_id
+    plugins::version
     sfizz2_standalone_core
     sfizz2::ui
 )
@@ -90,26 +90,17 @@ elseif(WIN32)
     if(MSVC)
         target_link_options(sfizz2_standalone PRIVATE "/ENTRY:mainCRTStartup")
     endif()
-    if(MINGW)
-        target_link_options(sfizz2_standalone PRIVATE "-static")
-    endif()
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_link_options(sfizz2_standalone PRIVATE -static-libstdc++ -static-libgcc)
 endif()
-sfizz_enable_lto_if_needed(sfizz2_standalone)
+sfizz_ui_set_link_options(sfizz2_standalone)
 
 # --- Installation
 
 if(APPLE)
-    set(STANDALONE_INSTALL_DIR "$ENV{HOME}/Applications" CACHE STRING
-        "Install destination for the standalone application")
-    install(TARGETS sfizz2_standalone BUNDLE DESTINATION "${STANDALONE_INSTALL_DIR}"
-        COMPONENT "standalone")
-elseif(NOT MSVC)
-    install(TARGETS sfizz2_standalone RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        COMPONENT "standalone")
-    install(FILES "${_resources}/sfizz.desktop" DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
-        COMPONENT "standalone")
-    install(FILES "${_resources}/sfizz.png" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps"
-        COMPONENT "standalone")
+    sfizz_ui_install(standalone "${PROJECT_BINARY_DIR}/sfizz.app" "${STANDALONE_INSTALL_DIR}")
+else()
+    sfizz_ui_install(standalone "${PROJECT_BINARY_DIR}/sfizz${CMAKE_EXECUTABLE_SUFFIX}" "${CMAKE_INSTALL_BINDIR}" PROGRAM)
+endif()
+if(UNIX AND NOT APPLE)
+    sfizz_ui_install(standalone "${_resources}/sfizz.desktop" "${CMAKE_INSTALL_DATADIR}/applications" FILE)
+    sfizz_ui_install(standalone "${_resources}/sfizz.png" "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" FILE)
 endif()

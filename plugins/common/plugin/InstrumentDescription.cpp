@@ -5,9 +5,11 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "InstrumentDescription.h"
-#include "MessageUtils.h"
 #include "sfizz.hpp"
+#include <absl/strings/ascii.h>
+#include <absl/strings/numbers.h>
 #include <absl/strings/str_cat.h>
+#include <absl/strings/string_view.h>
 #include <algorithm>
 #include <memory>
 #include <iostream>
@@ -19,6 +21,37 @@ static void bufferedStrCat(std::string* buffer, const Args&... args)
 {
     buffer->clear();
     absl::StrAppend(buffer, args...);
+}
+
+/**
+ * Simple matcher for message handling in O(N)
+ * @param[in] pattern  Pattern to match, where '&' characters match positive integer numbers
+ * @param[in] path     Path to match against the pattern
+ * @param[out] indices Table which received the indices, with size >= the number of '&' in the pattern
+ */
+static bool matchOSC(const char* pattern, const char* path, unsigned* indices)
+{
+    unsigned nthIndex = 0;
+
+    while (const char *endp = std::strchr(pattern, '&')) {
+        size_t length = endp - pattern;
+        if (std::strncmp(pattern, path, length))
+            return false;
+        pattern += length;
+        path += length;
+
+        length = 0;
+        while (absl::ascii_isdigit(path[length]))
+            ++length;
+
+        if (!absl::SimpleAtoi(absl::string_view(path, length), &indices[nthIndex++]))
+            return false;
+
+        pattern += 1;
+        path += length;
+    }
+
+    return !std::strcmp(path, pattern);
 }
 
 std::string getDescriptionBlob(sfizz_synth_t* handle)
@@ -62,7 +95,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
         cdata.blob->append(cdata.msgbuf->data(), msglen);
 
         ///
-        if (Messages::matchOSC("/key/slots", path, indices) && !strcmp(sig, "b")) {
+        if (matchOSC("/key/slots", path, indices) && !strcmp(sig, "b")) {
             ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
             for (unsigned key = 0; key < 128 && key < bits.bit_size(); ++key) {
                 if (bits.test(key)) {
@@ -71,7 +104,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
                 }
             }
         }
-        else if (Messages::matchOSC("/sw/last/slots", path, indices) && !strcmp(sig, "b")) {
+        else if (matchOSC("/sw/last/slots", path, indices) && !strcmp(sig, "b")) {
             ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
             for (unsigned key = 0; key < 128 && key < bits.bit_size(); ++key) {
                 if (bits.test(key)) {
@@ -80,7 +113,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
                 }
             }
         }
-        else if (Messages::matchOSC("/cc/slots", path, indices) && !strcmp(sig, "b")) {
+        else if (matchOSC("/cc/slots", path, indices) && !strcmp(sig, "b")) {
             ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
             for (unsigned cc = 0; cc < sfz::config::numCCs && cc < bits.bit_size(); ++cc) {
                 if (bits.test(cc)) {
@@ -143,39 +176,39 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
         };
 
         //
-        if (Messages::matchOSC("/num_regions", path, indices) && isCount(sig))
+        if (matchOSC("/num_regions", path, indices) && isCount(sig))
             desc.numRegions = toCount(sig, args[0]);
-        else if (Messages::matchOSC("/num_groups", path, indices) && isCount(sig))
+        else if (matchOSC("/num_groups", path, indices) && isCount(sig))
             desc.numGroups = toCount(sig, args[0]);
-        else if (Messages::matchOSC("/num_masters", path, indices) && isCount(sig))
+        else if (matchOSC("/num_masters", path, indices) && isCount(sig))
             desc.numMasters = toCount(sig, args[0]);
-        else if (Messages::matchOSC("/num_curves", path, indices) && isCount(sig))
+        else if (matchOSC("/num_curves", path, indices) && isCount(sig))
             desc.numCurves = toCount(sig, args[0]);
-        else if (Messages::matchOSC("/num_samples", path, indices) && isCount(sig))
+        else if (matchOSC("/num_samples", path, indices) && isCount(sig))
             desc.numSamples = toCount(sig, args[0]);
-        else if (Messages::matchOSC("/root_path", path, indices) && !strcmp(sig, "s"))
+        else if (matchOSC("/root_path", path, indices) && !strcmp(sig, "s"))
             desc.rootPath = args[0].s;
-        else if (Messages::matchOSC("/image", path, indices) && !strcmp(sig, "s"))
+        else if (matchOSC("/image", path, indices) && !strcmp(sig, "s"))
             desc.image = args[0].s;
-        else if (Messages::matchOSC("/image_controls", path, indices) && !strcmp(sig, "s"))
+        else if (matchOSC("/image_controls", path, indices) && !strcmp(sig, "s"))
             desc.image_controls = args[0].s;
-        else if (Messages::matchOSC("/key/slots", path, indices) && !strcmp(sig, "b"))
+        else if (matchOSC("/key/slots", path, indices) && !strcmp(sig, "b"))
             copyArgToBitSpan(args[0], desc.keyUsed.span());
-        else if (Messages::matchOSC("/sw/last/slots", path, indices) && !strcmp(sig, "b"))
+        else if (matchOSC("/sw/last/slots", path, indices) && !strcmp(sig, "b"))
             copyArgToBitSpan(args[0], desc.keyswitchUsed.span());
-        else if (Messages::matchOSC("/cc/slots", path, indices) && !strcmp(sig, "b"))
+        else if (matchOSC("/cc/slots", path, indices) && !strcmp(sig, "b"))
             copyArgToBitSpan(args[0], desc.ccUsed.span());
-        else if (Messages::matchOSC("/sustain_or_sostenuto/slots", path, indices) && !strcmp(sig, "b"))
+        else if (matchOSC("/sustain_or_sostenuto/slots", path, indices) && !strcmp(sig, "b"))
             copyArgToBitSpan(args[0], desc.sustainOrSostenuto.span());
-        else if (Messages::matchOSC("/key&/label", path, indices) && !strcmp(sig, "s"))
+        else if (matchOSC("/key&/label", path, indices) && !strcmp(sig, "s"))
             desc.keyLabel[indices[0]] = args[0].s;
-        else if (Messages::matchOSC("/sw/last/&/label", path, indices) && !strcmp(sig, "s"))
+        else if (matchOSC("/sw/last/&/label", path, indices) && !strcmp(sig, "s"))
             desc.keyswitchLabel[indices[0]] = args[0].s;
-        else if (Messages::matchOSC("/cc&/label", path, indices) && !strcmp(sig, "s"))
+        else if (matchOSC("/cc&/label", path, indices) && !strcmp(sig, "s"))
             desc.ccLabel[indices[0]] = args[0].s;
-        else if (Messages::matchOSC("/cc&/default", path, indices) && !strcmp(sig, "f"))
+        else if (matchOSC("/cc&/default", path, indices) && !strcmp(sig, "f"))
             desc.ccDefault[indices[0]] = args[0].f;
-        else if (Messages::matchOSC("/cc&/value", path, indices) && !strcmp(sig, "f"))
+        else if (matchOSC("/cc&/value", path, indices) && !strcmp(sig, "f"))
             desc.ccValue[indices[0]] = args[0].f;
 
         src += byteCount;

@@ -1,10 +1,3 @@
-set(SFIZZ2_UI_PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
-    OBJCXX_VISIBILITY_PRESET hidden
-)
-
 # Files, themes and dialogs. In C++17 as the rest, since the strings of
 # std::filesystem are different in C++20.
 add_library(sfizz2_ui_support STATIC EXCLUDE_FROM_ALL
@@ -14,7 +7,6 @@ add_library(sfizz2_ui_support STATIC EXCLUDE_FROM_ALL
     Theme.cpp
     Theme.h
 )
-set_target_properties(sfizz2_ui_support PROPERTIES ${SFIZZ2_UI_PROPERTIES})
 target_link_libraries(sfizz2_ui_support PRIVATE plugins::common pugixml::pugixml)
 if(APPLE)
     target_sources(sfizz2_ui_support PRIVATE Desktop.mm)
@@ -65,16 +57,13 @@ add_library(sfizz2_ui STATIC EXCLUDE_FROM_ALL
     Widgets.h
 )
 add_library(sfizz2::ui ALIAS sfizz2_ui)
-set_target_properties(sfizz2_ui PROPERTIES ${SFIZZ2_UI_PROPERTIES} CXX_STANDARD 20)
+set_target_properties(sfizz2_ui PROPERTIES CXX_STANDARD 20)
 target_include_directories(sfizz2_ui SYSTEM PRIVATE "${visage_SOURCE_DIR}/visage_graphics/third_party")
-if(MSVC)
-    target_compile_options(sfizz2_ui PRIVATE /utf-8)
-endif()
 target_link_libraries(sfizz2_ui
     PUBLIC
         sfizz2::core
     PRIVATE
-        plugins::git_build_id
+        plugins::version
         sfizz2_ui_support
         sfizz2_resources
         visage

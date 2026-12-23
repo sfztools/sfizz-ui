@@ -25,37 +25,6 @@ env:
 # working-directory: ${{ github.workspace }}
 
 jobs:
-  clang_tidy:
-    name: Clang Tidy
-    if: false # DISABLED: needs rework for CPM dependency structure
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7
-    - name: Set CPM cache path
-      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
-    - name: Cache CPM dependencies
-      id: cpm-cache
-      uses: actions/cache@v6
-      with:
-        path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
-    - name: Populate CPM cache on miss
-      if: steps.cpm-cache.outputs.cache-hit != 'true'
-      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
-    - name: Install dependencies
-      run: |
-        packages=(
-          clang-tidy
-          ninja-build
-          libfontconfig1-dev
-          libx11-dev
-        )
-        sudo apt-get update && sudo apt-get install ${packages[@]}
-    - name: Run
-      run: ./scripts/run_clang_tidy.sh
-
   build_for_linux:
     name: Linux Ubuntu 26.04
     runs-on: ubuntu-26.04
@@ -122,11 +91,20 @@ jobs:
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
         unzip -q pluginval.zip -d pluginval
         xvfb-run scripts/validate-vst3.sh pluginval/pluginval build/linux/sfizz.vst3 2
-    - name: Validate CLAP
+    - name: Cache clap-validator
+      id: clap-validator
+      uses: actions/cache@v6
+      with:
+        path: clap-validator/target/release/clap-validator
+        key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+    - name: Build clap-validator
+      if: steps.clap-validator.outputs.cache-hit != 'true'
       run: |
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+    - name: Validate CLAP
+      run: |
         xvfb-run clap-validator/target/release/clap-validator validate --only-failed build/linux/sfizz.clap
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
@@ -216,11 +194,20 @@ jobs:
         unzip -q pluginval.zip -d pluginval
         scripts/validate-vst3.sh pluginval/pluginval.app/Contents/MacOS/pluginval \
           build/macos-universal/sfizz.vst3 2
-    - name: Validate CLAP
+    - name: Cache clap-validator
+      id: clap-validator
+      uses: actions/cache@v6
+      with:
+        path: clap-validator/target/release/clap-validator
+        key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+    - name: Build clap-validator
+      if: steps.clap-validator.outputs.cache-hit != 'true'
       run: |
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+    - name: Validate CLAP
+      run: |
         clap-validator/target/release/clap-validator validate --only-failed build/macos-universal/sfizz.clap
     - name: Upload the plugins and the application
       if: github.event_name == 'pull_request'
@@ -233,21 +220,9 @@ jobs:
           build/macos-universal/sfizz.component
           build/macos-universal/sfizz.lv2
           build/macos-universal/sfizz.vst3
-    - name: Package bundles
-      if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      run: ./scripts/package-osx-bundles.sh build/macos-universal
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      working-directory: ${{ github.workspace }}/build/macos-universal
-      run: |
-        options=(
-          --distribution ${{ github.workspace }}/scripts/plugin.pkg/package.xml
-          --identifier "sfz.tools.sfizz"
-          --package-path "${{ github.workspace }}/build/macos-universal"
-          --version 0
-          ${{ env.install_name }}.pkg
-        )
-        productbuild "${options[@]}"
+      run: ./scripts/package-osx-bundles.sh build/macos-universal "build/macos-universal/${{ env.install_name }}.pkg"
     - name: Upload
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
@@ -331,15 +306,24 @@ jobs:
       shell: bash # PowerShell does not wait for the end of pluginval
       run: |
         scripts/validate-vst3.sh pluginval "build/${{ matrix.preset }}/sfizz.vst3" 2
-    - name: Validate CLAP
+    - name: Cache clap-validator
       if: ${{ matrix.platform == 'x64' }}
+      id: clap-validator
+      uses: actions/cache@v6
+      with:
+        path: clap-validator/target/release/clap-validator.exe
+        key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+    - name: Build clap-validator
+      if: ${{ matrix.platform == 'x64' && steps.clap-validator.outputs.cache-hit != 'true' }}
       run: |
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    - name: Validate CLAP
+      if: ${{ matrix.platform == 'x64' }}
+      run: |
         .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz.clap
     - name: Upload the plugins and the application
       if: github.event_name == 'pull_request'

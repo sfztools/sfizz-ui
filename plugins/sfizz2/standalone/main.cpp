@@ -7,7 +7,7 @@
 #include "../ui/Editor.h"
 #include "App.h"
 #include "Platform.h"
-#include "PluginGitBuildId.h"
+#include "PluginVersion.h"
 #include "plugin/Filesystem.h"
 #include "plugin/SfizzSettings.h"
 #include <cstdio>

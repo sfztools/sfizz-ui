@@ -6,7 +6,7 @@
 
 #include "App.h"
 #include "../clap/ClapPlugin.h"
-#include "PluginGitBuildId.h"
+#include "PluginVersion.h"
 #include "plugin/Filesystem.h"
 #include <algorithm>
 #include <cstdio>

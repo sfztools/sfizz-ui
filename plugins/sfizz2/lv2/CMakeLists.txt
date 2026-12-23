@@ -1,4 +1,8 @@
-include(LV2Config)
+# A plugin with the static libsndfile is under its license
+set(LV2_PLUGIN_SPDX_LICENSE_ID "ISC")
+if(SFIZZ_USE_SNDFILE AND SFIZZ_SNDFILE_STATIC)
+    set(LV2_PLUGIN_SPDX_LICENSE_ID "LGPL-3.0-only")
+endif()
 
 set(SFIZZ2_URI "https://sfztools.github.io/plugins/sfizz-2")
 set(SFIZZ1_URI "http://sfztools.github.io/sfizz")
@@ -29,53 +33,27 @@ target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::core plugins::lv2)
 set_target_properties(sfizz2_lv2 PROPERTIES
     PREFIX ""
     OUTPUT_NAME "sfizz"
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
     LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
 )
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(_version_script "${CMAKE_CURRENT_SOURCE_DIR}/lv2.version")
-    target_link_options(sfizz2_lv2 PRIVATE "-Wl,--version-script=${_version_script}")
-    set_target_properties(sfizz2_lv2 PROPERTIES LINK_DEPENDS "${_version_script}")
-endif()
-if(MINGW)
-    target_link_options(sfizz2_lv2 PRIVATE "-static")
-endif()
-sfizz_enable_lto_if_needed(sfizz2_lv2)
+sfizz_ui_set_link_options(sfizz2_lv2 "${CMAKE_CURRENT_SOURCE_DIR}/lv2.version")
 
 # --- UI
 
-set(SFIZZ2_LV2_UI OFF)
-if(PLUGIN_LV2_UI AND NOT PLUGIN_LV2_MOD)
-    set(SFIZZ2_LV2_UI ON)
-endif()
-
-if(SFIZZ2_LV2_UI)
+if(SFIZZ_UI_BUILD_LV2_UI)
     add_library(sfizz2_lv2_ui MODULE Lv2Ui.cpp Lv2Ids.h Ports.h)
     target_link_libraries(sfizz2_lv2_ui PRIVATE sfizz2::ui plugins::common plugins::lv2)
     set_target_properties(sfizz2_lv2_ui PROPERTIES
         PREFIX ""
         OUTPUT_NAME "sfizz_ui"
-        CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN ON
         LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
     )
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set(_version_script "${CMAKE_CURRENT_SOURCE_DIR}/lv2ui.version")
-        target_link_options(sfizz2_lv2_ui PRIVATE "-Wl,--version-script=${_version_script}"
-            -static-libstdc++ -static-libgcc)
-        set_target_properties(sfizz2_lv2_ui PROPERTIES LINK_DEPENDS "${_version_script}")
-    endif()
-    if(MINGW)
-        target_link_options(sfizz2_lv2_ui PRIVATE "-static")
-    endif()
-    sfizz_enable_lto_if_needed(sfizz2_lv2_ui)
+    sfizz_ui_set_link_options(sfizz2_lv2_ui "${CMAKE_CURRENT_SOURCE_DIR}/lv2ui.version")
 endif()
 
 # --- Turtle files
 
 set(UI_LINK "")
-if(SFIZZ2_LV2_UI)
+if(SFIZZ_UI_BUILD_LV2_UI)
     set(UI_LINK "ui:ui <${SFIZZ2_URI}#ui> ;")
 endif()
 
@@ -142,26 +120,25 @@ ${_optional}")
     set(OUTPUT_GROUPS "${OUTPUT_GROUPS}" PARENT_SCOPE)
 endfunction()
 
-# Write the parameters of the controllers from <first>, for some plugins
-function(write_controllers_ttl file namespace first)
+# Write the parameters of the controllers, for some plugins. Hosts automate the
+# first 128 with MIDI events, and sfizz has 512 of them (see Lv2Plugin.cpp).
+function(write_controllers_ttl file namespace)
     set(_text "@prefix atom:  <http://lv2plug.in/ns/ext/atom#> .
 @prefix lv2:   <http://lv2plug.in/ns/lv2core#> .
 @prefix patch: <http://lv2plug.in/ns/ext/patch#> .
 @prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
 ")
     set(_list "")
-    math(EXPR _last "${MIDI_CC_COUNT}-1")
-    foreach(_i RANGE ${first} ${_last})
-        string_left_pad(_number "${_i}" 3 0)
+    foreach(_i RANGE 128 511)
         string(APPEND _text "
-<${namespace}#cc${_number}>
+<${namespace}#cc${_i}>
     a lv2:Parameter ;
     rdfs:label \"Controller ${_i}\" ;
     rdfs:range atom:Float ;
     lv2:minimum 0.0 ;
     lv2:maximum 1.0 .
 ")
-        list(APPEND _list "<${namespace}#cc${_number}>")
+        list(APPEND _list "<${namespace}#cc${_i}>")
     endforeach()
     string(REPLACE ";" ",\n        " _list "${_list}")
     foreach(_uri ${ARGN})
@@ -220,17 +197,16 @@ else()
     file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/resources/DefaultInstrument.sfz"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/DefaultScale.scl"
         DESTINATION "${SFIZZ2_BUNDLE_DIR}/Contents/Resources")
-    # Hosts automate the first 128 controllers with MIDI events
     write_controllers_ttl("${SFIZZ2_BUNDLE_DIR}/sfizz-2-controllers.ttl"
-        "${SFIZZ2_URI}" 128 "${SFIZZ2_URI}" "${SFIZZ2_URI}-multi")
+        "${SFIZZ2_URI}" "${SFIZZ2_URI}" "${SFIZZ2_URI}-multi")
     write_controllers_ttl("${SFIZZ2_BUNDLE_DIR}/sfizz-1-controllers.ttl"
-        "${SFIZZ1_URI}" 128 "${SFIZZ1_URI}" "${SFIZZ1_URI}-multi")
+        "${SFIZZ1_URI}" "${SFIZZ1_URI}" "${SFIZZ1_URI}-multi")
     add_to_manifest("${SFIZZ2_URI}" "<sfizz-2.ttl>, <sfizz-2-controllers.ttl>")
     add_to_manifest("${SFIZZ2_URI}-multi" "<sfizz-2.ttl>, <sfizz-2-controllers.ttl>")
     add_to_manifest("${SFIZZ1_URI}" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}")
     add_to_manifest("${SFIZZ1_URI}-multi" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}-multi")
 endif()
-if(SFIZZ2_LV2_UI)
+if(SFIZZ_UI_BUILD_LV2_UI)
     if(WIN32)
         set(_ui_type WindowsUI)
     elseif(APPLE)
@@ -267,16 +243,4 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.md.in" "${SFIZZ2_BUNDLE_DIR}
 
 # --- Installation
 
-if(NOT MSVC)
-    install(DIRECTORY "${SFIZZ2_BUNDLE_DIR}" DESTINATION "${LV2_PLUGIN_INSTALL_DIR}"
-        COMPONENT "lv2"
-        USE_SOURCE_PERMISSIONS)
-    bundle_dylibs(lv2
-        "${LV2_PLUGIN_INSTALL_DIR}/sfizz.lv2/Contents/Binary/sfizz${CMAKE_SHARED_MODULE_SUFFIX}"
-        COMPONENT "lv2")
-    if(SFIZZ2_LV2_UI)
-        bundle_dylibs(lv2-ui
-            "${LV2_PLUGIN_INSTALL_DIR}/sfizz.lv2/Contents/Binary/sfizz_ui${CMAKE_SHARED_MODULE_SUFFIX}"
-            COMPONENT "lv2")
-    endif()
-endif()
+sfizz_ui_install(lv2 "${SFIZZ2_BUNDLE_DIR}" "${LV2_PLUGIN_INSTALL_DIR}")

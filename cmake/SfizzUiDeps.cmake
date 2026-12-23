@@ -1,14 +1,4 @@
-include(CheckCXXCompilerFlag)
-include(CheckCXXSourceCompiles)
-
-# Automatically pick up bundled offline CPM cache in release tarballs if present
-if(NOT CPM_SOURCE_CACHE AND NOT DEFINED ENV{CPM_SOURCE_CACHE})
-    if(EXISTS "${PROJECT_SOURCE_DIR}/external/cpm-cache")
-        set(CPM_SOURCE_CACHE "${PROJECT_SOURCE_DIR}/external/cpm-cache" CACHE PATH "Bundled CPM source cache")
-        message(STATUS "Using bundled CPM source cache: ${CPM_SOURCE_CACHE}")
-    endif()
-endif()
-
+# The dependencies, which CPM downloads into CPM_SOURCE_CACHE if it is set
 include(CPM)
 
 if(SFIZZ_USE_SYSTEM_DEPS)
@@ -27,6 +17,7 @@ endif()
 # file, so a branch would silently stay at whatever commit was cached first.
 # To update, replace the hash with a newer commit of the develop branch.
 # ---------------------------------------------------------------------------
+set(_enable_lto "${ENABLE_LTO}")
 CPMAddPackage(
     NAME sfizz
     GITHUB_REPOSITORY sfztools/sfizz
@@ -44,6 +35,35 @@ CPMAddPackage(
         "SFIZZ_STATIC ON"
         "SFIZZ_INSTALL OFF"
 )
+# In the builds other than Release, sfizz turns this one off in the cache
+set(ENABLE_LTO "${_enable_lto}" CACHE BOOL "Enable Link Time Optimization in the Release builds" FORCE)
+
+# Download the sources of a package, and apply patches to them. It is a macro so
+# that the caller gets <NAME>_SOURCE_DIR.
+macro(sfizz_ui_add_patched_package NAME REPOSITORY VERSION)
+    find_package(Git REQUIRED)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ARGN})
+    # The folder in the cache depends on the version and on the contents of the
+    # patches, so that the branches and the copies of this repository can share it
+    set(_key "${VERSION}")
+    foreach(_patch ${ARGN})
+        file(SHA256 "${_patch}" _hash)
+        string(SHA256 _key "${_key}${_hash}")
+    endforeach()
+    string(SUBSTRING "${_key}" 0 12 _key) # paths are short on Windows
+    CPMAddPackage(
+        NAME ${NAME}
+        GITHUB_REPOSITORY ${REPOSITORY}
+        GIT_TAG ${VERSION}
+        CUSTOM_CACHE_KEY ${_key}
+        DOWNLOAD_ONLY YES
+        UPDATE_DISCONNECTED YES # or it patches again each time
+        # Without a cache, patch the original files again when the patches change
+        PATCH_COMMAND "${GIT_EXECUTABLE}" checkout -- .
+        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace ${ARGN}
+        COMMAND "${CMAKE_COMMAND}" -E echo "Patches ${_key}"
+    )
+endmacro()
 
 # SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY downloads the dependencies of all the
 # plugins. Otherwise, only download those of the enabled ones.
@@ -51,7 +71,7 @@ CPMAddPackage(
 # ---------------------------------------------------------------------------
 # LV2 headers (plugin specification)
 # ---------------------------------------------------------------------------
-if(NOT SFIZZ_USE_SYSTEM_LV2)
+if((PLUGIN_LV2 AND NOT SFIZZ_USE_SYSTEM_LV2) OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME lv2
         GITHUB_REPOSITORY lv2/lv2
@@ -80,31 +100,15 @@ if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     # Patches: every point of the automation and the sessions of the AU plugin as
     # in sfizz 1, default values and hidden parameters which follow the instrument,
     # names of the key switches in VST3, and a build fix for 32-bit Windows
-    find_package(Git REQUIRED)
     set(_wrapper_patches
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-defaults.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-keyswitches.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-win32-calling-convention.patch")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_wrapper_patches})
-    # In the command, so that the sources are patched again when a patch changes
-    set(_wrapper_patches_hash "")
-    foreach(_patch IN LISTS _wrapper_patches)
-        file(SHA256 "${_patch}" _hash)
-        string(SHA256 _wrapper_patches_hash "${_wrapper_patches_hash}${_hash}")
-    endforeach()
-    CPMAddPackage(
-        NAME clap-wrapper
-        GITHUB_REPOSITORY free-audio/clap-wrapper
-        GIT_TAG c3a2531a5e66572b4246fc64271e2103d0de37bb # v0.18.0
-        DOWNLOAD_ONLY YES
-        UPDATE_DISCONNECTED YES # or it patches again each time
-        # Start from the original files when the patches change
-        PATCH_COMMAND "${GIT_EXECUTABLE}" checkout -- .
-        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace ${_wrapper_patches}
-        COMMAND "${CMAKE_COMMAND}" -E echo "Patches ${_wrapper_patches_hash}"
-    )
+    sfizz_ui_add_patched_package(clap-wrapper free-audio/clap-wrapper
+        c3a2531a5e66572b4246fc64271e2103d0de37bb # v0.18.0
+        ${_wrapper_patches})
     # The version which clap-wrapper is meant for
     CPMAddPackage(
         NAME vst3sdk
@@ -126,7 +130,7 @@ endif()
 # ---------------------------------------------------------------------------
 # Visage, which draws the UI
 # ---------------------------------------------------------------------------
-if(SFIZZ_UI_BUILD_CLAP OR (PLUGIN_LV2 AND PLUGIN_LV2_UI) OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if(SFIZZ_UI_BUILD_EDITOR OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     # Declared before Visage, which would fetch it from gitlab.freedesktop.org
     include(FetchContent)
     FetchContent_Declare(freetype
@@ -158,17 +162,10 @@ if(SFIZZ_UI_STANDALONE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         GIT_TAG 877ea4a7c2601c7b0f2a44e83dfac42e6470fea6 # 0.11.26
         DOWNLOAD_ONLY YES
     )
-    CPMAddPackage(
-        NAME libremidi
-        GITHUB_REPOSITORY celtera/libremidi
-        GIT_TAG 390707b5d18b590509e823386f03fa712ef6ac1b # v5.4.3
-        DOWNLOAD_ONLY YES
-        UPDATE_DISCONNECTED YES
-        # A build fix for recent versions of Visual Studio
-        PATCH_COMMAND "${GIT_EXECUTABLE}" checkout -- .
-        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace
-            "${PROJECT_SOURCE_DIR}/cmake/patches/libremidi-msvc-noexcept.patch"
-    )
+    # Patch: a build fix for recent versions of Visual Studio
+    sfizz_ui_add_patched_package(libremidi celtera/libremidi
+        390707b5d18b590509e823386f03fa712ef6ac1b # v5.4.3
+        "${PROJECT_SOURCE_DIR}/cmake/patches/libremidi-msvc-noexcept.patch")
 endif()
 
 # ---------------------------------------------------------------------------
@@ -188,17 +185,19 @@ endif()
 # ---------------------------------------------------------------------------
 
 # LV2 headers
-add_library(sfizz_ui_lv2 INTERFACE)
-add_library(plugins::lv2 ALIAS sfizz_ui_lv2)
-if(SFIZZ_USE_SYSTEM_LV2)
-    find_path(LV2_INCLUDE_DIR "lv2.h" PATH_SUFFIXES "lv2")
-    if(NOT LV2_INCLUDE_DIR)
-        message(FATAL_ERROR "Cannot find lv2 include directory")
+if(PLUGIN_LV2)
+    add_library(sfizz_ui_lv2 INTERFACE)
+    add_library(plugins::lv2 ALIAS sfizz_ui_lv2)
+    if(SFIZZ_USE_SYSTEM_LV2)
+        find_path(LV2_INCLUDE_DIR "lv2.h" PATH_SUFFIXES "lv2")
+        if(NOT LV2_INCLUDE_DIR)
+            message(FATAL_ERROR "Cannot find lv2 include directory")
+        endif()
+        message(STATUS "Found system lv2: ${LV2_INCLUDE_DIR}")
+        target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${LV2_INCLUDE_DIR}")
+    else()
+        target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${lv2_SOURCE_DIR}/include")
     endif()
-    message(STATUS "Found system lv2: ${LV2_INCLUDE_DIR}")
-    target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${LV2_INCLUDE_DIR}")
-else()
-    target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${lv2_SOURCE_DIR}/include")
 endif()
 
 # PureData headers
