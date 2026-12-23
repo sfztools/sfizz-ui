@@ -7,6 +7,7 @@
 #include "PresetDiscovery.h"
 #include "Ids.h"
 #include "plugin/SfizzFileScan.h"
+#include <absl/strings/match.h>
 #include <cstring>
 #include <memory>
 #include <set>
@@ -35,8 +36,7 @@ namespace {
         int count = 0;
         for (fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, ec), end;
              !ec && it != end; it.increment(ec)) {
-            const std::string extension = it->path().extension().u8string();
-            if (extension == ".sfz" || extension == ".SFZ")
+            if (absl::EqualsIgnoreCase(it->path().extension().u8string(), ".sfz"))
                 return true;
             if (++count == 10000) // most likely one, with many samples
                 return true;
@@ -53,6 +53,8 @@ namespace {
             if (!it->is_directory(entryError) || !hasInstrument(it->path()))
                 continue;
             const std::string id = it->path().lexically_normal().u8string();
+            if (provider.libraries.count(id) != 0) // the same folder by two paths
+                continue;
             const std::string name = it->path().filename().u8string();
             const clap_preset_discovery_soundpack soundpack = { CLAP_PRESET_DISCOVERY_IS_USER_CONTENT,
                 id.c_str(), name.c_str(), nullptr, nullptr, nullptr, nullptr, CLAP_TIMESTAMP_UNKNOWN };

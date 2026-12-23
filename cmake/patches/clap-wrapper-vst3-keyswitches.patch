@@ -75,18 +75,20 @@ index 90891b7..397ecf3 100644
    // to show its host a preset list.
    void preset_loaded(uint32_t locationKind, const char *location, const char *loadKey);
 diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
-index a329f43..e1bf104 100644
+index a329f43..78bdd25 100644
 --- a/src/wrapasvst3.cpp
 +++ b/src/wrapasvst3.cpp
-@@ -932,6 +932,49 @@ tresult PLUGIN_API ClapAsVst3::setChannelContextInfos(Vst::IAttributeList *list
+@@ -932,6 +932,51 @@ tresult PLUGIN_API ClapAsVst3::setChannelContextInfos(Vst::IAttributeList *list
  }
  
  #if 1
 +//----from IKeyswitchController------------------------------
-+std::vector<clap_note_name_t> ClapAsVst3::noteNames(int32 busIndex, int16 channel) const
++std::vector<clap_note_name_t> ClapAsVst3::noteNames(int32 busIndex, int16 channel)
 +{
 +  std::vector<clap_note_name_t> names;
 +  if (!_plugin || !_plugin->_ext._notename) return names;
++  if (busIndex < 0 || busIndex >= getBusCount(Vst::kEvent, Vst::kInput) || channel < 0 || channel >= 16)
++    return names;
 +
 +  const auto *ext = _plugin->_ext._notename;
 +  const uint32_t count = ext->count(_plugin->_plugin);
@@ -128,7 +130,7 @@ index a329f43..e1bf104 100644
  //----from INoteExpressionController-------------------------
  /** Returns number of supported note change types for event bus index and channel. */
  int32 ClapAsVst3::getNoteExpressionCount(int32 busIndex, int16 channel)
-@@ -1862,6 +1905,12 @@ void ClapAsVst3::tail_changed()
+@@ -1862,6 +1907,12 @@ void ClapAsVst3::tail_changed()
      this->componentHandler->restartComponent(Vst::RestartFlags::kLatencyChanged);
  }
  
@@ -142,7 +144,7 @@ index a329f43..e1bf104 100644
  {
    if (componentHandler2) componentHandler2->setDirty(true);
 diff --git a/src/wrapasvst3.h b/src/wrapasvst3.h
-index b2d4345..2dd6df0 100644
+index b2d4345..9ff4d7d 100644
 --- a/src/wrapasvst3.h
 +++ b/src/wrapasvst3.h
 @@ -121,6 +121,7 @@ struct wrapper_context_menu_item
@@ -197,7 +199,7 @@ index b2d4345..2dd6df0 100644
 +  void note_names_changed() override;
 +
 +  // the names which apply to a channel of an event bus
-+  std::vector<clap_note_name_t> noteNames(int32 busIndex, int16 channel) const;
++  std::vector<clap_note_name_t> noteNames(int32 busIndex, int16 channel);
 +
    void mark_dirty() override;
  

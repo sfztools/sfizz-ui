@@ -205,7 +205,7 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
             && (handler.restarts & Vst::kParamTitlesChanged) && (handler.restarts & Vst::kKeyswitchChanged);
     };
 
-    if (!isShown("20") || !isShown("21"))
+    if (!isShown("20") || !isShown("22"))
         return "a controller is hidden before loading an instrument";
     if (keyswitches->getKeyswitchCount(0, 0) != 0)
         return "there are key switches before loading an instrument";
@@ -217,10 +217,18 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
     std::string other = session;
     other.replace(position, name.size(), "strings.sfz");
 
-    if (!load(other))
+    if (!load(session))
         return "the host is not told about the instrument";
-    if (!isShown("20") || !isHidden("21"))
+    // The session has a value for CC 300, which may be automated
+    if (!isShown("20") || !isHidden("22") || !isShown("300") || !isHidden("301"))
         return "the wrong controllers are hidden";
+    if (keyswitches->getKeyswitchCount(0, 0) != 0)
+        return "key switches without a name are listed";
+
+    if (!load(other))
+        return "the host is not told about the next instrument";
+    if (!isShown("22"))
+        return "a controller is still hidden with the next instrument";
     Vst::KeyswitchInfo info {};
     if (keyswitches->getKeyswitchCount(0, 0) != 2 // and not the other key which has a name
         || keyswitches->getKeyswitchInfo(0, 0, 1, info) != kResultOk
@@ -228,13 +236,10 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
         || info.keyswitchMin != 25 || info.keyswitchMax != 25
         || keyswitches->getKeyswitchInfo(0, 0, 2, info) == kResultOk)
         return "the key switches are wrong";
-
-    if (!load(session))
-        return "the host is not told about the next instrument";
-    if (!isShown("20") || !isShown("21"))
-        return "a controller is still hidden with the next instrument";
-    if (keyswitches->getKeyswitchCount(0, 0) != 0)
-        return "the key switches are still there with the next instrument";
+    for (const auto& [bus, channel] : { std::pair<int32, int16> { 1, 0 }, { -1, 0 }, { 0, -1 }, { 0, 16 } }) {
+        if (keyswitches->getKeyswitchCount(bus, channel) != 0 || keyswitches->getKeyswitchInfo(bus, channel, 0, info) == kResultOk)
+            return "there are key switches in a bus or a channel which does not exist";
+    }
     return nullptr;
 }
 

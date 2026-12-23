@@ -119,6 +119,8 @@ int test_options(const Library& lib, const TempDir&)
         { LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, nullptr },
     };
     CHECK(host.options_iface->set(host.handle(), set_opts) == LV2_OPTIONS_SUCCESS);
+    set_opts[0].size = 2;
+    CHECK(host.options_iface->set(host.handle(), set_opts) == LV2_OPTIONS_ERR_BAD_VALUE);
 
     // Rendering follows the new block size, with events still landing at their frame.
     host.note_on(200, 60);
@@ -1183,6 +1185,7 @@ int test_ui_messages_buffers(const Library& lib, const TempDir& dir)
 
                 const LV2_Atom_Sequence* seq = host.output();
                 const auto* end = reinterpret_cast<const uint8_t*>(&seq->body) + seq->atom.size;
+                CHECK(seq->atom.size % 8 == 0); // the last event has its padding
                 int events = 0;
                 bool part = false;
                 LV2_ATOM_SEQUENCE_FOREACH(seq, ev)

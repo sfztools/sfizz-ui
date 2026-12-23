@@ -81,6 +81,19 @@ if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     # in sfizz 1, default values and hidden parameters which follow the instrument,
     # names of the key switches in VST3, and a build fix for 32-bit Windows
     find_package(Git REQUIRED)
+    set(_wrapper_patches
+        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
+        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-defaults.patch"
+        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-keyswitches.patch"
+        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
+        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-win32-calling-convention.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_wrapper_patches})
+    # In the command, so that the sources are patched again when a patch changes
+    set(_wrapper_patches_hash "")
+    foreach(_patch IN LISTS _wrapper_patches)
+        file(SHA256 "${_patch}" _hash)
+        string(SHA256 _wrapper_patches_hash "${_wrapper_patches_hash}${_hash}")
+    endforeach()
     CPMAddPackage(
         NAME clap-wrapper
         GITHUB_REPOSITORY free-audio/clap-wrapper
@@ -89,12 +102,8 @@ if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         UPDATE_DISCONNECTED YES # or it patches again each time
         # Start from the original files when the patches change
         PATCH_COMMAND "${GIT_EXECUTABLE}" checkout -- .
-        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace
-            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
-            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-defaults.patch"
-            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-keyswitches.patch"
-            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
-            "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-win32-calling-convention.patch"
+        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace ${_wrapper_patches}
+        COMMAND "${CMAKE_COMMAND}" -E echo "Patches ${_wrapper_patches_hash}"
     )
     # The version which clap-wrapper is meant for
     CPMAddPackage(

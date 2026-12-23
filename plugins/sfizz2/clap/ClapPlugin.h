@@ -168,6 +168,9 @@ private:
     std::unique_ptr<std::atomic<float>[]> values_;
     // Controllers last set by a parameter of the host, not by a MIDI event
     std::atomic<bool> setByParameter_[128] {};
+    // Controllers set by a parameter since the session was opened, or in it.
+    // They may be automated, so they stay shown.
+    std::atomic<bool> setByHost_[kNumCCs] {};
     std::atomic<bool> offline_ { false };
 
     struct NoteName {

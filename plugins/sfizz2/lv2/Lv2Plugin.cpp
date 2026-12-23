@@ -106,7 +106,7 @@ namespace {
                 status |= LV2_OPTIONS_ERR_BAD_SUBJECT;
             else if (o->key != uris.maxBlockLength && o->key != uris.sampleRate)
                 status |= LV2_OPTIONS_ERR_BAD_KEY;
-            else if (!o->value)
+            else if (!o->value || o->size != (o->type == uris.atomDouble ? 8 : 4))
                 status |= LV2_OPTIONS_ERR_BAD_VALUE;
             else if (o->key == uris.maxBlockLength && o->type == uris.atomInt)
                 result.maxBlockSize = std::max(0, *static_cast<const int32_t*>(o->value));
@@ -530,7 +530,8 @@ namespace {
 
         const uint32_t start = forge_.offset;
         LV2_Atom_Forge_Frame* const parent = forge_.stack;
-        if (lv2_atom_forge_frame_time(&forge_, 0) && write())
+        // Events are padded to 8 bytes. The forge does not tell if this did not fit.
+        if (lv2_atom_forge_frame_time(&forge_, 0) && write() && forge_.offset % 8 == 0)
             return true;
 
         // The sequence has grown by what was written
@@ -653,7 +654,7 @@ namespace {
         uint8_t data[4096];
         DescriptionPart part = nextPart_;
         const uint32_t overhead = sizeof(LV2_Atom_Event) + sizeof(part);
-        const uint32_t available = forge_.size - forge_.offset;
+        const uint32_t available = (forge_.size - forge_.offset) & ~7u; // with the padding
         if (available <= overhead)
             return;
         const uint32_t size = core_->readDescriptionBlob(

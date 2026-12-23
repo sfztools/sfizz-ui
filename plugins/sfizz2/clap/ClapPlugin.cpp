@@ -235,10 +235,14 @@ void ClapPlugin::handleTransport(int delay, const clap_event_transport* event)
         double barStart = static_cast<double>(event->bar_start) / CLAP_BEATTIME_FACTOR * beatsPerQuarter;
         // Not all the hosts tell where the bar starts, and each value is rounded
         constexpr double tolerance = 1e-6;
-        if (beats < barStart - tolerance || beats >= barStart + transport.beatsPerBar + tolerance)
+        const bool barGiven = beats >= barStart - tolerance && beats < barStart + transport.beatsPerBar + tolerance;
+        if (!barGiven)
             barStart = std::floor(beats / transport.beatsPerBar) * transport.beatsPerBar;
         transport.valid |= Transport::kBar | Transport::kBarBeat;
-        transport.bar = static_cast<int>(std::floor((barStart + tolerance) / transport.beatsPerBar));
+        // The bars before can have another signature: only the host knows their number
+        transport.bar = barGiven && event->bar_number != 0
+            ? event->bar_number
+            : static_cast<int>(std::floor((barStart + tolerance) / transport.beatsPerBar));
         transport.barBeat = std::max(0.0, beats - barStart);
     }
     core_->transport(delay, transport);
@@ -354,6 +358,9 @@ bool ClapPlugin::isHidden(const Parameter& parameter) const
 {
     if (parameter.kind != Kind::Controller)
         return parameter.kind == Kind::Unused;
+    // Some hosts may drop the automation of a parameter once it is hidden
+    if (setByHost_[parameter.target].load(std::memory_order_relaxed))
+        return false;
     // Nothing is known about the controllers of an instrument which is missing
     const Core::FileStatus file = core_->file(FileKind::Sfz);
     if (file.failed || (file.path.empty() && !format_.hideControllersAtFirst))
@@ -451,6 +458,7 @@ void ClapPlugin::setParameter(int delay, const Parameter& parameter, double valu
 {
     if (parameter.kind == Kind::Controller) {
         core_->controller(delay, parameter.target, static_cast<float>(value));
+        setByHost_[parameter.target].store(true, std::memory_order_relaxed);
         if (parameter.target < 128)
             setByParameter_[parameter.target].store(true, std::memory_order_relaxed);
         return;
@@ -647,8 +655,12 @@ bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
     }
     for (auto& setByParameter : setByParameter_)
         setByParameter = false;
+    for (auto& setByHost : setByHost_)
+        setByHost = false;
     for (const auto& [cc, value] : session.state.controllers) {
-        if (cc < 128)
+        if (cc >= 0 && cc < kNumCCs)
+            setByHost_[cc] = true;
+        if (cc >= 0 && cc < 128)
             setByParameter_[cc] = true;
     }
     // Those with a parameter are limited to its range
