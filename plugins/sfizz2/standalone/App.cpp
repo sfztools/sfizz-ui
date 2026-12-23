@@ -135,7 +135,7 @@ void App::start(const std::string& instrument)
         // Replace it in the session, so that the previous one is not loaded first
         Session session;
         session.deserialize(data);
-        session.state.files[static_cast<size_t>(FileKind::Sfz)] = instrument;
+        session.state.files[enumIndex(FileKind::Sfz)] = instrument;
         session.state.controllers.clear();
         session.state.lastKeyswitch = -1;
         data = session.serialize();
