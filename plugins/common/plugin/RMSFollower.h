@@ -82,29 +82,29 @@ public:
             process1(mem, &blocks[numSafeChannels], numFrames);
     }
 
-    void getMS(float* ms, size_t numChannels) const
+    void getMS(float* ms, size_t numChannels)
     {
         assert(numChannels <= static_cast<size_t>(numOutputs_));
         const auto numSafeChannels = (numChannels / 4) * 4;
         for (size_t c = 0; c < numSafeChannels; c += 4) {
             simde__m128* mem = (simde__m128*) (mem_ + c);
-            simde_mm_store_ps(ms + c, *mem);
+            simde_mm_storeu_ps(ms + c, *mem);
         }
 
         simde__m128* mem = (simde__m128*) (mem_ + numSafeChannels);
-        float* temp = (float*)&temp;
+        float* temp = (float*)&temp_;
         simde_mm_store_ps(temp, *mem);
         for (size_t c = numSafeChannels, t = 0; c < numChannels; c++, t++)
             ms[c] = temp[t];
     }
 
-    void getRMS(float* rms, size_t numChannels) const
+    void getRMS(float* rms, size_t numChannels)
     {
         assert(numChannels <= static_cast<size_t>(numOutputs_));
         const auto numSafeChannels = (numChannels / 4) * 4;
         for (size_t c = 0; c < numSafeChannels; c += 4) {
             simde__m128* mem = (simde__m128*) (mem_ + c);
-            simde_mm_store_ps(rms + c, simde_mm_sqrt_ps(*mem));
+            simde_mm_storeu_ps(rms + c, simde_mm_sqrt_ps(*mem));
         }
 
         simde__m128* mem = (simde__m128*) (mem_ + numSafeChannels);

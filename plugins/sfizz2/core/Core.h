@@ -205,10 +205,12 @@ public:
     int activeVoices() const { return activeVoices_; }
 
     /// Whether to measure the levels, and send the messages of the synth
-    void setUiActive(bool active) { uiActive_ = active; }
+    void setUiActive(bool active);
     bool uiActive() const { return uiActive_; }
     /// RMS level of all the channels
     void levels(float* levels) { rms_.getRMS(levels, channels_); }
+    /// Highest absolute sample of all the channels since the last call, from any thread
+    void takePeaks(float* peaks);
 
     /// Changes to notify to the host. Reading them also resets them.
     bool takeFileChanged(FileKind kind) { return take(files_[enumIndex(kind)].changed); }
@@ -341,6 +343,8 @@ private:
     void setKeyDown(int key, bool down);
     void applyControlsLocked();
     void bypassLocked(float* const* outputs, uint32_t frames);
+    void measureLevels(float* const* outputs, uint32_t frames);
+    void clearPeaks();
     void defer(const DeferredEvent& event);
 
     // Non real-time threads
@@ -425,6 +429,7 @@ private:
     bool uiActive_ = false;
     bool resetPending_ = false;
     RMSFollower rms_;
+    std::atomic<float> peaks_[kMaxChannels] {};
 
     // When bypassed, the synth still handles everything but note ons, so that
     // it stays in sync. Its output fades out, then its sound is cut.

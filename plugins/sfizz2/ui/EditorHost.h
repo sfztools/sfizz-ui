@@ -73,6 +73,7 @@ public:
     virtual size_t memory() = 0; // bytes
     virtual int channels() const = 0;
     virtual void levels(float* levels) = 0; // RMS of all the channels
+    virtual void takePeaks(float* peaks) = 0; // the highest samples since the last call
 };
 
 } // namespace sfizz2

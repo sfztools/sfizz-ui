@@ -31,6 +31,7 @@ namespace sfizz2 {
     COLOR(field, 0x212c26)             \
     COLOR(fieldHovered, 0x2c3a32)      \
     COLOR(fieldIcon, 0x8fa396)         \
+    COLOR(clipping, 0xe5594f)          \
     COLOR(meterTrack, 0x2d3932)        \
     COLOR(sliderTrack, 0x2c3932)       \
     COLOR(sliderFillStart, 0x355a45)   \

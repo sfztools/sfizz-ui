@@ -1203,7 +1203,7 @@ int test_ui_messages_buffers(const Library& lib, const TempDir& dir)
                         total = header.total;
                         part = true;
                     } else if (type == host.urid(SFIZZ2__AudioLevels)) {
-                        CHECK(ev->body.size == sizeof(LV2_Atom_Vector_Body) + 2 * sizeof(float));
+                        CHECK(ev->body.size == sizeof(LV2_Atom_Vector_Body) + 4 * sizeof(float));
                     } else if (type == host.urid(SFIZZ2__KeysDown)) {
                         CHECK(ev->body.size == 2 * sizeof(uint64_t));
                     } else {
@@ -1297,9 +1297,10 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
         host.run(128);
         levels = host.output_atom(SFIZZ2__AudioLevels);
     }
-    CHECK(levels && levels->size == sizeof(LV2_Atom_Vector_Body) + 2 * sizeof(float));
+    CHECK(levels && levels->size == sizeof(LV2_Atom_Vector_Body) + 4 * sizeof(float));
     const auto* values = reinterpret_cast<const float*>(static_cast<const LV2_Atom_Vector_Body*>(LV2_ATOM_BODY_CONST(levels)) + 1);
-    CHECK(values[0] > 0.01f && values[1] > 0.01f);
+    CHECK(values[0] > 0.01f && values[1] > 0.01f); // RMS
+    CHECK(values[2] > values[0] && values[2] < 1.0f && values[3] > values[1] && values[3] < 1.0f); // peaks
 
     host.patch_set_number(host.urid(SFIZZ2__uiActive), 0.0f);
     host.run(128);
