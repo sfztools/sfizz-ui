@@ -56,7 +56,7 @@ namespace {
         LV2_URID patchGet, patchSet, patchProperty, patchValue;
         LV2_URID stateChanged;
         LV2_URID timePosition, timeBar, timeBarBeat, timeBeatUnit, timeBeatsPerBar, timeBeatsPerMinute, timeSpeed;
-        LV2_URID uiActive, oscBlob, audioLevels, keysDown, filesFailed, descriptionPart;
+        LV2_URID uiActive, oscBlob, audioLevels, keysDown, filesFailed, controllerValue, descriptionPart;
 
         explicit Uris(LV2_URID_Map* m)
         {
@@ -91,6 +91,7 @@ namespace {
             audioLevels = map(SFIZZ2__AudioLevels);
             keysDown = map(SFIZZ2__KeysDown);
             filesFailed = map(SFIZZ2__FilesFailed);
+            controllerValue = map(SFIZZ2__ControllerValue);
             descriptionPart = map(SFIZZ2__DescriptionPart);
         }
     };
@@ -185,6 +186,7 @@ namespace {
         bool writeObject(LV2_URID type, F&& writeProperties);
         template <class F>
         bool writeProperty(LV2_URID property, F&& writeValue);
+        bool writeController(int cc);
         void writeChanges();
         void writeUiStatus(uint32_t frames);
         void writeDescriptionPart();
@@ -457,7 +459,6 @@ namespace {
         if (!propertyAtom) {
             for (bool& send : sendFile_)
                 send = true;
-            sendDescription_ = true;
             core_->notifyControllers();
             return;
         }
@@ -570,6 +571,23 @@ namespace {
         });
     }
 
+    bool Plugin::writeController(int cc)
+    {
+        const float value = core_->controllerValue(cc);
+        if (cc >= kFirstControllerProperty)
+            return writeProperty(properties_.controllers[cc], [&] { return lv2_atom_forge_float(&forge_, value) != 0; });
+
+        // Hosts don't know the others as properties. Ardour prints a warning for
+        // each of them from its audio thread.
+        if (!core_->uiActive())
+            return true;
+        const ControllerValue data { cc, value };
+        return writeEvent([&] {
+            return lv2_atom_forge_atom(&forge_, sizeof(data), uris_.controllerValue)
+                && lv2_atom_forge_write(&forge_, &data, sizeof(data));
+        });
+    }
+
     // What can't be written is kept for the next cycle.
     void Plugin::writeChanges()
     {
@@ -613,10 +631,7 @@ namespace {
         }
 
         while (sendController_ >= 0 || (sendController_ = core_->takeControllerChanged()) >= 0) {
-            const float value = core_->controllerValue(sendController_);
-            if (!writeProperty(properties_.controllers[sendController_], [&] {
-                    return lv2_atom_forge_float(&forge_, value) != 0;
-                }))
+            if (!writeController(sendController_))
                 break;
             sendController_ = -1;
         }

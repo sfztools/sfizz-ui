@@ -99,6 +99,12 @@ ardour:inlineMixerControl a lv2:PortProperty .
     rdfs:comment "A 32-bit integer with a bit for the SFZ file, the Scala file and the keyboard mapping" ;
     rdfs:subClassOf atom:Atom .
 
+<@SFIZZ2_URI@#ControllerValue>
+    a rdfs:Class ;
+    rdfs:label "Value of a controller which is not a property, for the UI" ;
+    rdfs:comment "The number of the controller as a 32-bit integer, then its value as a 32-bit float" ;
+    rdfs:subClassOf atom:Atom .
+
 <@SFIZZ2_URI@#DescriptionPart>
     a rdfs:Class ;
     rdfs:label "Part of the description of the instrument, for the UI" ;
