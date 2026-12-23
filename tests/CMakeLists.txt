@@ -41,23 +41,23 @@ endif()
 if(PLUGIN_LV2 AND NOT WIN32)
     find_package(Threads REQUIRED)
     foreach(_test lv2_plugin_test lv2_stress_test)
-        add_executable(sfizz2_${_test} sfizz2/${_test}.cpp sfizz2/Lv2TestHost.h)
-        target_include_directories(sfizz2_${_test} PRIVATE
-            "${PROJECT_SOURCE_DIR}/plugins/sfizz2/lv2"
-            "${PROJECT_SOURCE_DIR}/plugins/sfizz2/lv2/external/ardour"
-            "${PROJECT_SOURCE_DIR}/plugins/sfizz2/lv2/external/mod")
-        target_link_libraries(sfizz2_${_test} PRIVATE plugins::lv2 ${CMAKE_DL_LIBS} Threads::Threads)
-        add_dependencies(sfizz2_${_test} sfizz2_lv2)
-        add_test(NAME sfizz2_${_test} COMMAND sfizz2_${_test} "$<TARGET_FILE:sfizz2_lv2>")
+        add_executable(${_test} ${_test}.cpp Lv2TestHost.h)
+        target_include_directories(${_test} PRIVATE
+            "${PROJECT_SOURCE_DIR}/plugins/lv2"
+            "${PROJECT_SOURCE_DIR}/plugins/lv2/external/ardour"
+            "${PROJECT_SOURCE_DIR}/plugins/lv2/external/mod")
+        target_link_libraries(${_test} PRIVATE plugins::lv2 ${CMAKE_DL_LIBS} Threads::Threads)
+        add_dependencies(${_test} sfizz2_lv2)
+        add_test(NAME ${_test} COMMAND ${_test} "$<TARGET_FILE:sfizz2_lv2>")
     endforeach()
 endif()
 
 # --- CLAP --- #
 if(SFIZZ_UI_BUILD_CLAP)
-    add_executable(sfizz2_clap_plugin_test sfizz2/clap_plugin_test.cpp)
-    target_include_directories(sfizz2_clap_plugin_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins/sfizz2")
-    target_link_libraries(sfizz2_clap_plugin_test PRIVATE sfizz2_clap_core sfizz2::platform)
-    add_test(NAME sfizz2_clap_plugin_test COMMAND sfizz2_clap_plugin_test)
+    add_executable(clap_plugin_test clap_plugin_test.cpp)
+    target_include_directories(clap_plugin_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(clap_plugin_test PRIVATE sfizz2_clap_core sfizz2::platform)
+    add_test(NAME clap_plugin_test COMMAND clap_plugin_test)
 endif()
 
 # --- AU --- #

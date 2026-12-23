@@ -5,7 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "ClapPlugin.h"
-#include "plugin/SfizzFileScan.h"
+#include "../platform/SfizzFileScan.h"
 #include <clap/helpers/host-proxy.hh>
 #include <clap/helpers/host-proxy.hxx>
 #include <clap/helpers/plugin.hxx>

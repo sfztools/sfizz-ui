@@ -8,11 +8,11 @@ ctest --test-dir build/linux -C Release --output-on-failure
 
 ## Plugins
 
-`sfizz2_lv2_plugin_test` checks what the LV2 plugin does in a small host, and
-`sfizz2_lv2_stress_test` uses it from several threads at once. The latter is also
+`lv2_plugin_test` checks what the LV2 plugin does in a small host, and
+`lv2_stress_test` uses it from several threads at once. The latter is also
 meant to be run with `-fsanitize=thread` and `-fsanitize=address`.
 
-`sfizz2_clap_plugin_test` does both for the CLAP plugin, from which the VST3 and AU
+`clap_plugin_test` does both for the CLAP plugin, from which the VST3 and AU
 plugins are made.
 
 ## Saved sessions

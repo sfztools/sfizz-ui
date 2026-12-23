@@ -5,9 +5,9 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "Theme.h"
-#include "plugin/Filesystem.h"
-#include "plugin/NativeHelpers.h"
-#include "plugin/SfizzSettings.h"
+#include "../platform/Filesystem.h"
+#include "../platform/NativeHelpers.h"
+#include "../platform/SfizzSettings.h"
 #include <pugixml.hpp>
 #include <algorithm>
 #include <cstdlib>

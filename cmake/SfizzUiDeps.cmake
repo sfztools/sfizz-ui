@@ -56,7 +56,7 @@ endif()
 
 # ---------------------------------------------------------------------------
 # CLAP, and clap-wrapper which makes the VST3 and AU plugins from it.
-# They are configured in plugins/sfizz2/clap.
+# They are configured in plugins/clap.
 # ---------------------------------------------------------------------------
 if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(

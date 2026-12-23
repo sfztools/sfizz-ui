@@ -4,10 +4,10 @@
 // license. You should have receive a LICENSE.md file along with the code.
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
-#include "Desktop.h"
+#include "../core/PluginVersion.h"
+#include "../platform/Desktop.h"
 #include "Files.h"
 #include "Panels.h"
-#include "PluginVersion.h"
 #include "embedded/sfizz2_resources.h"
 #include <algorithm>
 #include <cmath>

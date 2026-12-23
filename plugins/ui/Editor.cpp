@@ -5,7 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "Editor.h"
-#include "Desktop.h"
+#include "../platform/Desktop.h"
 #include "Files.h"
 #include "Panels.h"
 #include <visage/app.h>

@@ -7,7 +7,7 @@
 #include "Desktop.h"
 #include <utility>
 #if defined(_WIN32)
-#include "plugin/NativeHelpers.h"
+#include "NativeHelpers.h"
 #include <windows.h>
 #include <shellapi.h>
 #include <shobjidl.h>

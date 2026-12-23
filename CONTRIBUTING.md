@@ -30,7 +30,7 @@ Sfizz is liberally licensed and you can freely use it in any project under the t
 We provide a somewhat simple C and C++ API that covers our use cases within plugins mostly, and should be useful.
 The API is documented over at the [api] page.
 You can find example of using the C API in the `plugins/puredata` directory which contains sfizz's Pure Data external.
-You can find example of using the C++ API in the `plugins/sfizz2` directory which contains sfizz's other plugins.
+You can find example of using the C++ API in the `plugins/core` directory, which the CLAP and LV2 plugins use.
 In both cases sfizz is built in the plugins as a static library.
 The project [sfizz-render] illustrates how one might use sfizz as a shared library through a `make`- and `pkg-config`-based process.
 Other projects that bundle or use sfizz are:
@@ -115,7 +115,15 @@ git push --set-upstream origin my-new-contribution
 ### Adding files to the build system
 
 We use CMake for the build system.
-Each folder of `plugins/` has its `CMakeLists.txt`, with the list of its files.
+Each folder of `plugins/` has its `CMakeLists.txt`, with the list of its files:
+
+- `core`: the synth, and what all the plugins share
+- `platform`: settings, folders and dialogs of the system
+- `ui`: the user interface, with Visage
+- `clap`: the CLAP plugin, from which clap-wrapper makes the VST3 and AU plugins
+- `lv2`: the LV2 plugin and the window of its UI. The plugin and `core` stay compatible with C++17.
+- `puredata`: the Pure Data external
+
 The dependencies are in `cmake/SfizzUiDeps.cmake`.
 
 ### Coding style and guidelines

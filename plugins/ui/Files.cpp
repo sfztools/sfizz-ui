@@ -5,9 +5,9 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "Files.h"
-#include "plugin/Filesystem.h"
-#include "plugin/SfizzFileScan.h"
-#include "plugin/SfizzSettings.h"
+#include "../platform/Filesystem.h"
+#include "../platform/SfizzFileScan.h"
+#include "../platform/SfizzSettings.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>

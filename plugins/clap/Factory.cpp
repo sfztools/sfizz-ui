@@ -4,9 +4,9 @@
 // license. You should have receive a LICENSE.md file along with the code.
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
+#include "../core/PluginVersion.h"
 #include "ClapPlugin.h"
 #include "Ids.h"
-#include "PluginVersion.h"
 #include "PresetDiscovery.h"
 #include <clapwrapper/auv2.h>
 #include <clapwrapper/vst3.h>

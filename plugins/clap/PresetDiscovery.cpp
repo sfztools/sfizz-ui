@@ -5,8 +5,8 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "PresetDiscovery.h"
+#include "../platform/SfizzFileScan.h"
 #include "Ids.h"
-#include "plugin/SfizzFileScan.h"
 #include <absl/strings/match.h>
 #include <cstring>
 #include <memory>

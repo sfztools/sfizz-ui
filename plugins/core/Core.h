@@ -5,9 +5,9 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include "InstrumentDescription.h"
+#include "RMSFollower.h"
 #include "SpinMutex.h"
-#include "plugin/InstrumentDescription.h"
-#include "plugin/RMSFollower.h"
 #include <sfizz.h>
 #include <array>
 #include <atomic>

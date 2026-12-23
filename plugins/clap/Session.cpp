@@ -5,7 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "Session.h"
-#include "plugin/NativeHelpers.h"
+#include "../platform/NativeHelpers.h"
 #include <cstring>
 
 namespace sfizz2 {

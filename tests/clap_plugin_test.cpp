@@ -8,7 +8,7 @@
 // VST3 and AU plugins are made are tested here too.
 
 #include "clap/Format.h"
-#include "plugin/Filesystem.h"
+#include "platform/Filesystem.h"
 #include <clap/factory/preset-discovery.h>
 #include <algorithm>
 #include <atomic>

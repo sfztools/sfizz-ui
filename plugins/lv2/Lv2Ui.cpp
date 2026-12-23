@@ -4,10 +4,10 @@
 // license. You should have receive a LICENSE.md file along with the code.
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
+#include "../core/InstrumentDescription.h"
 #include "../ui/Editor.h"
 #include "Lv2Ids.h"
 #include "Ports.h"
-#include "plugin/InstrumentDescription.h"
 #include <lv2/atom/atom.h>
 #include <lv2/atom/forge.h>
 #include <lv2/atom/util.h>

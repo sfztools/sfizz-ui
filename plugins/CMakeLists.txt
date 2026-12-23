@@ -10,17 +10,28 @@ add_custom_target(generate_plugins_version
         "${PROJECT_BINARY_DIR}/PluginVersion.c"
 )
 add_library(plugins_version STATIC EXCLUDE_FROM_ALL
-    version/PluginVersion.h
+    core/PluginVersion.h
     "${PROJECT_BINARY_DIR}/PluginVersion.c"
 )
 add_library(plugins::version ALIAS plugins_version)
-target_include_directories(plugins_version PUBLIC version)
+target_include_directories(plugins_version PRIVATE core)
 add_dependencies(plugins_version generate_plugins_version)
 
-if(PLUGIN_LV2 OR SFIZZ_UI_BUILD_CLAP)
-    add_subdirectory(sfizz2)
-endif()
+# The LV2 plugin (not its UI) and what it uses stay compatible with C++17, for
+# the older toolchains of some devices
+set(SFIZZ2_LV2_CXX_STANDARD 17)
 
+add_subdirectory(core)
+if(SFIZZ_UI_BUILD_EDITOR)
+    add_subdirectory(platform)
+    add_subdirectory(ui)
+endif()
+if(SFIZZ_UI_BUILD_CLAP)
+    add_subdirectory(clap)
+endif()
+if(PLUGIN_LV2)
+    add_subdirectory(lv2)
+endif()
 if(PLUGIN_PUREDATA)
     add_subdirectory(puredata)
 endif()
