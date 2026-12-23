@@ -110,18 +110,20 @@ hmi:WidgetControl a lv2:Feature .
   @UI_LINK@
 
   opts:supportedOption param:sampleRate ;
-  opts:supportedOption bufsize:maxBlockLength, bufsize:nominalBlockLength ;
+  opts:supportedOption bufsize:maxBlockLength ;
 
   patch:writable <@SFIZZ1_URI@:sfzfile> ,
                  <@SFIZZ1_URI@:tuningfile> ;
-  patch:readable <@SFIZZ1_URI@:description> ;
+  patch:readable <@SFIZZ1_URI@:sfzfile> ,
+                 <@SFIZZ1_URI@:tuningfile> ,
+                 <@SFIZZ1_URI@:description> ;
 
   pg:mainOutput <@SFIZZ1_URI@#stereo_output> ;
 
   lv2:port [
     a lv2:InputPort, atom:AtomPort ;
     atom:bufferType atom:Sequence ;
-    atom:supports patch:Message, midi:MidiEvent, time:Position ;
+    atom:supports patch:Message, midi:MidiEvent, time:Position, <@SFIZZ2_URI@#OSCBlob> ;
     lv2:designation lv2:control ;
     lv2:index 0 ;
     lv2:symbol "control" ;
@@ -131,7 +133,8 @@ hmi:WidgetControl a lv2:Feature .
   ] , [
     a lv2:OutputPort, atom:AtomPort ;
     atom:bufferType atom:Sequence ;
-    atom:supports patch:Message ;
+    atom:supports patch:Message, <@SFIZZ2_URI@#OSCBlob>, <@SFIZZ2_URI@#AudioLevels>,
+                  <@SFIZZ2_URI@#KeysDown>, <@SFIZZ2_URI@#DescriptionPart> ;
     lv2:designation lv2:control ;
     lv2:index 1 ;
     lv2:symbol "automate" ;
@@ -375,9 +378,7 @@ hmi:WidgetControl a lv2:Feature .
     lv2:default 0 ;
     lv2:minimum 0 ;
     lv2:maximum 1 ;
-  ] ;
-
-  rdfs:seeAlso <controllers.ttl> .
+  ] .
 
 <@SFIZZ1_URI@-multi>
   a doap:Project, lv2:Plugin, lv2:InstrumentPlugin ;
@@ -406,18 +407,20 @@ hmi:WidgetControl a lv2:Feature .
   @UI_LINK@
 
   opts:supportedOption param:sampleRate ;
-  opts:supportedOption bufsize:maxBlockLength, bufsize:nominalBlockLength ;
+  opts:supportedOption bufsize:maxBlockLength ;
 
   patch:writable <@SFIZZ1_URI@:sfzfile> ,
                  <@SFIZZ1_URI@:tuningfile> ;
-  patch:readable <@SFIZZ1_URI@:description> ;
+  patch:readable <@SFIZZ1_URI@:sfzfile> ,
+                 <@SFIZZ1_URI@:tuningfile> ,
+                 <@SFIZZ1_URI@:description> ;
 
   pg:mainOutput <@SFIZZ1_URI@#stereo_output> ;
 
   lv2:port [
     a lv2:InputPort, atom:AtomPort ;
     atom:bufferType atom:Sequence ;
-    atom:supports patch:Message, midi:MidiEvent, time:Position ;
+    atom:supports patch:Message, midi:MidiEvent, time:Position, <@SFIZZ2_URI@#OSCBlob> ;
     lv2:designation lv2:control ;
     lv2:index 0 ;
     lv2:symbol "control" ;
@@ -427,7 +430,8 @@ hmi:WidgetControl a lv2:Feature .
   ] , [
     a lv2:OutputPort, atom:AtomPort ;
     atom:bufferType atom:Sequence ;
-    atom:supports patch:Message ;
+    atom:supports patch:Message, <@SFIZZ2_URI@#OSCBlob>, <@SFIZZ2_URI@#AudioLevels>,
+                  <@SFIZZ2_URI@#KeysDown>, <@SFIZZ2_URI@#DescriptionPart> ;
     lv2:designation lv2:control ;
     lv2:index 1 ;
     lv2:symbol "automate" ;
@@ -765,6 +769,4 @@ hmi:WidgetControl a lv2:Feature .
     lv2:default 0 ;
     lv2:minimum 0 ;
     lv2:maximum 1 ;
-  ] ;
-
-  rdfs:seeAlso <controllers.ttl> .
+  ] .

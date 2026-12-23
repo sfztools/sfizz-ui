@@ -699,6 +699,65 @@ int test_legacy_levels_keep_session(const Library& lib, const TempDir& dir)
     return 0;
 }
 
+int test_freewheeling(const Library& lib, const TempDir& dir)
+{
+    // An export waits while the worker loads an instrument, instead of being silent
+    std::string heavy;
+    for (int i = 0; i < 40000; ++i)
+        heavy += "<region> key=" + std::to_string(i % 128) + " lovel=" + std::to_string(1 + i % 127) + " hivel=" + std::to_string(1 + i % 127) + " sample=*saw\n";
+    heavy += "<region> key=60 sample=*sine\n";
+    const std::string sfz = dir.write("freewheeling.sfz", heavy);
+
+    InstanceConfig config;
+    config.threaded_worker = true;
+    Instance host(config);
+    CHECK(host.init(lib));
+    host.control(PORT_FREEWHEELING) = 1.0f;
+    host.set_sfz(sfz);
+    host.run(128);
+    CHECK(host.worker.wait_busy());
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    CHECK(host.worker.busy()); // otherwise the load was too fast for this test
+
+    host.note_on(0, 60);
+    host.run(128);
+    CHECK(host.rms(128) > 0.01);
+    CHECK(host.worker.wait_idle());
+    return 0;
+}
+
+int test_host_errors(const Library& lib, const TempDir& dir)
+{
+    Instance host;
+    CHECK(host.init(lib));
+
+    const int32_t size = 256;
+    const float bad_size = 256.0f;
+    const LV2_URID length = host.urid(LV2_BUF_SIZE__maxBlockLength);
+    const auto set = [&](LV2_Options_Context context, LV2_URID key, LV2_URID type, const void* value) {
+        const LV2_Options_Option options[] = {
+            { context, 0, key, sizeof(size), type, value },
+            { LV2_OPTIONS_INSTANCE, 0, 0, 0, 0, nullptr },
+        };
+        return host.options_iface->set(host.handle(), options);
+    };
+    CHECK(set(LV2_OPTIONS_INSTANCE, length, host.urid(LV2_ATOM__Int), &size) == LV2_OPTIONS_SUCCESS);
+    CHECK(set(LV2_OPTIONS_INSTANCE, length, host.urid(LV2_ATOM__Float), &bad_size) == LV2_OPTIONS_ERR_BAD_VALUE);
+    CHECK(set(LV2_OPTIONS_INSTANCE, host.urid("urn:unknown"), host.urid(LV2_ATOM__Int), &size) == LV2_OPTIONS_ERR_BAD_KEY);
+    CHECK(set(LV2_OPTIONS_PORT, length, host.urid(LV2_ATOM__Int), &size) == LV2_OPTIONS_ERR_BAD_SUBJECT);
+
+    // The host must know if the session is not entirely saved
+    load(host, SFIZZ2__sfzFile, dir.write("errors.sfz", "<region> sample=*sine volume_oncc20=-6 sw_last=24 sw_lokey=24 sw_hikey=25 sw_default=24\n"));
+    host.patch_set_number(host.urid(SFIZZ2_URI "#cc020"), 0.5f);
+    host.run(128);
+    for (const char* key : { SFIZZ2__sfzFile, SFIZZ2__lastKeyswitch, SFIZZ2_URI "#cc020" }) {
+        StateStore store;
+        store.failing_key = host.urid(key);
+        CHECK(store.save(host.state_iface, host.handle()) == LV2_STATE_ERR_NO_SPACE);
+    }
+    return 0;
+}
+
 int test_bypass(const Library& lib, const TempDir& dir)
 {
     // Key 60 only sounds once CC 20 is at least 64.
@@ -1296,7 +1355,7 @@ int test_sfizz1_state(const Library& lib, const TempDir& dir)
         StateStore session;
         const LV2_URID path = host.urid(LV2_ATOM__Path);
         session.set_path(host.urid(SFIZZ1__sfzFile), path, sfz);
-        session.set_path(host.urid(SFIZZ1__scalaFile), path, "/old/sfizz.lv2/Contents/Resources/DefaultScale.scl");
+        session.set_path(host.urid(SFIZZ1__scalaFile), path, sfizz1 ? "/old/sfizz.lv2/Contents/Resources/DefaultScale.scl" : "C:\\old\\sfizz.lv2\\Contents\\Resources\\DefaultScale.scl");
         session.set(host.urid(SFIZZ1_URI "#cc200"), host.urid(LV2_ATOM__Float), &cc, sizeof(cc));
         CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
         host.note_on(0, 60);
@@ -1354,6 +1413,8 @@ int main(int argc, char** argv)
         { "legacy levels", &test_legacy_levels },
         { "legacy levels in a restored session", &test_legacy_levels_restored_session },
         { "legacy levels keep the session", &test_legacy_levels_keep_session },
+        { "freewheeling", &test_freewheeling },
+        { "errors told to the host", &test_host_errors },
         { "bypass", &test_bypass },
         { "inline display", &test_inline_display },
         { "MOD HMI", &test_mod_hmi },

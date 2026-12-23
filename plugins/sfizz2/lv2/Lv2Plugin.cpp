@@ -45,7 +45,7 @@ namespace {
     constexpr float kDisplayPeriod = 1.0f / 15; // seconds between Inline Display redraws, at least
     constexpr float kHmiPeriod = 1.0f / 10; // seconds between MOD HMI updates, at least
     constexpr float kLevelsPeriod = 1.0f / 30; // seconds between updates of the UI, at least
-    constexpr uint32_t kUpdateHmi = 0x100; // work which is not for the core
+    constexpr uint32_t kUpdateHmi = Core::kFirstHostWork; // work which is not for the core
 
     struct Uris {
         LV2_URID atomBlank, atomBool, atomDouble, atomFloat, atomInt, atomLong, atomObject, atomPath, atomString, atomUrid;
@@ -97,13 +97,18 @@ namespace {
         uint32_t maxBlockSize = 0; // 0 if not given
     };
 
-    HostOptions readOptions(const Uris& uris, const LV2_Options_Option* options)
+    /// @return an LV2_Options_Status, with a flag for each kind of problem
+    uint32_t readOptions(const Uris& uris, const LV2_Options_Option* options, HostOptions& result)
     {
-        HostOptions result;
+        uint32_t status = LV2_OPTIONS_SUCCESS;
         for (const LV2_Options_Option* o = options; o && (o->key || o->value); ++o) {
-            if (!o->value)
-                continue;
-            if (o->key == uris.maxBlockLength && o->type == uris.atomInt)
+            if (o->context != LV2_OPTIONS_INSTANCE)
+                status |= LV2_OPTIONS_ERR_BAD_SUBJECT;
+            else if (o->key != uris.maxBlockLength && o->key != uris.sampleRate)
+                status |= LV2_OPTIONS_ERR_BAD_KEY;
+            else if (!o->value)
+                status |= LV2_OPTIONS_ERR_BAD_VALUE;
+            else if (o->key == uris.maxBlockLength && o->type == uris.atomInt)
                 result.maxBlockSize = std::max(0, *static_cast<const int32_t*>(o->value));
             else if (o->key == uris.sampleRate && o->type == uris.atomFloat)
                 result.sampleRate = *static_cast<const float*>(o->value);
@@ -111,8 +116,10 @@ namespace {
                 result.sampleRate = *static_cast<const double*>(o->value);
             else if (o->key == uris.sampleRate && o->type == uris.atomInt)
                 result.sampleRate = *static_cast<const int32_t*>(o->value);
+            else
+                status |= LV2_OPTIONS_ERR_BAD_VALUE;
         }
-        return result;
+        return status;
     }
 
     char* mallocCopy(const std::string& text)
@@ -203,7 +210,6 @@ namespace {
         double sampleRate_;
 
         // Audio thread
-        Transport transport_;
         bool sendDescription_ = false;
         bool sendStateChanged_ = false;
         bool sendFile_[kNumFiles] {};
@@ -255,13 +261,15 @@ namespace {
 
         Core::Options options;
         options.sampleRate = sampleRate;
-        options.maxBlockSize = readOptions(uris_, features.options).maxBlockSize;
+        HostOptions given;
+        readOptions(uris_, features.options, given); // with others which are not for us
+        options.maxBlockSize = given.maxBlockSize;
         options.channels = variant.channels;
         options.legacyLevels = variant.sfizz1;
         options.log = features.log != nullptr;
         options.midnamModel = midnamModel_;
         core_ = std::make_unique<Core>(*this, options);
-        unconnected_.resize(sfz::config::maxBlockSize);
+        unconnected_.resize(static_cast<size_t>(variant.channels) * sfz::config::maxBlockSize);
     }
 
     void Plugin::connectPort(uint32_t port, void* data)
@@ -293,7 +301,8 @@ namespace {
         lv2_atom_forge_set_buffer(&forge_, reinterpret_cast<uint8_t*>(out), out ? out->atom.size : 0);
         const bool outOpen = out && lv2_atom_forge_sequence_head(&forge_, &outFrame, 0);
 
-        core_->beginCycle();
+        // An export must not go on while an instrument loads
+        core_->beginCycle(core_->control(Control::Freewheeling) != 0.0f);
         const LV2_Atom_Event* event = in ? lv2_atom_sequence_begin(&in->body) : nullptr;
         uint32_t offset = 0;
         do {
@@ -308,7 +317,7 @@ namespace {
 
             float* outputs[kMaxChannels];
             for (int c = 0; c < variant_.channels; ++c)
-                outputs[c] = channels[c] ? channels[c] + offset : unconnected_.data();
+                outputs[c] = channels[c] ? channels[c] + offset : &unconnected_[static_cast<size_t>(c) * sfz::config::maxBlockSize];
             core_->render(outputs, block);
             offset = end;
         } while (offset < frames);
@@ -481,34 +490,33 @@ namespace {
             uris_.timeSpeed, &speed,
             0);
 
-        // Hosts can send only what changed: keep the other half of each pair.
+        // Hosts can send only what changed
+        Transport transport;
         double value;
-        if (readNumber(bar, value)) {
-            transport_.bar = static_cast<int>(value);
-            transport_.valid |= Transport::kPosition;
-        }
-        if (readNumber(barBeat, value)) {
-            transport_.barBeat = value;
-            transport_.valid |= Transport::kPosition;
-        }
-        if (readNumber(beatsPerBar, value) && value > 0.0) {
-            transport_.beatsPerBar = static_cast<int>(std::lround(value));
-            transport_.valid |= Transport::kSignature;
-        }
-        if (readNumber(beatUnit, value) && value >= 1.0) {
-            transport_.beatUnit = static_cast<int>(value);
-            transport_.valid |= Transport::kSignature;
-        }
+        const auto readInteger = [&](const LV2_Atom* atom, int min, int& result) {
+            constexpr double max = 1 << 30;
+            if (!readNumber(atom, value) || std::round(value) < min || value > max)
+                return false;
+            result = static_cast<int>(std::lround(value));
+            return true;
+        };
+        if (readInteger(bar, -(1 << 30), transport.bar))
+            transport.valid |= Transport::kBar;
+        if (readNumber(barBeat, transport.barBeat))
+            transport.valid |= Transport::kBarBeat;
+        if (readInteger(beatsPerBar, 1, transport.beatsPerBar))
+            transport.valid |= Transport::kBeatsPerBar;
+        if (readInteger(beatUnit, 1, transport.beatUnit))
+            transport.valid |= Transport::kBeatUnit;
         if (readNumber(beatsPerMinute, value) && value > 0.0) {
-            transport_.tempo = static_cast<float>(value);
-            transport_.valid |= Transport::kTempo;
+            transport.tempo = static_cast<float>(value);
+            transport.valid |= Transport::kTempo;
         }
         if (readNumber(speed, value)) {
-            transport_.playing = value > 0.0;
-            transport_.valid |= Transport::kSpeed;
+            transport.playing = value > 0.0;
+            transport.valid |= Transport::kPlaying;
         }
-        core_->transport(delay, transport_);
-        transport_.valid = 0;
+        core_->transport(delay, transport);
     }
 
     // --- Output events
@@ -730,10 +738,9 @@ namespace {
 
     LV2_Inline_Display_Image_Surface* Plugin::renderDisplay(uint32_t width, uint32_t height)
     {
-        static constexpr const char* labels[kNumFiles] = { "SFZ file", "Scala file", "KBM file" };
         const auto files = core_->files();
-        const std::string& scala = files[static_cast<uint32_t>(FileKind::Scala)].path;
-        const std::string& kbm = files[static_cast<uint32_t>(FileKind::Kbm)].path;
+        const std::string& scala = files[enumIndex(FileKind::Scala)].path;
+        const std::string& kbm = files[enumIndex(FileKind::Kbm)].path;
         const auto failed = std::find_if(files.begin(), files.end(), [](const auto& file) { return file.failed; });
 
         DisplayInfo info;
@@ -745,7 +752,7 @@ namespace {
             info.detail = "Bypassed";
         } else if (failed != files.end()) {
             info.tone = DisplayInfo::kError;
-            info.detail = std::string("Cannot load ") + labels[failed - files.begin()];
+            info.detail = std::string("Cannot load ") + fileKindName(kAllFiles[failed - files.begin()]);
         } else if (!scala.empty()) {
             info.detail = "Scala: " + fileStem(scala);
         } else if (!kbm.empty()) {
@@ -804,14 +811,15 @@ namespace {
 
     uint32_t Plugin::setOptions(const LV2_Options_Option* options)
     {
-        const HostOptions given = readOptions(uris_, options);
+        HostOptions given;
+        const uint32_t status = readOptions(uris_, options, given);
         if (given.maxBlockSize > 0)
             core_->setMaxBlockSize(given.maxBlockSize);
         if (given.sampleRate > 0.0 && given.sampleRate != sampleRate_) {
             sampleRate_ = given.sampleRate;
             core_->setSampleRate(sampleRate_);
         }
-        return LV2_OPTIONS_SUCCESS;
+        return status;
     }
 
     /// Converts the paths between the session and the machine
@@ -863,16 +871,22 @@ namespace {
         }
         if (state.lastKeyswitch >= 0) {
             const int32_t key = state.lastKeyswitch;
-            store(handle, properties_.lastKeyswitch, &key, sizeof(key), uris_.atomInt, flags);
+            const LV2_State_Status status = store(handle, properties_.lastKeyswitch, &key, sizeof(key), uris_.atomInt, flags);
+            if (status != LV2_STATE_SUCCESS)
+                return status;
         }
-        for (const auto& [cc, value] : state.controllers)
-            store(handle, properties_.controllers[cc], &value, sizeof(value), uris_.atomFloat, flags);
+        for (const auto& [cc, value] : state.controllers) {
+            const LV2_State_Status status = store(handle, properties_.controllers[cc], &value, sizeof(value), uris_.atomFloat, flags);
+            if (status != LV2_STATE_SUCCESS)
+                return status;
+        }
         return LV2_STATE_SUCCESS;
     }
 
     // sfizz 1 saved the paths of the default files, which were in its bundle.
-    bool isDefaultOfSfizz1(const std::string& path)
+    bool isDefaultOfSfizz1(std::string path)
     {
+        std::replace(path.begin(), path.end(), '\\', '/');
         for (const char* name : { "/Contents/Resources/DefaultInstrument.sfz", "/Contents/Resources/DefaultScale.scl" }) {
             const size_t size = std::strlen(name);
             if (path.size() >= size && path.compare(path.size() - size, size, name) == 0)

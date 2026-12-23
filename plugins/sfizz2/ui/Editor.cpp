@@ -286,7 +286,7 @@ namespace {
         {
             static constexpr const char* titles[kNumFiles] = { "Load SFZ file", "Load Scala file", "Load keyboard mapping" };
             static constexpr const char* extensions[kNumFiles] = { "sfz", "scl", "kbm" };
-            const auto index = static_cast<size_t>(kind);
+            const auto index = enumIndex(kind);
             openDialog(FileDialog::Kind::Open, titles[index], context_.host.file(kind), extensions[index],
                 [this, kind](const std::string& path) { context_.host.setFile(kind, path); });
         }

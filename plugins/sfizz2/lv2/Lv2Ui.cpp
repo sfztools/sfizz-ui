@@ -62,8 +62,8 @@ namespace {
         void beginEdit(ParamId param) override { touch(param, true); }
         void setValue(ParamId param, float value) override;
         void endEdit(ParamId param) override { touch(param, false); }
-        bool hasFile(FileKind kind) const override { return properties_.files[static_cast<size_t>(kind)] != 0; }
-        std::string file(FileKind kind) override { return files_[static_cast<size_t>(kind)]; }
+        bool hasFile(FileKind kind) const override { return properties_.files[enumIndex(kind)] != 0; }
+        std::string file(FileKind kind) override { return files_[enumIndex(kind)]; }
         void setFile(FileKind kind, const std::string& path) override;
         std::shared_ptr<const InstrumentDescription> description() override { return description_; }
         void note(int key, float velocity) override;
@@ -75,7 +75,7 @@ namespace {
         void levels(float* levels) override { std::copy_n(levels_, variant_.channels, levels); }
 
         // To the plugin
-        int portOf(Control control) const { return portOfControl_[static_cast<size_t>(control)]; }
+        int portOf(Control control) const { return portOfControl_[enumIndex(control)]; }
         void touch(ParamId param, bool grabbed);
         template <class F>
         void sendObject(LV2_URID type, F&& writeProperties);
@@ -149,7 +149,7 @@ namespace {
         std::fill(std::begin(portOfControl_), std::end(portOfControl_), -1);
         for (size_t i = 0; i < variant.ports.size(); ++i) {
             if (variant.ports[i].role == Port::ControlIn)
-                portOfControl_[static_cast<size_t>(variant.ports[i].control)] = static_cast<int>(i);
+                portOfControl_[enumIndex(variant.ports[i].control)] = static_cast<int>(i);
         }
         for (uint32_t i = 0; i < kNumControls; ++i)
             controls_[i] = controlSpec(static_cast<Control>(i)).fallback;
@@ -227,10 +227,10 @@ namespace {
 
     void Ui::setFile(FileKind kind, const std::string& path)
     {
-        const LV2_URID property = properties_.files[static_cast<size_t>(kind)];
+        const LV2_URID property = properties_.files[enumIndex(kind)];
         if (!property || path.size() >= kMaxPathSize)
             return;
-        files_[static_cast<size_t>(kind)] = path;
+        files_[enumIndex(kind)] = path;
         sendProperty(property, [&] { lv2_atom_forge_path(&forge_, path.c_str(), static_cast<uint32_t>(path.size())); });
     }
 

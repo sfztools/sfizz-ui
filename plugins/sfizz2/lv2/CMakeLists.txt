@@ -110,6 +110,10 @@ function(add_sfizz2_ttl PLUGIN_URI PLUGIN_NAME PLUGIN_COMMENT num_outputs)
     lv2:name \"${_name}\" .
 
 ")
+        set(_optional "")
+        if(_i GREATER 1)
+            set(_optional "        lv2:portProperty lv2:connectionOptional ;\n")
+        endif()
         foreach(_side Left Right)
             string(TOLOWER "${_side}" _designation)
             string(SUBSTRING "${_side}" 0 1 _letter)
@@ -121,7 +125,7 @@ function(add_sfizz2_ttl PLUGIN_URI PLUGIN_NAME PLUGIN_COMMENT num_outputs)
         lv2:shortName \"Out${_suffix} ${_letter}\" ;
         pg:group <${SFIZZ2_URI}#${_group}> ;
         lv2:designation pg:${_designation} ;
-")
+${_optional}")
             math(EXPR _port "${_port}+1")
         endforeach()
         if(_i EQUAL 1)

@@ -126,6 +126,7 @@ public:
         process.audio_outputs = buffers.data();
         process.audio_outputs_count = uint32_t(buffers.size());
         process.in_events = &in;
+        process.transport = transport;
         process.out_events = &outputEvents_;
         plugin->process(plugin, &process);
         events_.clear();
@@ -211,6 +212,7 @@ public:
     const clap_plugin_note_name* noteName = nullptr;
     const clap_plugin_preset_load* presetLoad = nullptr;
     const clap_plugin_render* render = nullptr;
+    const clap_event_transport* transport = nullptr; // for the next calls to `process`
     uint32_t numChannels = 0;
     std::vector<std::vector<float>> output;
 
@@ -533,6 +535,107 @@ bool testSessionWithLegacyLevels()
     return true;
 }
 
+bool testEmptyBuffer()
+{
+    // The events of a buffer without frames must not be lost
+    Host host(sfizz2::kClapFormat, kStereo);
+    CHECK(host.load(sineSfz()));
+    host.param(0, kVolume, -12.0);
+    host.param(0, kCC0 + 20, 0.5);
+    host.note(0, 60, 1.0);
+    host.process(0);
+    CHECK(host.value(kVolume) == -12.0);
+    CHECK(host.value(kCC0 + 20) == 0.5);
+    CHECK(host.process() > 0.001);
+    host.note(0, 60, 0.0);
+    host.process(0);
+    host.process(4096);
+    CHECK(host.process() < 1e-4);
+    return true;
+}
+
+bool testReset()
+{
+    Host host(sfizz2::kClapFormat, kStereo);
+    CHECK(host.load(writeFile("reset.sfz", "<region> sample=*sine ampeg_release=5\n")));
+    host.param(0, kCC0 + 20, 0.5);
+    host.note(0, 60, 1.0);
+    CHECK(host.process() > 0.01);
+    host.plugin->reset(host.plugin);
+    CHECK(host.process(2048) < 1e-3); // sfizz fades out quickly
+    CHECK(host.process() == 0.0);
+    CHECK(host.value(kCC0 + 20) == 0.5);
+    host.note(0, 60, 1.0);
+    CHECK(host.process() > 0.01);
+    return true;
+}
+
+bool testIdle()
+{
+    // The plugin looks for modified files every second, but only calls the host if there is one
+    Host host(sfizz2::kClapFormat, kStereo);
+    const std::string sfz = sineSfz();
+    CHECK(host.load(sfz));
+    host.settle();
+    host.callbackRequested = false;
+    const auto run = [&host] {
+        for (int i = 0; i < 24; ++i) // 4 seconds
+            host.process(8192);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    };
+    run();
+    CHECK(!host.callbackRequested);
+
+    std::ofstream(fs::u8path(sfz), std::ios::app) << "// modified\n";
+    fs::last_write_time(fs::u8path(sfz), fs::last_write_time(fs::u8path(sfz)) + std::chrono::seconds(2));
+    run();
+    CHECK(host.callbackRequested);
+    return true;
+}
+
+bool testTransport()
+{
+    // The region waits for the beginning of a bar of 4 beats, here half a second each
+    Host host(sfizz2::kClapFormat, kStereo);
+    CHECK(host.load(writeFile("sync.sfz", "<region> sample=*sine sync_beats=4 ampeg_attack=0\n")));
+
+    clap_event_transport transport {};
+    transport.header = { sizeof(transport), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_TRANSPORT, 0 };
+    transport.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_TIME_SIGNATURE | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | CLAP_TRANSPORT_IS_PLAYING;
+    transport.tempo = 120.0;
+    transport.tsig_num = 4;
+    transport.tsig_denom = 4;
+    host.transport = &transport;
+
+    // Two beats before the next bar. The second time, the song has a bar of 3 beats before.
+    for (const int barStart : { 4, 3 }) {
+        transport.song_pos_beats = CLAP_BEATTIME_FACTOR * (barStart + 2);
+        transport.bar_start = CLAP_BEATTIME_FACTOR * barStart;
+        const auto process = [&] {
+            const double rms = host.process(8000); // a third of a beat
+            transport.song_pos_beats += CLAP_BEATTIME_FACTOR / 3;
+            return rms;
+        };
+        process(); // sfizz starts from the position of the previous buffer
+        host.note(0, 69, 1.0);
+        int count = 0;
+        while (count < 10 && process() == 0.0)
+            ++count;
+        CHECK(count == 5);
+        host.plugin->reset(host.plugin);
+        host.process(8192);
+    }
+
+    // What the host sends must make sense
+    transport.tempo = 0.0;
+    host.process();
+    transport.tempo = std::nan("");
+    host.note(0, 69, 1.0);
+    host.process();
+    CHECK(std::isfinite(host.process()));
+    return true;
+}
+
 bool testFlushWithoutProcessing()
 {
     Host host(sfizz2::kClapFormat, kStereo, false);
@@ -712,6 +815,10 @@ int main()
         { "session", testSession },
         { "pedal in a session", testPedal },
         { "session with legacy levels", testSessionWithLegacyLevels },
+        { "empty buffer", testEmptyBuffer },
+        { "reset", testReset },
+        { "idle", testIdle },
+        { "transport", testTransport },
         { "missing file", testMissingFile },
         { "parameters without processing", testFlushWithoutProcessing },
         { "offline rendering", testOffline },

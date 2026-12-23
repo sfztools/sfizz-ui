@@ -122,6 +122,7 @@ private:
     double plainValue(const Parameter& parameter, double value) const;
     double hostValue(const Parameter& parameter, double value) const;
     double sessionValue(const Parameter& parameter, const Session& session) const;
+    void storeValues(Session& session) const;
     void setParameter(int delay, const Parameter& parameter, double value);
 
     /// What the user does in the UI, for the audio thread
@@ -144,8 +145,6 @@ private:
     void beginCycle(bool offline);
     void handleEvent(int delay, const clap_event_header* event);
     void handleTransport(int delay, const clap_event_transport* transport);
-    void applyStoredValues();
-    void runEmptyCycle();
     void instrumentChanged();
 
     const Format format_;
@@ -157,8 +156,6 @@ private:
     std::unique_ptr<std::atomic<float>[]> values_;
     // Controllers last set by a parameter of the host, not by a MIDI event
     std::atomic<bool> setByParameter_[128] {};
-    // Whether the audio thread must apply all of them again
-    std::atomic<bool> valuesChanged_ { false };
     std::atomic<bool> offline_ { false };
 
     struct NoteName {
@@ -167,7 +164,7 @@ private:
     };
     std::vector<NoteName> noteNames_; // main thread
 
-    std::vector<float> discardedOutput_; // for the ports without a buffer
+    std::vector<float> discardedOutputs_; // for the channels without a buffer
     std::unique_ptr<Core> core_;
     std::unique_ptr<Worker> worker_; // after the core, which it uses
 
