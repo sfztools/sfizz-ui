@@ -77,6 +77,7 @@ private:
     std::string status_;
     std::vector<float> levels_;
     std::vector<float> newLevels_;
+    std::vector<long long> clippingUntil_; // time of each channel, or 0
 };
 
 /// The controllers of the instrument, over its image

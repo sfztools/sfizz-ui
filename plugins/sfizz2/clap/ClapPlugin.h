@@ -114,6 +114,7 @@ private:
     size_t memory() override { return Core::memory(); }
     int channels() const override { return 2 * numOutputs_; }
     void levels(float* levels) override;
+    void takePeaks(float* peaks) override { core_->takePeaks(peaks); }
 
     // Host of the core
     bool scheduleWork(const void* data, uint32_t size) override;

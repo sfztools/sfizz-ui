@@ -642,12 +642,13 @@ namespace {
         if (framesSinceLevels_ < kLevelsPeriod * sampleRate_)
             return;
         framesSinceLevels_ = 0;
-        float levels[kMaxChannels];
+        float levels[2 * kMaxChannels];
         core_->levels(levels);
+        core_->takePeaks(levels + variant_.channels);
         writeEvent([&] {
             // `lv2_atom_forge_vector` does not tell when the values don't fit
             const LV2_Atom_Vector_Body vector { sizeof(float), uris_.atomFloat };
-            const uint32_t size = static_cast<uint32_t>(variant_.channels) * sizeof(float);
+            const uint32_t size = 2 * static_cast<uint32_t>(variant_.channels) * sizeof(float);
             return lv2_atom_forge_atom(&forge_, sizeof(vector) + size, uris_.audioLevels)
                 && lv2_atom_forge_raw(&forge_, &vector, sizeof(vector))
                 && lv2_atom_forge_write(&forge_, levels, size);

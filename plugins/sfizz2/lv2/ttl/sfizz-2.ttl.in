@@ -84,7 +84,7 @@ ardour:inlineMixerControl a lv2:PortProperty .
 <@SFIZZ2_URI@#AudioLevels>
     a rdfs:Class ;
     rdfs:label "Audio levels" ;
-    rdfs:comment "RMS level of each channel, in the layout of an atom:Vector of atom:Float" ;
+    rdfs:comment "RMS level of each channel, then the highest sample of each since the last message, in the layout of an atom:Vector of atom:Float" ;
     rdfs:subClassOf atom:Atom .
 
 <@SFIZZ2_URI@#KeysDown>

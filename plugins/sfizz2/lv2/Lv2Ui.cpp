@@ -74,6 +74,11 @@ namespace {
         size_t memory() override { return memory_; }
         int channels() const override { return variant_.channels; }
         void levels(float* levels) override { std::copy_n(levels_, variant_.channels, levels); }
+        void takePeaks(float* peaks) override
+        {
+            std::copy_n(peaks_, variant_.channels, peaks);
+            std::fill_n(peaks_, variant_.channels, 0.0f);
+        }
 
         // To the plugin
         int portOf(Control control) const { return portOfControl_[enumIndex(control)]; }
@@ -119,6 +124,7 @@ namespace {
         int voices_ = 0;
         size_t memory_ = 0;
         float levels_[kMaxChannels] {};
+        float peaks_[kMaxChannels] {}; // since the last time the UI took them
         Clock::time_point nextPoll_ {};
 
         EditorState editorState_;
@@ -342,9 +348,13 @@ namespace {
         } else if (atom.type == uris_.filesFailed && atom.size == sizeof(filesFailed_)) {
             std::memcpy(&filesFailed_, body, sizeof(filesFailed_));
         } else if (atom.type == uris_.audioLevels) {
-            const size_t size = static_cast<size_t>(variant_.channels) * sizeof(float);
-            if (atom.size >= sizeof(LV2_Atom_Vector_Body) + size)
-                std::memcpy(levels_, static_cast<const uint8_t*>(body) + sizeof(LV2_Atom_Vector_Body), size);
+            const auto channels = static_cast<size_t>(variant_.channels);
+            if (atom.size >= sizeof(LV2_Atom_Vector_Body) + 2 * channels * sizeof(float)) {
+                const auto* values = reinterpret_cast<const float*>(static_cast<const uint8_t*>(body) + sizeof(LV2_Atom_Vector_Body));
+                std::copy_n(values, channels, levels_);
+                for (size_t c = 0; c < channels; ++c)
+                    peaks_[c] = std::max(peaks_[c], values[channels + c]);
+            }
         }
     }
 

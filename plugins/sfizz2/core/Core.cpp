@@ -180,6 +180,7 @@ void Core::activate()
     std::lock_guard<SpinMutex> lock(synthMutex_);
     sfizz_all_sound_off(synth_);
     rms_.clear();
+    clearPeaks();
     noteNamesChanged_ = true;
     bypassGain_ = control(Control::Enabled);
     bypassSoundOff_ = false;
@@ -201,6 +202,7 @@ void Core::reset()
 {
     keysDown_[0] = keysDown_[1] = 0;
     rms_.clear();
+    clearPeaks();
     activeVoices_ = 0;
     resetPending_ = !synthMutex_.try_lock();
     if (!resetPending_) {
@@ -488,7 +490,39 @@ void Core::render(float* const* outputs, uint32_t frames)
     bypassLocked(outputs, frames);
 
     if (uiActive_)
-        rms_.process(const_cast<const float**>(outputs), frames, channels_);
+        measureLevels(outputs, frames);
+}
+
+void Core::measureLevels(float* const* outputs, uint32_t frames)
+{
+    rms_.process(const_cast<const float**>(outputs), frames, channels_);
+    for (int c = 0; c < channels_; ++c) {
+        float peak = 0.0f;
+        for (uint32_t i = 0; i < frames; ++i)
+            peak = std::max(peak, std::abs(outputs[c][i]));
+        // If the UI takes it meanwhile, it can only get the same peak again
+        if (peak > peaks_[c].load(std::memory_order_relaxed))
+            peaks_[c].store(peak, std::memory_order_relaxed);
+    }
+}
+
+void Core::takePeaks(float* peaks)
+{
+    for (int c = 0; c < channels_; ++c)
+        peaks[c] = peaks_[c].exchange(0.0f, std::memory_order_relaxed);
+}
+
+void Core::clearPeaks()
+{
+    for (std::atomic<float>& peak : peaks_)
+        peak.store(0.0f, std::memory_order_relaxed);
+}
+
+void Core::setUiActive(bool active)
+{
+    if (active && !uiActive_)
+        clearPeaks();
+    uiActive_ = active;
 }
 
 void Core::bypassLocked(float* const* outputs, uint32_t frames)

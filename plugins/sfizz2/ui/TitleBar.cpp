@@ -146,6 +146,7 @@ private:
 namespace {
 
     constexpr float kCountsRight = 144.0f; // from the right side of the window
+    constexpr int kClippingTime = 2000; // milliseconds shown after the last sample over 0 dB
 
     std::string count(unsigned number, const char* noun)
     {
@@ -424,6 +425,7 @@ OutputRow::OutputRow(Context& context)
     , pan_(context, { SliderSpec::Kind::Pan, paramOfController(10), "Pan", "MIDI pan of the instrument (CC 10), double-click to reset", 38, 58, 0.5f })
     , levels_(static_cast<size_t>(context.host.channels()))
     , newLevels_(levels_.size())
+    , clippingUntil_(levels_.size())
 {
     addChild(hd_.get());
     addChild(volume_);
@@ -453,8 +455,19 @@ void OutputRow::refresh()
     const std::string status = std::to_string(context_.host.voices()) + " / "
         + std::to_string(std::lround(context_.host.value(paramOf(Control::Polyphony)))) + " voices   "
         + (megabytes < 999.5 ? decimal(megabytes, 0) + " MB" : decimal(megabytes / 1000.0, 1) + " GB");
+    bool changed = false;
+    const long long now = visage::time::milliseconds();
+    context_.host.takePeaks(newLevels_.data());
+    for (size_t c = 0; c < clippingUntil_.size(); ++c) {
+        const bool clipping = clippingUntil_[c] != 0;
+        if (newLevels_[c] > 1.0f)
+            clippingUntil_[c] = now + kClippingTime;
+        else if (now >= clippingUntil_[c])
+            clippingUntil_[c] = 0;
+        changed = changed || clipping != (clippingUntil_[c] != 0);
+    }
     context_.host.levels(newLevels_.data());
-    if (status != status_ || newLevels_ != levels_) {
+    if (changed || status != status_ || newLevels_ != levels_) {
         status_ = status;
         levels_.swap(newLevels_);
         redraw();
@@ -484,12 +497,16 @@ void OutputRow::paint(Canvas& canvas)
     const float height = pitch < 7.0f ? std::max(1.0f, pitch - 1.0f) : 4.0f;
     const float left = w() - 110;
     float y = center - 0.5f * (pitch * count - (pitch - height));
-    for (float level : levels_) {
-        const float decibels = 20.0f * std::log10(std::max(level, 1e-5f));
+    for (size_t c = 0; c < levels_.size(); ++c) {
+        const float decibels = 20.0f * std::log10(std::max(levels_[c], 1e-5f));
         canvas.setColor(theme().meterTrack);
         canvas.fill(left, y, 90, height);
         canvas.setColor(theme().accent);
         canvas.fill(left, y, 90 * std::clamp(1.0f + decibels / 60.0f, 0.0f, 1.0f), height);
+        if (clippingUntil_[c] != 0) {
+            canvas.setColor(theme().clipping);
+            canvas.fill(left + 82, y, 8, height);
+        }
         y += pitch;
     }
 }
