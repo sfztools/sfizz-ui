@@ -390,8 +390,8 @@ private:
 OutputRow::OutputRow(Context& context)
     : Widget(context)
     , hd_(new HdButton(context))
-    , volume_(context, { SliderSpec::Kind::Volume, paramOfController(7), "Volume", "", 56, 64, 100.0f / 127.0f })
-    , pan_(context, { SliderSpec::Kind::Pan, paramOfController(10), "Pan", "", 34, 58, 0.5f })
+    , volume_(context, { SliderSpec::Kind::Volume, paramOfController(7), "Volume", "", 60, 64, 100.0f / 127.0f })
+    , pan_(context, { SliderSpec::Kind::Pan, paramOfController(10), "Pan", "", 38, 58, 0.5f })
     , levels_(static_cast<size_t>(context.host.channels()))
 {
     addChild(hd_.get());
@@ -424,8 +424,8 @@ void OutputRow::refresh()
 void OutputRow::layout()
 {
     hd_->place(20, 7, 34, 24);
-    volume_.place(83, 4, 209, 30);
-    pan_.place(314, 4, 172, 30);
+    volume_.place(79, 4, 213, 30);
+    pan_.place(310, 4, 176, 30);
 }
 
 void OutputRow::paint(Canvas& canvas)

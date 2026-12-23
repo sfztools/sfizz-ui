@@ -7,7 +7,7 @@
 AU, LV2, Pure Data and VST3 plugins using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
 Please check [our website] for more details, or [our wiki] for further information.
 
-![Screenshot](screenshot.png)
+<img src="screenshot.png" width="775" alt="The sfizz plugin with an organ: its controls, key switches and keyboard">
 
 ## Using sfizz
 

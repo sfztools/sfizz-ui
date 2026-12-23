@@ -616,7 +616,8 @@ void Slider::paint(Canvas& canvas)
 
     if (left > 0.0f) {
         canvas.setColor(theme().label);
-        drawText(canvas, elide(spec_.label, font(Weight::Regular, 13), left - 12), Weight::Regular, 13, Align::kRight,
+        // Some characters start a little before their place, and would be cut at the edge
+        drawText(canvas, elide(spec_.label, font(Weight::Regular, 13), left - 14), Weight::Regular, 13, Align::kRight,
             0, 0, left - 12, h());
     }
 
