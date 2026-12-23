@@ -8,7 +8,7 @@ This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, 
 
 | Requirement | Minimum Supported | Notes |
 | :--- | :--- | :--- |
-| **CMake** | **3.19+** (`3.21+` for `CMakePresets.json`) | |
+| **CMake** | **3.21+** | |
 | **C++ Standard** | **C++20** | For the UI, the rest is in C++17. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
 | **Linux** | | See the packages below. The UI needs a Vulkan driver to run. |
 | **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). The UI needs the Metal compiler. |
@@ -78,7 +78,7 @@ cmake --build --preset windows-x64-release --parallel
 | `PLUGIN_CLAP` | `ON` | Build CLAP plugin |
 | `PLUGIN_LV2` | `ON` | Build LV2 plugin |
 | `PLUGIN_LV2_UI` | `ON` | Build LV2 plugin UI |
-| `PLUGIN_LV2_MOD` | `OFF` | Build the LV2 plugin for MOD devices: only the stereo plugin, without the parameters of the controllers |
+| `PLUGIN_LV2_MOD` | `OFF` | Build the LV2 plugin for MOD devices: only the stereo plugin, without its UI and the parameters of the controllers |
 | `PLUGIN_PUREDATA` | `OFF` | Build PureData external |
 | `PLUGIN_VST3` | `ON` | Build VST3 plugin |
 | `SFIZZ_USE_SYSTEM_LV2` | `OFF` | Use system-installed LV2 headers instead of CPM |
@@ -99,6 +99,22 @@ cmake -S . -B build -G "Ninja Multi-Config" \
     -DPLUGIN_PUREDATA=OFF
 cmake --build build --config Release --parallel
 ```
+
+### Only the LV2 plugin, without a UI
+
+Such as for a MOD device. It needs neither X11 nor Visage:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DPLUGIN_CLAP=OFF -DPLUGIN_VST3=OFF -DPLUGIN_LV2_MOD=ON
+cmake --build build --parallel
+```
+
+### Installation
+
+On Linux and macOS, `cmake --install build --config Release` installs the plugins, and the
+target `uninstall` removes them. The folders can be changed with `CMAKE_INSTALL_PREFIX`,
+or `CLAP_PLUGIN_INSTALL_DIR`, `LV2_PLUGIN_INSTALL_DIR` and so on.
 
 ---
 

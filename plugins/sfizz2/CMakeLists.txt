@@ -5,11 +5,6 @@ add_library(sfizz2_core STATIC EXCLUDE_FROM_ALL
     core/SpinMutex.h
 )
 add_library(sfizz2::core ALIAS sfizz2_core)
-set_target_properties(sfizz2_core PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
-)
 target_link_libraries(sfizz2_core
     PUBLIC
         plugins::common
@@ -19,7 +14,7 @@ target_link_libraries(sfizz2_core
         sfizz::import
 )
 
-if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2_UI)
+if(SFIZZ_UI_BUILD_EDITOR)
     add_subdirectory(ui)
 endif()
 

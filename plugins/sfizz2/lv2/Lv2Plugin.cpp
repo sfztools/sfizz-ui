@@ -42,6 +42,8 @@
 namespace sfizz2 {
 namespace {
 
+    static_assert(kNumCCs == 512, "Update the parameters of the controllers in CMakeLists.txt");
+
     constexpr float kDisplayPeriod = 1.0f / 15; // seconds between Inline Display redraws, at least
     constexpr float kHmiPeriod = 1.0f / 10; // seconds between MOD HMI updates, at least
     constexpr float kLevelsPeriod = 1.0f / 30; // seconds between updates of the UI, at least

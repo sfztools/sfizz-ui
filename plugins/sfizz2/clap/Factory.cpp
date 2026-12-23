@@ -6,7 +6,7 @@
 
 #include "ClapPlugin.h"
 #include "Ids.h"
-#include "PluginGitBuildId.h"
+#include "PluginVersion.h"
 #include "PresetDiscovery.h"
 #include <clapwrapper/auv2.h>
 #include <clapwrapper/vst3.h>

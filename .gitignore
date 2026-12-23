@@ -19,9 +19,6 @@ compile_commands.json
 .cache/
 .cmake/
 
-clients/sfizz_jack
-clients/sfzprint
-
 *.sublime-*
 *.code-*
 .kak.tags.namecache

@@ -7,7 +7,7 @@
 #include "Desktop.h"
 #include "Files.h"
 #include "Panels.h"
-#include "PluginGitBuildId.h"
+#include "PluginVersion.h"
 #include "embedded/sfizz2_resources.h"
 #include <algorithm>
 #include <cmath>

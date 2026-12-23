@@ -70,17 +70,9 @@ See [BUILDING.md](BUILDING.md) for detailed build instructions and CMake presets
 
 ### Building sfizz from source
 
-For details on the dependencies and platform-specific information for building sfizz, please refer to the [build] page.
-Note that for development you will probably want all dependencies, which means using debian's lingo:
-
-- `cmake`
-- `g++` or `clang++`
-- `clang-format`
-- `libjack-jackd2-dev`
-- `libsndfile-dev`
-
-We also recommend building [benchmark] from source and installing it as a static library.
-You will also want to configure using the `-DSFIZZ_TESTS=ON` flag and `-DSFIZZ_BENCHMARKS=ON` flag to be able to run the tests and possibly the micro-benchmarks.
+[BUILDING.md](BUILDING.md) lists the packages that the plugins need.
+The library and its tests, benchmarks and tools are in the [sfizz](https://github.com/sfztools/sfizz) repository.
+To try your changes of the library in the plugins, configure them with `-DCPM_sfizz_SOURCE=/path/to/sfizz`.
 
 ### Forking and creating pull requests
 
@@ -89,14 +81,14 @@ We mostly avoid directly committing to the `develop` branch and go through pull 
 Try to have public and private discussion about development, and if such discussion happen on IRC or Discord, try to sum them up in a pull request or an issue that we can then refer to.
 Obviously, light technical questions can be asked freely in private, but the goal is to open the discussion for everyone to see.
 
-To start contributing, we encourage you to fork the main sfizz repository on your personal account and clone it locally on your machine
+To start contributing, we encourage you to fork this repository on your personal account and clone it locally on your machine
 In the clone of your fork, and add the `sfztools` repository as a remote as follows
 ```bash
 # Clone your own fork in a specific directory
-git clone https://github.com/MY_GITHUB_NAME/sfizz.git sfizz-fork
-cd sfizz-fork
+git clone https://github.com/MY_GITHUB_NAME/sfizz-ui.git sfizz-ui-fork
+cd sfizz-ui-fork
 # Add the upstream sfztools remote
-git remote add upstream https://github.com/sfztools/sfizz.git
+git remote add upstream https://github.com/sfztools/sfizz-ui.git
 ```
 Once done, the contribution process is as follows:
 
@@ -123,23 +115,21 @@ git push --set-upstream origin my-new-contribution
 ### Adding files to the build system
 
 We use CMake for the build system.
-For the main sfizz library, the main file is `src/CMakeLists.txt`.
-In particular if you add a new `.cpp` file to sfizz, you should add it to the `SFIZZ_SOURCES` list in this file so it gets compiled and linked with the rest of the library.
+Each folder of `plugins/` has its `CMakeLists.txt`, with the list of its files.
+The dependencies are in `cmake/SfizzUiDeps.cmake`.
 
 ### Coding style and guidelines
 
-We have continuous integration targets down to gcc 4.9, so the code has to be fully C++11 compliant.
-Sadly this means some bonuses from C++14 are not available, although `absl` compensates many things from a standard library point of view.
+[BUILDING.md](BUILDING.md) gives the C++ standard and the compilers that we support.
 All modern C++ guidelines apply, as well as rules related to audio programming:
 
 - Raw pointers are non-owning observers; use `unique_ptr` and `shared_ptr` for owning references, and `absl::optional` for nullable/optional/maybe values returned from functions.
 - Use move semantics when appropriate.
 - Try to use [RAII] wrappers and write them if necessary.
-- Avoid allocating memory, calling functions that throw, using system calls, or any launching any blocking operation in the audio thread; for sfizz, that means anything that is called at some point from `Synth::renderBlock` and `Synth::noteOn`, `noteOff`, ... and all midi events.
-- We have a helper class that helps us to track allocation in the form of the `sfz::Buffer` class and the `sfz::AudioBuffer` class, so use it for heap memory in lieu of naked `new` or `unique_ptr<T[]>` when relevant.
+- Avoid allocating memory, calling functions that throw, using system calls, or any launching any blocking operation in the audio thread; for sfizz, that means anything that the plugins call when they process the audio and the events.
 - Most things in the [CppCoreGuidelines] are good to take, although be careful as many proposed things may break the *no allocation* rule.
 
-We also have a `clang-tidy` CI step that may annoy you from time to time.
+You can check the code of the plugins with `scripts/run_clang_tidy.sh`.
 
 We have a `clang-format` coding style in that is loosely based on the WebKit style.
 We encourage you to use it, as well as `git-clang-format` to format your PR.
@@ -155,49 +145,18 @@ All these rules are subject to change upon discussion and integration.
 
 ### Testing your changes
 
-To build and run the tests, you need to have configured sfizz with the `-DSFIZZ_TESTS=ON` flag.
-You can then use the `make sfizz_tests` command from your build directory.
-The tests are located in `tests/sfizz_tests` from the same build directory.
+To build the tests, configure with the `-DSFIZZ_UI_TESTS=ON` option, and run them with `ctest` in the build directory.
+[tests/README.md](tests/README.md) describes them.
+If you write anything testable, we encourage you to write the tests.
 
-Note that these tests mostly cover the parsing and observable invariants of sfizz, as well as all helper methods as much as possible.
-The processing and rendering is usually harder to test as it produces alot of data.
-We are in the process of making a testing platform using rendered wave files, but it is not yet here.
-If you write anything testable however, we encourage you to write the tests.
-We use the [Catch] library for testing, and you can check out the files in `tests/` for examples on how to add some.
-
-To actually try your changes, you can use the `clients/sfizz_jack` client to instantiate a JACK application, or use `jalv` for a similar purpose by launching from your build directory
+To actually try your changes in a host, you can make it look for the plugins in your build directory, such as
 ```bash
-env LV2_PATH=$PWD jalv.gtk3 http://sfztools.github.io/sfizz
-```
-Similarly, you can launch e.g. Ardour with suitable reference to your version of the sfizz LV2 plugin with
-```bash
-env LV2_PATH=$PWD Ardour6
+env LV2_PATH=$PWD jalv.gtk3 https://sfztools.github.io/plugins/sfizz-2
+env CLAP_PATH=$PWD reaper
 ```
 
-### Running micro-benchmarks
-
-For micro-optimization purposes we have a number of benchmarks written in `benchmarks/`, build against the [benchmark] library.
-If you wonder about the performance of something, feel free to write some too and add them to the build system.
-We tend to name the benchmarks with the `bm_` prefix.
-It can be as simple as adding a line
-```cmake
-sfizz_add_benchmark(bm_wavfile BM_wavfile.cpp)
-```
-to the `benchmarks/CMakeLists.txt` file but you might need to link to other libraries depending on what you are benchmarking.
-The `CMakeLists.txt` file contains example that you can copy and try.
-
-### Running in-use benchmarks
-
-We have logging facilities for the processing inside of sfizz, that we use to track how the additions impact the rendering speed.
-For now the usage is a bit hand-made, as it requires the [sfizz-render] program and manually pre-loading the development `.so` library.
-The logger outputs CSV files for the rendering and file-loading processes.
-The file `scripts/performance_report.py` is made to process and produce a nice interactive report from this data.
-
-[build]: https://sfztools.github.io/sfizz/development/build/
-[benchmark]: https://github.com/google/benchmark
 [sfizz-render]: https://github.com/sfztools/sfizz-render
 [GOVERNANCE]: GOVERNANCE.md
 [api]: https://sfztools.github.io/sfizz/api/
 [RAII]: https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#S-resource
 [CppCoreGuidelines]: https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines
-[Catch]: https://github.com/catchorg/Catch2
