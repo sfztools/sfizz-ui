@@ -39,11 +39,14 @@ public:
     /// To be called regularly. Calls the function given to the constructor.
     /// @return false when the dialog is closed
     bool update();
+    /// Once closed: whether the system has no such dialog
+    bool unavailable() const { return unavailable_; }
 
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     std::function<void(const std::string&)> done_;
+    bool unavailable_ = false;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

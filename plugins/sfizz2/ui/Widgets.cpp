@@ -136,7 +136,15 @@ void Widget::mouseMove(const MouseEvent& event)
 void Widget::drawText(Canvas& canvas, const std::string& text, Weight weight, float size, Align align,
     float x, float y, float width, float height) const
 {
-    canvas.text(text, font(weight, size, dpiScale() * context_.zoom), align, x, y, width, height);
+    // Characters are only sharp when they start on a pixel, which is not the case
+    // of a text aligned to the right or centered
+    const float scale = canvas.state()->scale;
+    const Font textFont = font(weight, size, scale);
+    const float free = width - textWidth(text, textFont);
+    const float start = x + (align == Align::kLeft ? 0.0f : align == Align::kRight ? free
+                                                                                   : free * 0.5f);
+    const auto snap = [scale](float position) { return std::round(position * scale) / scale; };
+    canvas.text(text, textFont, align, x + snap(start) - start, snap(y), width, height);
 }
 
 void Widget::drawIcon(Canvas& canvas, const Icon& icon, float x, float y, float thickness) const
@@ -459,10 +467,10 @@ TextField::TextField(Context& context)
     setSelectOnFocus(true);
 }
 
-void TextField::place(float x, float y, float width, float height)
+void TextField::place(float x, float y, float width, float height, float margin)
 {
     const float zoom = context_.zoom;
-    setMargin(8 * zoom, 0);
+    setMargin(margin * zoom, 0);
     setBounds(x * zoom, y * zoom, width * zoom, height * zoom);
 }
 
@@ -487,76 +495,36 @@ namespace {
         return text;
     }
 
-    // Popup to type an exact value
-    class ValuePopup final : public Popup {
-    public:
-        ValuePopup(Context& context, Slider& slider)
-            : Popup(context)
-            , slider_(slider)
-            , field_(context)
-        {
-            addChild(field_);
-            field_.onEnterKey() += [this] { context_.overlay->close(); };
-            field_.onEscapeKey() += [this] { context_.overlay->close(true); };
-            field_.onTextChange() += [this] { edited_ = true; };
-        }
-
-        static float widthFor(const Slider& slider) { return slider.canBeHighResolution() ? 120.0f : 104.0f; }
-
-        void opened() override
-        {
-            field_.begin(slider_.valueText(false));
-            edited_ = false;
-        }
-
-        void closing(bool cancelled) override
-        {
-            if (!cancelled)
-                apply();
-        }
-
-    private:
-        void apply()
-        {
-            if (edited_)
-                slider_.commit(field_.text().toUtf8());
-            edited_ = false;
-        }
-
-        void layout() override { field_.place(8, 8, 64, 26); }
-
-        void paint(Canvas& canvas) override
-        {
-            paintBackground(canvas);
-            const float left = 78.0f;
-            const bool toggle = slider_.canBeHighResolution();
-            const bool on = toggle && slider_.highResolution();
-            if (toggle) {
-                canvas.setColor(on ? theme().accent : theme().fieldHovered);
-                canvas.fill(left, 8, w() - left - 8, 26);
-            }
-            canvas.setColor(on ? theme().background : toggle ? theme().label
-                                                             : theme().popupLabel);
-            drawText(canvas, toggle ? "HD" : slider_.unit(), toggle ? Weight::Medium : Weight::Regular, 12, Align::kCenter,
-                left, 8, w() - left - 8, 26);
-        }
-
-        void mouseDown(const MouseEvent& event) override
-        {
-            if (slider_.canBeHighResolution() && at(event).x >= 78.0f) {
-                apply();
-                slider_.setHighResolution(!slider_.highResolution());
-            }
-            opened();
-            redraw();
-        }
-
-        Slider& slider_;
-        TextField field_;
-        bool edited_ = false;
-    };
-
 } // namespace
+
+/// Field to type a value. It closes when it loses the focus.
+class Slider::ValueField final : public TextField {
+public:
+    ValueField(Context& context, Slider& slider)
+        : TextField(context)
+        , slider_(slider)
+    {
+        onEnterKey() += [this] { slider_.stopEditing(false); };
+        onEscapeKey() += [this] { slider_.stopEditing(true); };
+        onFocusChange() += [this](bool focused, bool) {
+            if (!focused)
+                slider_.stopEditing(false);
+        };
+    }
+
+    bool keyPress(const visage::KeyEvent& event) override
+    {
+        if (event.keyCode() != visage::KeyCode::Tab)
+            return TextField::keyPress(event);
+        slider_.stopEditing(false);
+        if (slider_.onEditOther)
+            slider_.onEditOther(event.isShiftDown() ? -1 : 1);
+        return true;
+    }
+
+private:
+    Slider& slider_;
+};
 
 Slider::Slider(Context& context, SliderSpec spec)
     : Widget(context)
@@ -567,6 +535,7 @@ Slider::Slider(Context& context, SliderSpec spec)
 
 Slider::~Slider()
 {
+    editing_ = false; // removing the field takes its focus away
     if (dragging_)
         context_.host.endEdit(spec_.param);
 }
@@ -592,25 +561,6 @@ bool Slider::highResolution() const
     return canBeHighResolution() && context_.state.highResolution.test(static_cast<size_t>(controllerOf(spec_.param)));
 }
 
-void Slider::setHighResolution(bool enabled)
-{
-    context_.state.highResolution.set(static_cast<size_t>(controllerOf(spec_.param)), enabled);
-    redraw();
-}
-
-const char* Slider::unit() const
-{
-    switch (spec_.kind) {
-    case Kind::Volume:
-        return "dB";
-    case Kind::Pan:
-    case Kind::Percent:
-        return "%";
-    default:
-        return "";
-    }
-}
-
 std::string Slider::valueText(bool withUnit) const
 {
     switch (spec_.kind) {
@@ -620,7 +570,9 @@ std::string Slider::valueText(bool withUnit) const
         return withUnit ? text + " dB" : text;
     }
     case Kind::Pan: {
-        const long pan = std::lround((value_ - 0.5f) * 200.0f);
+        // The center is 64 in MIDI, which is not quite the middle
+        const bool center = std::abs(value_ - 64.0f / 127.0f) < 1e-4f;
+        const long pan = center ? 0 : std::lround((value_ - 0.5f) * 200.0f);
         if (!withUnit)
             return std::to_string(pan);
         return pan == 0 ? "Center" : std::to_string(std::abs(pan)) + (pan < 0 ? "% L" : "% R");
@@ -643,7 +595,8 @@ void Slider::commit(const std::string& text)
         commitValue(std::pow(10.0f, number / 40.0f));
         break;
     case Kind::Pan:
-        commitValue(0.5f + number / 200.0f);
+        // Either negative or followed by L, as it is shown
+        commitValue(0.5f + (text.find_first_of("lL") != std::string::npos ? -std::abs(number) : number) / 200.0f);
         break;
     case Kind::Percent:
         commitValue(number / 100.0f);
@@ -693,6 +646,8 @@ void Slider::paint(Canvas& canvas)
     canvas.setColor(active ? theme().sliderHandleHovered : theme().sliderHandle);
     canvas.fill(position - 2, top + 2 - handle * 0.5f, 4, handle);
 
+    if (editing_)
+        return;
     canvas.setColor(active ? theme().valueHovered : theme().text);
     drawText(canvas, valueText(true), Weight::Medium, 13, Align::kLeft, left + width + 12, 0, spec_.valueWidth, h());
 }
@@ -701,7 +656,10 @@ void Slider::mouseDown(const MouseEvent& event)
 {
     const Point point = at(event);
     if (event.shouldTriggerPopup()) {
-        openPopup();
+        if (canBeHighResolution()) {
+            context_.state.highResolution.flip(static_cast<size_t>(controllerOf(spec_.param)));
+            redraw();
+        }
         return;
     }
     if (!event.isLeftButton() || dragging_)
@@ -711,8 +669,7 @@ void Slider::mouseDown(const MouseEvent& event)
         return;
     }
     if (point.x >= spec_.labelWidth + trackWidth() + 8) {
-        if (canBeHighResolution())
-            setHighResolution(!highResolution());
+        editValue();
         return;
     }
     if (point.x < spec_.labelWidth - 8)
@@ -765,9 +722,40 @@ void Slider::commitValue(float value)
     context_.host.endEdit(spec_.param);
 }
 
-void Slider::openPopup()
+void Slider::layout()
 {
-    context_.overlay->openAt(std::make_unique<ValuePopup>(context_, *this), *this, ValuePopup::widthFor(*this), 42, true);
+    // The text of the field is at the same place as the value
+    constexpr float margin = 6.0f;
+    const float left = std::round(spec_.labelWidth + trackWidth() + 12 - margin);
+    if (field_)
+        field_->place(left, std::round((h() - 22) * 0.5f), w() - left, 22, margin);
+}
+
+void Slider::editValue()
+{
+    if (editing_)
+        return;
+    if (!field_) {
+        field_ = std::make_unique<ValueField>(context_, *this);
+        addChild(field_.get());
+        layout();
+    }
+    editing_ = true;
+    field_->setVisible(true);
+    field_->begin(valueText(false));
+    redraw();
+}
+
+void Slider::stopEditing(bool cancelled)
+{
+    if (!editing_)
+        return;
+    editing_ = false; // first, since hiding the field takes its focus away
+    const std::string text = field_->text().toUtf8();
+    field_->setVisible(false);
+    if (!cancelled && text != valueText(false))
+        commit(text);
+    redraw();
 }
 
 } // namespace sfizz2

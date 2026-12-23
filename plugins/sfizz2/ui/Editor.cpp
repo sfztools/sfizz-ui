@@ -60,6 +60,32 @@ namespace {
         std::string text_;
     };
 
+    /// Closes with a click or Escape
+    class Message final : public Popup {
+    public:
+        Message(Context& context, std::vector<std::string> lines)
+            : Popup(context)
+            , lines_(std::move(lines))
+        {
+        }
+        static float heightFor(size_t numLines) { return static_cast<float>(numLines) * 20.0f + 28.0f; }
+
+    private:
+        void paint(Canvas& canvas) override
+        {
+            paintBackground(canvas);
+            float y = 14;
+            for (const std::string& line : lines_) {
+                canvas.setColor(&line == &lines_.front() ? theme().text : theme().popupLabel);
+                drawText(canvas, line, &line == &lines_.front() ? Weight::Medium : Weight::Regular, 13, Align::kCenter, 0, y, w(), 20);
+                y += 20;
+            }
+        }
+        void mouseDown(const MouseEvent&) override { context_.overlay->close(); }
+
+        const std::vector<std::string> lines_;
+    };
+
     /// Everything in the window
     class Root final : public visage::Frame, private visage::EventTimer {
     public:
@@ -146,8 +172,11 @@ namespace {
                 const bool open = dialog_->update();
                 if (alive.expired())
                     return;
-                if (!open)
+                if (!open) {
+                    if (dialog_->unavailable())
+                        showMessage({ "There is no file dialog on this system.", "Install xdg-desktop-portal, zenity or kdialog,", "or drop a file on this window." });
                     dialog_.reset();
+                }
             }
             refresh();
         }
@@ -202,6 +231,14 @@ namespace {
             palette_.setColor(TextEditor::TextEditorCaret, visage::Color(theme.text));
             palette_.setColor(TextEditor::TextEditorSelection, visage::Color(theme.popupBorder));
             palette_.setValue(TextEditor::TextEditorRounding, 0.0f);
+        }
+
+        void showMessage(std::vector<std::string> lines)
+        {
+            const float width = 320.0f;
+            const float height = Message::heightFor(lines.size());
+            overlay_.open(std::make_unique<Message>(context_, std::move(lines)),
+                std::round((overlay_.w() - width) * 0.5f), std::round((overlay_.h() - height) * 0.4f), width, height);
         }
 
         // --- Actions

@@ -84,6 +84,7 @@ jobs:
         packages=(
           libabsl-dev
           libcairo2-dev
+          libdbus-1-dev
           libfontconfig1-dev
           libjack-jackd2-dev
           libpango1.0-dev

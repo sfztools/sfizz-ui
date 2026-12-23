@@ -12,6 +12,9 @@
 #include <shellapi.h>
 #include <shobjidl.h>
 #elif !defined(__APPLE__)
+#if defined(SFIZZ2_HAS_PORTAL)
+#include "Portal.h"
+#endif
 #include <cerrno>
 #include <csignal>
 #include <cstring>
@@ -197,10 +200,16 @@ namespace {
         return error ? -1 : pid;
     }
 
-    void waitFor(pid_t pid)
+    /// @return the exit code, or -1
+    int waitFor(pid_t pid)
     {
-        while (waitpid(pid, nullptr, 0) == -1 && errno == EINTR) { }
+        int status = -1;
+        pid_t result;
+        while ((result = waitpid(pid, &status, 0)) == -1 && errno == EINTR) { }
+        return result == pid && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     }
+
+    constexpr int kNoDialog = 127; // exit code of the script below
 
     /// Without waiting for the program which the script starts
     void runDetached(const char* script, const std::string& argument)
@@ -213,6 +222,11 @@ namespace {
 } // namespace
 
 struct FileDialog::Impl {
+    Request request;
+#if defined(SFIZZ2_HAS_PORTAL)
+    std::unique_ptr<PortalDialog> portal;
+#endif
+    // Script which runs a program, if there is no portal
     pid_t pid = -1;
     int output = -1;
     std::string text;
@@ -226,10 +240,23 @@ struct FileDialog::Impl {
             waitFor(pid);
         }
     }
+
+    void runScript();
 };
 
 FileDialog::FileDialog(const Request& request, std::function<void(const std::string&)> done)
-    : done_(std::move(done))
+    : impl_(std::make_unique<Impl>())
+    , done_(std::move(done))
+{
+    impl_->request = request;
+#if defined(SFIZZ2_HAS_PORTAL)
+    impl_->portal = std::make_unique<PortalDialog>(request);
+#else
+    impl_->runScript();
+#endif
+}
+
+void FileDialog::Impl::runScript()
 {
     // Arguments: kind, title, folder, extension
     static constexpr const char* script = R"sh(
@@ -251,19 +278,40 @@ elif command -v kdialog >/dev/null 2>&1; then
         *) exec kdialog --title "$title" --getopenfilename "$folder" "$pattern" ;;
     esac
 fi
+exit 127
 )sh";
     const char* kind = request.kind == Kind::Folder ? "folder" : request.kind == Kind::Save ? "save"
                                                                                             : "open";
-    impl_ = std::make_unique<Impl>();
-    impl_->pid = runShell(script, { kind, request.title, request.folder, request.extension }, &impl_->output);
+    pid = runShell(script, { kind, request.title, request.folder, request.extension }, &output);
 }
 
 FileDialog::~FileDialog() = default;
 
 bool FileDialog::update()
 {
-    if (!impl_ || impl_->pid <= 0)
+    if (!impl_)
         return false;
+
+#if defined(SFIZZ2_HAS_PORTAL)
+    if (impl_->portal) {
+        const PortalDialog::State state = impl_->portal->update();
+        if (state == PortalDialog::State::Open)
+            return true;
+        if (state == PortalDialog::State::Closed) {
+            const std::string path = impl_->portal->path();
+            impl_.reset();
+            if (!path.empty())
+                done_(path);
+            return false;
+        }
+        impl_->portal.reset();
+        impl_->runScript();
+    }
+#endif
+    if (impl_->pid <= 0) {
+        unavailable_ = true;
+        return false;
+    }
 
     char buffer[1024];
     ssize_t count;
@@ -273,7 +321,7 @@ bool FileDialog::update()
         return true;
 
     // The dialog is closed
-    waitFor(impl_->pid);
+    unavailable_ = waitFor(impl_->pid) == kNoDialog;
     impl_->pid = -1;
     std::string path = std::move(impl_->text);
     impl_.reset();

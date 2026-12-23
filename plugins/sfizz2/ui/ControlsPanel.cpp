@@ -93,7 +93,6 @@ void ControlsPanel::instrumentChanged()
     instrument_ = context_.instrument;
     const InstrumentDescription& instrument = *instrument_;
 
-    context_.overlay->close(true); // it may refer to a slider
     sliders_.clear();
     std::vector<int> controllers;
     for (int cc = 0; cc < kNumCCs; ++cc) {
@@ -111,10 +110,11 @@ void ControlsPanel::instrumentChanged()
                                                                   label.empty() ? number : label,
                                                                   label.empty() ? number : label + " (" + number + ")",
                                                                   few ? 84.0f : 78.0f,
-                                                                  48.0f,
+                                                                  56.0f,
                                                                   std::clamp(instrument.ccDefault[index], 0.0f, 1.0f),
                                                               }));
         addChild(sliders_.back().get());
+        sliders_.back()->onEditOther = [this, i = sliders_.size() - 1](int step) { editValue(static_cast<int>(i) + step); };
     }
 
     if (previousImage != joinPath(instrument.rootPath, instrument.image_controls + "\n" + instrument.image)) {
@@ -130,6 +130,18 @@ void ControlsPanel::instrumentChanged()
 
     scroller_ = {};
     layout();
+    redraw();
+}
+
+void ControlsPanel::editValue(int index)
+{
+    if (index < 0 || index >= static_cast<int>(sliders_.size()))
+        return;
+    Slider& slider = *sliders_[static_cast<size_t>(index)];
+    const float top = slider.y() / context_.zoom + scroller_.position();
+    scroller_.show(top - 4, top + slider.h() + 4);
+    layout();
+    slider.editValue();
     redraw();
 }
 
@@ -151,7 +163,7 @@ void ControlsPanel::layout()
     const float width = (w() - 40 - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
     for (size_t i = 0; i < sliders_.size(); ++i) {
         const auto [line, column] = std::div(static_cast<int>(i), columns);
-        sliders_[i]->place(20 + static_cast<float>(column) * (width + gap), top + static_cast<float>(line) * row, width, row);
+        sliders_[i]->place(20 + static_cast<float>(column) * (width + gap), top + static_cast<float>(line) * row, width + 8, row);
         sliders_[i]->wheelEnabled = !scroller_.needed();
     }
 }

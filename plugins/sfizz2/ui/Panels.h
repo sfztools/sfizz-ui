@@ -96,6 +96,7 @@ protected:
 private:
     struct Background;
     void instrumentChanged();
+    void editValue(int index);
 
     std::shared_ptr<const InstrumentDescription> instrument_;
     std::vector<std::unique_ptr<Slider>> sliders_;

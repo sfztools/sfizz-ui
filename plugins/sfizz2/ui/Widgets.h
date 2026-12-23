@@ -249,7 +249,7 @@ protected:
 class TextField : public visage::TextEditor {
 public:
     explicit TextField(Context& context);
-    void place(float x, float y, float width, float height);
+    void place(float x, float y, float width, float height, float margin = 8);
     void begin(const std::string& text);
 
 private:
@@ -280,32 +280,39 @@ public:
     std::string tooltip() override;
     void refresh() override;
 
-    float value() const { return value_; }
-    bool highResolution() const;
-    void setHighResolution(bool enabled);
-    bool canBeHighResolution() const { return spec_.kind == SliderSpec::Kind::Controller; }
-    const char* unit() const;
-    std::string valueText(bool withUnit) const;
-    /// Set the value from a text without unit
-    void commit(const std::string& text);
+    /// Show a field in place of the value
+    void editValue();
 
     bool wheelEnabled = true;
+    /// Edit the next slider (1) or the previous one (-1)
+    std::function<void(int)> onEditOther;
 
 protected:
     void paint(Canvas& canvas) override;
+    void layout() override;
     void mouseDown(const MouseEvent& event) override;
     void mouseDrag(const MouseEvent& event) override;
     void mouseUp(const MouseEvent& event) override;
     bool mouseWheel(const MouseEvent& event) override;
 
 private:
+    class ValueField;
+
+    bool canBeHighResolution() const { return spec_.kind == SliderSpec::Kind::Controller; }
+    bool highResolution() const;
+    std::string valueText(bool withUnit) const;
+    /// Set the value from what the user typed
+    void commit(const std::string& text);
+    void stopEditing(bool cancelled);
+
     float trackWidth() const { return std::max(10.0f, w() - spec_.labelWidth - spec_.valueWidth); }
     void drag(Point point);
     void change(float value);
     void commitValue(float value);
-    void openPopup();
 
     const SliderSpec spec_;
+    std::unique_ptr<ValueField> field_; // created when needed
+    bool editing_ = false;
     float value_ = 0.0f;
     bool dragging_ = false;
     long long keepUntil_ = 0; // until when the value of the plugin may be an old one
