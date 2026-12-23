@@ -153,6 +153,11 @@ if(SFIZZ_UI_STANDALONE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         GITHUB_REPOSITORY celtera/libremidi
         GIT_TAG 390707b5d18b590509e823386f03fa712ef6ac1b # v5.4.3
         DOWNLOAD_ONLY YES
+        UPDATE_DISCONNECTED YES
+        # A build fix for recent versions of Visual Studio
+        PATCH_COMMAND "${GIT_EXECUTABLE}" checkout -- .
+        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace
+            "${PROJECT_SOURCE_DIR}/cmake/patches/libremidi-msvc-noexcept.patch"
     )
 endif()
 

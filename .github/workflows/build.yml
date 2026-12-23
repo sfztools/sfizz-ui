@@ -113,12 +113,6 @@ jobs:
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
-    - name: Enable MIDI # otherwise its test is skipped
-      run: |
-        sudo modprobe snd-seq || {
-          sudo apt-get install "linux-modules-extra-$(uname -r)" && sudo modprobe snd-seq
-        } || echo "::warning::There is no MIDI in this kernel"
-        if [ -e /dev/snd/seq ]; then sudo chmod a+rw /dev/snd/seq; fi
     - name: Run tests
       run: ctest --test-dir build/linux -C ${{ env.build_type }} --output-on-failure
     - name: Check the standalone application

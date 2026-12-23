@@ -1,0 +1,27 @@
+diff --git a/include/libremidi/system_error2.hpp b/include/libremidi/system_error2.hpp
+index cee4fe2..cd165ea 100644
+--- a/include/libremidi/system_error2.hpp
++++ b/include/libremidi/system_error2.hpp
+@@ -2553,19 +2553,15 @@ namespace detail {
+ struct default_error_constructors
+ {
+   template <class T>
+-  static error_value<> copy_constructor(const error& e) noexcept(
+-      std::is_nothrow_copy_constructible<T>::value
+-      && std::is_nothrow_move_constructible<T>::value
+-      )
++  // MSVC 14.52 does not find T in a noexcept specification here, nor below
++  static error_value<> copy_constructor(const error& e)
+   {
+     T value = error_cast<T>(e);
+     return error_value<>{std::move(value)};
+   }
+ 
+   template <class T>
+-  static error_value<> move_constructor(error&& e) noexcept(
+-      std::is_nothrow_move_constructible<T>::value
+-      )
++  static error_value<> move_constructor(error&& e)
+   {
+     return error_value<>{error_cast<T>(std::move(e))};
+   }
