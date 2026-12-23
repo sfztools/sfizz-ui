@@ -194,7 +194,9 @@ if(_old_ttl)
 endif()
 set(OUTPUT_GROUPS "")
 set(SFIZZ2_PLUGINS "")
-set(SFIZZ2_MANIFEST "@prefix dct:  <http://purl.org/dc/terms/> .
+set(SFIZZ2_UI_PLUGINS "${SFIZZ2_URI}|out")
+set(SFIZZ2_MANIFEST "@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix dct:  <http://purl.org/dc/terms/> .
 @prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix ui:   <http://lv2plug.in/ns/extensions/ui#> .
@@ -205,6 +207,7 @@ if(PLUGIN_LV2_MOD)
     # MOD devices show every parameter, and have no use for the others
     add_to_manifest("${SFIZZ2_URI}" "<sfizz-2.ttl>")
 else()
+    list(APPEND SFIZZ2_UI_PLUGINS "${SFIZZ2_URI}-multi|out" "${SFIZZ1_URI}|automate" "${SFIZZ1_URI}-multi|automate")
     add_sfizz2_ttl("${SFIZZ2_URI}-multi" "sfizz multi" "SFZ sampler with 8 stereo outputs" 8)
     configure_ttl(_sfizz1 sfizz-1.ttl.in)
     file(WRITE "${SFIZZ2_BUNDLE_DIR}/sfizz-1.ttl" "${_sfizz1}")
@@ -231,13 +234,26 @@ if(SFIZZ2_LV2_UI)
     else()
         set(_ui_type X11UI)
     endif()
+    # The UI needs the events of the plugins, whose port has another name in sfizz 1
+    set(_notifications "")
+    foreach(_plugin ${SFIZZ2_UI_PLUGINS})
+        string(REPLACE "|" ";" _plugin "${_plugin}")
+        list(GET _plugin 0 _uri)
+        list(GET _plugin 1 _symbol)
+        string(APPEND _notifications " ;
+    ui:portNotification [
+        ui:plugin <${_uri}> ;
+        lv2:symbol \"${_symbol}\" ;
+        ui:protocol atom:eventTransfer
+    ]")
+    endforeach()
     string(APPEND SFIZZ2_MANIFEST "
 <${SFIZZ2_URI}#ui>
     a ui:${_ui_type} ;
     ui:binary <Contents/Binary/sfizz_ui${CMAKE_SHARED_MODULE_SUFFIX}> ;
     lv2:requiredFeature urid:map, ui:parent, ui:idleInterface ;
     lv2:optionalFeature ui:touch, ui:resize ;
-    lv2:extensionData ui:idleInterface, ui:resize .
+    lv2:extensionData ui:idleInterface, ui:resize${_notifications} .
 ")
 endif()
 configure_ttl(_sfizz2 sfizz-2.ttl.in)

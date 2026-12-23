@@ -665,6 +665,40 @@ int test_legacy_levels_restored_session(const Library& lib, const TempDir& dir)
     return 0;
 }
 
+int test_legacy_levels_keep_session(const Library& lib, const TempDir& dir)
+{
+    // The port loads the instrument again after the session is restored: it must keep
+    // the key switch, and the controllers even if the instrument is missing.
+    const std::string sfz = dir.write("legacy-keys.sfz",
+        "<global> sw_lokey=24 sw_hikey=25 sw_default=24 volume_oncc20=-6\n"
+        "<region> sw_last=24 sample=*sine\n<region> sw_last=25 sample=*silence\n");
+    const int32_t key = 25;
+    const float cc = 0.25f;
+
+    for (const bool missing : { false, true }) {
+        const std::string path = missing ? dir.file("unmounted/legacy.sfz") : sfz;
+        Instance host;
+        CHECK(host.init(lib));
+        StateStore session;
+        session.set_path(host.urid(SFIZZ2__sfzFile), host.urid(LV2_ATOM__Path), path);
+        session.set(host.urid(SFIZZ2__lastKeyswitch), host.urid(LV2_ATOM__Int), &key, sizeof(key));
+        session.set(host.urid(SFIZZ2_URI "#cc020"), host.urid(LV2_ATOM__Float), &cc, sizeof(cc));
+        CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+        host.control(PORT_LEGACY_LEVELS) = 1.0f;
+        host.run_and_settle(128);
+        host.run(128);
+
+        StateStore resaved;
+        CHECK(resaved.save(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+        const auto* saved_key = resaved.get(host.urid(SFIZZ2__lastKeyswitch));
+        CHECK(saved_key && *reinterpret_cast<const int32_t*>(saved_key->data.data()) == key);
+        CHECK(resaved.get(host.urid(SFIZZ2_URI "#cc020")) != nullptr);
+        if (!missing)
+            CHECK(note_level(host, 60) == 0.0);
+    }
+    return 0;
+}
+
 int test_bypass(const Library& lib, const TempDir& dir)
 {
     // Key 60 only sounds once CC 20 is at least 64.
@@ -1060,6 +1094,84 @@ int test_controllers(const Library& lib, const TempDir& dir)
     return 0;
 }
 
+int test_ui_messages_buffers(const Library& lib, const TempDir& dir)
+{
+    // The description comes with other events, in buffers of any size: all of them must be
+    // entire, and where the host expects them.
+    for (int length = 1; length <= 8; ++length) {
+        std::string text = "<control>";
+        for (int cc = 20; cc < 100; ++cc)
+            text += " label_cc" + std::to_string(cc) + "=" + std::string(60, 'x');
+        text += " label_key60=" + std::string(size_t(length), 'y') + "\n<region> sample=*sine";
+        for (int cc = 20; cc < 100; ++cc)
+            text += " amplitude_oncc" + std::to_string(cc) + "=10";
+        const std::string sfz = dir.write("description.sfz", text + "\n");
+
+        for (const uint32_t capacity : { 0u, 4096u, 1021u, 256u, 128u }) {
+            Instance host;
+            CHECK(host.init(lib));
+            load(host, SFIZZ2__sfzFile, sfz);
+            host.patch_set_number(host.urid(SFIZZ2__uiActive), 1.0f);
+
+            uint32_t received = 0, total = 0;
+            int with_others = 0;
+            for (int b = 0; b < 400 && (total == 0 || received < total); ++b) {
+                if (b % 2)
+                    host.note_off(0, 60);
+                else
+                    host.note_on(0, 60);
+                host.run(2048, capacity);
+
+                const LV2_Atom_Sequence* seq = host.output();
+                const auto* end = reinterpret_cast<const uint8_t*>(&seq->body) + seq->atom.size;
+                int events = 0;
+                bool part = false;
+                LV2_ATOM_SEQUENCE_FOREACH(seq, ev)
+                {
+                    const auto* body = reinterpret_cast<const uint8_t*>(ev + 1);
+                    CHECK(body + ev->body.size <= end);
+                    ++events;
+                    const uint32_t type = ev->body.type;
+                    if (type == host.urid(SFIZZ2__DescriptionPart)) {
+                        sfizz2::DescriptionPart header;
+                        CHECK(ev->body.size > sizeof(header));
+                        std::memcpy(&header, body, sizeof(header));
+                        CHECK(header.offset == received);
+                        received += ev->body.size - uint32_t(sizeof(header));
+                        total = header.total;
+                        part = true;
+                    } else if (type == host.urid(SFIZZ2__AudioLevels)) {
+                        CHECK(ev->body.size == sizeof(LV2_Atom_Vector_Body) + 2 * sizeof(float));
+                    } else if (type == host.urid(SFIZZ2__KeysDown)) {
+                        CHECK(ev->body.size == 2 * sizeof(uint64_t));
+                    } else {
+                        CHECK(type == host.urid(LV2_ATOM__Object));
+                    }
+                }
+                with_others += part && events > 1;
+            }
+            CHECK(total > 4096 && received == total);
+            CHECK(capacity != 0 || with_others > 0);
+        }
+    }
+
+    // Nor are the levels cut
+    for (uint32_t capacity = 16; capacity < 256; ++capacity) {
+        Instance host;
+        CHECK(host.init(lib));
+        host.patch_set_number(host.urid(SFIZZ2__uiActive), 1.0f);
+        for (int b = 0; b < 4; ++b) {
+            host.note_on(0, uint8_t(60 + b));
+            host.run(2048, capacity);
+            const LV2_Atom_Sequence* seq = host.output();
+            const auto* end = reinterpret_cast<const uint8_t*>(&seq->body) + seq->atom.size;
+            LV2_ATOM_SEQUENCE_FOREACH(seq, ev)
+                CHECK(reinterpret_cast<const uint8_t*>(ev + 1) + ev->body.size <= end);
+        }
+    }
+    return 0;
+}
+
 int test_ui_messages(const Library& lib, const TempDir& dir)
 {
     const std::string sfz = dir.write("ui.sfz", "<region> sample=*sine\n<region> sample=*saw key=1\n");
@@ -1241,6 +1353,7 @@ int main(int argc, char** argv)
         { "Scala and KBM files together", &test_scala_and_kbm },
         { "legacy levels", &test_legacy_levels },
         { "legacy levels in a restored session", &test_legacy_levels_restored_session },
+        { "legacy levels keep the session", &test_legacy_levels_keep_session },
         { "bypass", &test_bypass },
         { "inline display", &test_inline_display },
         { "MOD HMI", &test_mod_hmi },
@@ -1249,6 +1362,7 @@ int main(int argc, char** argv)
         { "multiple outputs", &test_multiple_outputs },
         { "controllers", &test_controllers },
         { "messages of the UI", &test_ui_messages },
+        { "messages of the UI in any buffer", &test_ui_messages_buffers },
         { "ports of sfizz 1", &test_sfizz1_ports },
         { "levels of sfizz 1", &test_sfizz1_levels },
         { "state of sfizz 1", &test_sfizz1_state },

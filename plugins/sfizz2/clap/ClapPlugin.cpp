@@ -590,13 +590,17 @@ bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
     }
     valuesChanged_.store(true, std::memory_order_release);
 
-    // Before the files, whose loading depends on some of the controls
+    for (const Parameter& parameter : parameters_) {
+        if (parameter.kind == Kind::Control)
+            session.controls[parameter.target] = values_[indexOf(parameter)];
+    }
+    locateFiles(session.state);
+    worker_->wait(); // for what was asked before
+    core_->setState(session.state, session.controls);
     if (!isActive())
         runEmptyCycle();
     else if (_host.canUseParams())
         _host.paramsRequestFlush(); // if it is not processing
-    locateFiles(session.state);
-    core_->setState(session.state);
 
     core_->takeDescriptionChanged();
     instrumentChanged();

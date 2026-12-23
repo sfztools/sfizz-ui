@@ -255,7 +255,13 @@ public:
      *        which the instrument does not use
      */
     State state(bool unusedControllers = false) const;
-    void setState(const State& state);
+    /**
+     * @brief Restore what a session saved
+     * @param controls The value of all the controls, if the session has them: it
+     *        spares loading the instrument again when they change. They must also
+     *        be set in the audio thread.
+     */
+    void setState(const State& state, const float* controls = nullptr);
 
     struct FileStatus {
         std::string path;
@@ -298,10 +304,12 @@ private:
     void pumpSynthLog();
     void setSynthControl(Control control, float value);
     void applyWorkerControl(Control control, float value);
+    void setWorkerControl(Control control, float value);
     void applyMappingControls();
     bool loadContents(FileKind kind, const char* path, bool sameFile);
     void loadFile(FileKind kind, const std::string& path);
-    void instrumentLoaded(bool sameFile);
+    void instrumentLoaded(bool ok, bool sameFile);
+    void restoreKeyswitch(int key);
     void reloadModifiedFiles();
     std::string path(FileKind kind) const;
 

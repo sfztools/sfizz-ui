@@ -216,6 +216,7 @@ public:
 
     // What the plugin told
     std::atomic<bool> callbackRequested { false };
+    std::atomic<int> loads { 0 };
     int dirty = 0, rescans = 0, presetsLoaded = 0, presetErrors = 0;
 
 private:
@@ -239,6 +240,12 @@ private:
             [](const clap_host* host, uint32_t, const char*, const char*, int32_t, const char*) { ++self(host).presetErrors; },
             [](const clap_host* host, uint32_t, const char*, const char*) { ++self(host).presetsLoaded; }
         };
+        static const clap_host_log log = { [](const clap_host* host, clap_log_severity, const char* text) {
+            if (std::strstr(text, " SFZ file: ")) // loaded, or failed to
+                ++self(host).loads;
+        } };
+        if (!std::strcmp(id, CLAP_EXT_LOG))
+            return &log;
         if (!std::strcmp(id, CLAP_EXT_PARAMS))
             return &params;
         if (!std::strcmp(id, CLAP_EXT_STATE))
@@ -465,6 +472,67 @@ bool testMissingFile()
     return true;
 }
 
+bool testSessionWithLegacyLevels()
+{
+    // The instrument needs another load to get these levels: it must not lose the
+    // key switch, nor what a missing instrument was set to.
+    const std::string text = "<control> set_cc21=127\n"
+                             "<global> sw_lokey=24 sw_hikey=25 sw_default=24 amplitude_oncc21=100\n"
+                             "<region> sw_last=24 sample=*sine\n<region> sw_last=25 sample=*silence\n";
+    const std::string sfz = writeFile("legacy-session.sfz", text);
+    std::string saved;
+    {
+        Host host(sfizz2::kClapFormat, kStereo);
+        CHECK(host.load(sfz));
+        host.param(0, kLegacyLevels, 1.0);
+        host.settle();
+        host.param(0, kCC0 + 20, 0.5);
+        host.param(0, kCC0 + 21, 0.0);
+        host.note(0, 25, 1.0);
+        host.process();
+        host.note(0, 25, 0.0);
+        host.process();
+        saved = host.save();
+    }
+    for (const bool missing : { false, true }) {
+        if (missing)
+            fs::remove(fs::u8path(sfz));
+        for (const bool active : { false, true }) {
+            Host host(sfizz2::kClapFormat, kStereo, active);
+            host.loads = 0;
+            CHECK(host.restore(saved));
+            if (!active)
+                host.activate();
+            host.settle();
+            CHECK(host.loads == 1);
+            CHECK(host.save() == saved);
+
+            // Changed by the user
+            for (const double legacy : { 0.0, 1.0 }) {
+                host.param(0, kLegacyLevels, legacy);
+                host.settle();
+            }
+            CHECK(host.loads == 3);
+            CHECK(host.save() == saved);
+
+            if (missing) { // found again
+                writeFile("legacy-session.sfz", text);
+                CHECK(host.restore(saved));
+                host.settle();
+            }
+            host.param(0, kCC0 + 21, 1.0);
+            host.note(0, 60, 1.0);
+            CHECK(host.process(2048) == 0.0);
+            host.note(0, 24, 1.0);
+            host.note(1, 60, 1.0);
+            CHECK(host.process(2048) > 0.01);
+            if (missing)
+                fs::remove(fs::u8path(sfz));
+        }
+    }
+    return true;
+}
+
 bool testFlushWithoutProcessing()
 {
     Host host(sfizz2::kClapFormat, kStereo, false);
@@ -643,6 +711,7 @@ int main()
         { "outputs", testOutputs },
         { "session", testSession },
         { "pedal in a session", testPedal },
+        { "session with legacy levels", testSessionWithLegacyLevels },
         { "missing file", testMissingFile },
         { "parameters without processing", testFlushWithoutProcessing },
         { "offline rendering", testOffline },

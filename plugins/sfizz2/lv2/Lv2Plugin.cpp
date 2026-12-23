@@ -626,11 +626,12 @@ namespace {
         float levels[kMaxChannels];
         core_->levels(levels);
         writeEvent([&] {
-            const LV2_Atom_Forge_Ref ref = lv2_atom_forge_vector(
-                &forge_, sizeof(float), uris_.atomFloat, static_cast<uint32_t>(variant_.channels), levels);
-            if (ref)
-                lv2_atom_forge_deref(&forge_, ref)->type = uris_.audioLevels;
-            return ref != 0;
+            // `lv2_atom_forge_vector` does not tell when the values don't fit
+            const LV2_Atom_Vector_Body vector { sizeof(float), uris_.atomFloat };
+            const uint32_t size = static_cast<uint32_t>(variant_.channels) * sizeof(float);
+            return lv2_atom_forge_atom(&forge_, sizeof(vector) + size, uris_.audioLevels)
+                && lv2_atom_forge_raw(&forge_, &vector, sizeof(vector))
+                && lv2_atom_forge_write(&forge_, levels, size);
         });
     }
 
@@ -643,7 +644,12 @@ namespace {
 
         uint8_t data[4096];
         DescriptionPart part = nextPart_;
-        const uint32_t size = core_->readDescriptionBlob(part.offset, data, sizeof(data), part.serial, part.total);
+        const uint32_t overhead = sizeof(LV2_Atom_Event) + sizeof(part);
+        const uint32_t available = forge_.size - forge_.offset;
+        if (available <= overhead)
+            return;
+        const uint32_t size = core_->readDescriptionBlob(
+            part.offset, data, std::min<uint32_t>(sizeof(data), available - overhead), part.serial, part.total);
         if (size == 0)
             return;
         if (part.offset > 0 && part.serial != nextPart_.serial) { // changed meanwhile
@@ -651,9 +657,12 @@ namespace {
             return;
         }
         if (!writeEvent([&] {
-                return lv2_atom_forge_atom(&forge_, sizeof(part) + size, uris_.descriptionPart)
-                    && lv2_atom_forge_raw(&forge_, &part, sizeof(part))
-                    && lv2_atom_forge_write(&forge_, data, size);
+                if (!lv2_atom_forge_atom(&forge_, sizeof(part) + size, uris_.descriptionPart)
+                    || !lv2_atom_forge_raw(&forge_, &part, sizeof(part))
+                    || !lv2_atom_forge_raw(&forge_, data, size))
+                    return false;
+                lv2_atom_forge_pad(&forge_, sizeof(part) + size);
+                return true;
             }))
             return;
         nextPart_ = part;
