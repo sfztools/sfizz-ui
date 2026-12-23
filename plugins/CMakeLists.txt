@@ -55,6 +55,7 @@ add_custom_target(generate_plugins_git_build_id
         "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
         "-DOUTPUT_FILE=${PROJECT_BINARY_DIR}/git-build-id/PluginGitBuildId.c"
         "-DPREFIX=Plugin"
+        "-DVERSION=${SFIZZ2_VERSION}"
         "-P" "${PROJECT_SOURCE_DIR}/cmake/GitBuildID.cmake"
     BYPRODUCTS
         "${PROJECT_BINARY_DIR}/git-build-id/PluginGitBuildId.c"

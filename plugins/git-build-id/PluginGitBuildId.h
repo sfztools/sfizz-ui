@@ -16,6 +16,13 @@ extern "C" {
  */
 extern const char* PluginGitBuildId;
 
+/**
+ * @brief Version of sfizz 2, such as `2.0.0`.
+ * The builds of commits without the tag of this version add `-dev-` and the
+ * identifier of the commit, such as `2.0.0-dev-1a2b3c4`.
+ */
+extern const char* const PluginVersion;
+
 #if defined(__cplusplus)
 } // extern "C"
 #endif

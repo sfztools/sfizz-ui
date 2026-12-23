@@ -7,6 +7,7 @@
 #include "Desktop.h"
 #include "Files.h"
 #include "Panels.h"
+#include "PluginGitBuildId.h"
 #include "embedded/sfizz2_resources.h"
 #include <algorithm>
 #include <cmath>
@@ -137,13 +138,13 @@ namespace {
 
     class About final : public Popup {
     public:
-        static constexpr float kWidth = 300.0f;
+        static constexpr float kWidth = 312.0f;
         static constexpr float kHeight = 206.0f;
         using Popup::Popup;
 
     private:
         static constexpr const char* kLinks[][2] = {
-            { "sfz.tools/sfizz", "https://sfz.tools/sfizz" },
+            { "sfztools.github.io/sfizz", "https://sfztools.github.io/sfizz/" },
             { "github.com/sfztools/sfizz-ui", "https://github.com/sfztools/sfizz-ui" },
         };
         static constexpr float kLinksTop = 134.0f;
@@ -160,7 +161,7 @@ namespace {
             canvas.setColor(0xffffffff);
             canvas.image(resources::logo_png, 20, 20, 73, 36);
             canvas.setColor(theme().text);
-            drawText(canvas, "sfizz " SFIZZ2_VERSION, Weight::SemiBold, 15, Align::kLeft, 112, 18, 170, 20);
+            drawText(canvas, std::string("sfizz ") + PluginVersion, Weight::SemiBold, 15, Align::kLeft, 112, 18, 180, 20);
             canvas.setColor(theme().secondaryText);
             drawText(canvas, std::string("SFZ sampler, ") + context_.host.formatName() + " plugin", Weight::Regular, 12,
                 Align::kLeft, 112, 38, 170, 18);

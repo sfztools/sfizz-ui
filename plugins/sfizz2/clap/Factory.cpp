@@ -6,6 +6,7 @@
 
 #include "ClapPlugin.h"
 #include "Ids.h"
+#include "PluginGitBuildId.h"
 #include "PresetDiscovery.h"
 #include <clapwrapper/auv2.h>
 #include <clapwrapper/vst3.h>
@@ -18,10 +19,10 @@ namespace {
     const char* const kFeatures[] = { CLAP_PLUGIN_FEATURE_INSTRUMENT, CLAP_PLUGIN_FEATURE_SAMPLER,
         CLAP_PLUGIN_FEATURE_STEREO, nullptr };
 
-    constexpr clap_plugin_descriptor describe(const char* id, const char* name, const char* description)
+    clap_plugin_descriptor describe(const char* id, const char* name, const char* description)
     {
-        return { CLAP_VERSION, id, name, kVendor, "https://sfz.tools/sfizz/", "https://sfz.tools/sfizz/",
-            "https://github.com/sfztools/sfizz-ui/issues", SFIZZ2_VERSION, description, kFeatures };
+        return { CLAP_VERSION, id, name, kVendor, "https://sfztools.github.io/sfizz/", "https://sfztools.github.io/sfizz/",
+            "https://github.com/sfztools/sfizz-ui/issues", PluginVersion, description, kFeatures };
     }
 
     struct PluginType {
@@ -57,7 +58,7 @@ namespace {
     };
 
     const clap_plugin_factory_as_vst3 kVst3Factory = {
-        kVendor, "https://sfz.tools/sfizz/", "mailto:" SFIZZ2_EMAIL,
+        kVendor, "https://sfztools.github.io/sfizz/", "mailto:" SFIZZ2_EMAIL,
         [](const clap_plugin_factory_as_vst3*, uint32_t index) -> const clap_plugin_info_as_vst3* {
             static const clap_plugin_info_as_vst3 infos[kNumPluginTypes] = {
                 { kVendor, &kPluginTypes[0].vst3Id, "Instrument|Sampler" },

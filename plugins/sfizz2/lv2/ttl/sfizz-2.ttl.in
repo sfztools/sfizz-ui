@@ -101,10 +101,10 @@ ardour:inlineMixerControl a lv2:PortProperty .
 <@SFIZZ2_URI@#project>
     a doap:Project ;
     doap:name "@PROJECT_NAME@" ;
-    doap:homepage <https://sfz.tools/sfizz> ;
+    doap:homepage <https://sfztools.github.io/sfizz/> ;
     doap:maintainer [
         foaf:name "@PROJECT_AUTHOR@" ;
-        foaf:homepage <https://sfz.tools> ;
+        foaf:homepage <https://github.com/sfztools> ;
         foaf:mbox <mailto:@PROJECT_EMAIL@>
     ] .
 

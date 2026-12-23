@@ -21,6 +21,7 @@ project(sfizz
     LANGUAGES    CXX C
     VERSION      1.2.3
 )
+set(SFIZZ2_VERSION     "2.0.0")
 set(PROJECT_REPOSITORY "https://github.com/sfztools/sfizz-ui")
 set(PROJECT_AUTHOR     "SFZTools")
 set(PROJECT_EMAIL      "paul@ferrand.cc")

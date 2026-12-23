@@ -51,10 +51,10 @@ target_link_libraries(sfizz2_clap_core
         sfizz2::core
         clap
     PRIVATE
+        plugins::git_build_id
         sfizz2::ui
 )
 target_compile_definitions(sfizz2_clap_core PRIVATE
-    "SFIZZ2_VERSION=\"2.0.0\""
     "SFIZZ2_EMAIL=\"${PROJECT_EMAIL}\""
 )
 
@@ -64,7 +64,7 @@ make_clapfirst_plugins(
     OUTPUT_NAME "sfizz"
     ENTRY_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/Entry.cpp"
     BUNDLE_IDENTIFIER "tools.sfz.sfizz"
-    BUNDLE_VERSION "2.0.0"
+    BUNDLE_VERSION "${SFIZZ2_VERSION}"
     ASSET_OUTPUT_DIRECTORY "${SFIZZ2_CLAP_DIR}"
     PLUGIN_FORMATS CLAP VST3 AUV2
 )

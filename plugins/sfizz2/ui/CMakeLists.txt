@@ -67,7 +67,6 @@ add_library(sfizz2_ui STATIC EXCLUDE_FROM_ALL
 add_library(sfizz2::ui ALIAS sfizz2_ui)
 set_target_properties(sfizz2_ui PROPERTIES ${SFIZZ2_UI_PROPERTIES} CXX_STANDARD 20)
 target_include_directories(sfizz2_ui SYSTEM PRIVATE "${visage_SOURCE_DIR}/visage_graphics/third_party")
-target_compile_definitions(sfizz2_ui PRIVATE "SFIZZ2_VERSION=\"2.0.0\"")
 if(MSVC)
     target_compile_options(sfizz2_ui PRIVATE /utf-8)
 endif()
@@ -75,6 +74,7 @@ target_link_libraries(sfizz2_ui
     PUBLIC
         sfizz2::core
     PRIVATE
+        plugins::git_build_id
         sfizz2_ui_support
         sfizz2_resources
         visage

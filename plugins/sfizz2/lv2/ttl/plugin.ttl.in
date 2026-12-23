@@ -7,7 +7,7 @@
     # Also here for REAPER, which does not look for it in the project
     doap:maintainer [
         foaf:name "@PROJECT_AUTHOR@" ;
-        foaf:homepage <https://sfz.tools> ;
+        foaf:homepage <https://github.com/sfztools> ;
         foaf:mbox <mailto:@PROJECT_EMAIL@>
     ] ;
     rdfs:comment "@PLUGIN_COMMENT@" ;

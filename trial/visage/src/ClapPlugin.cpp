@@ -17,7 +17,7 @@ using Base = clap::helpers::Plugin<clap::helpers::MisbehaviourHandler::Ignore, c
 
 const char* const kFeatures[] = { CLAP_PLUGIN_FEATURE_INSTRUMENT, CLAP_PLUGIN_FEATURE_SAMPLER, nullptr };
 const clap_plugin_descriptor kDescriptor = { CLAP_VERSION, "tools.sfz.sfizz-visage-trial", "sfizz Visage trial",
-    "SFZTools", "https://sfz.tools/sfizz", "", "https://github.com/sfztools/sfizz-ui/issues", "0.1.0",
+    "SFZTools", "https://sfztools.github.io/sfizz/", "", "https://github.com/sfztools/sfizz-ui/issues", "0.1.0",
     "Trial of the Visage toolkit for the sfizz UI", kFeatures };
 
 struct UiEvent {
