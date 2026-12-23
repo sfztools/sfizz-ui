@@ -1,0 +1,204 @@
+diff --git a/src/clap_proxy.cpp b/src/clap_proxy.cpp
+index 6fc47aa..9af8366 100644
+--- a/src/clap_proxy.cpp
++++ b/src/clap_proxy.cpp
+@@ -138,6 +138,9 @@ static void tail_changed(const clap_host_t *host)
+ 
+ const clap_host_tail tail = {tail_changed};
+ 
++const clap_host_note_name_t note_name = {[](const clap_host_t *host) -> void
++                                         { self(host)->note_names_changed(); }};
++
+ static bool track_info_get(const clap_host_t *host, clap_track_info_t *info)
+ {
+   return self(host)->track_info_get(info);
+@@ -253,6 +256,7 @@ bool Plugin::connectClap(const clap_plugin_t *clap)
+   if (!_ext._audio_ports_activation)
+     getExtension(_plugin, _ext._audio_ports_activation, CLAP_EXT_AUDIO_PORTS_ACTIVATION_COMPAT);
+   getExtension(_plugin, _ext._noteports, CLAP_EXT_NOTE_PORTS);
++  getExtension(_plugin, _ext._notename, CLAP_EXT_NOTE_NAME);
+   getExtension(_plugin, _ext._latency, CLAP_EXT_LATENCY);
+   getExtension(_plugin, _ext._render, CLAP_EXT_RENDER);
+   getExtension(_plugin, _ext._tail, CLAP_EXT_TAIL);
+@@ -465,6 +469,11 @@ void Plugin::tail_changed()
+   _parentHost->tail_changed();
+ }
+ 
++void Plugin::note_names_changed()
++{
++  _parentHost->note_names_changed();
++}
++
+ bool Plugin::context_menu_populate(const clap_context_menu_target_t *target,
+                                    const clap_context_menu_builder_t *builder)
+ {
+@@ -595,6 +604,7 @@ const void *Plugin::clapExtension(const clap_host *host, const char *extension)
+   if (!strcmp(extension, CLAP_EXT_TIMER_SUPPORT)) return &HostExt::hosttimer;
+   if (!strcmp(extension, CLAP_EXT_LATENCY)) return &HostExt::latency;
+   if (!strcmp(extension, CLAP_EXT_TAIL)) return &HostExt::tail;
++  if (!strcmp(extension, CLAP_EXT_NOTE_NAME)) return &HostExt::note_name;
+   if (!strcmp(extension, CLAP_EXT_STATE)) return &HostExt::state;
+   if (!strcmp(extension, CLAP_EXT_CONTEXT_MENU)) return &HostExt::context_menu;
+   if (!strcmp(extension, CLAP_EXT_PRESET_LOAD) || !strcmp(extension, CLAP_EXT_PRESET_LOAD_COMPAT))
+diff --git a/src/clap_proxy.h b/src/clap_proxy.h
+index 90891b7..397ecf3 100644
+--- a/src/clap_proxy.h
++++ b/src/clap_proxy.h
+@@ -64,6 +64,11 @@ class IHost
+   virtual void latency_changed() = 0;
+   virtual void tail_changed() = 0;
+ 
++  // the names of the notes, or which ones have a name; only VST3 tells its host
++  virtual void note_names_changed()
++  {
++  }
++
+   virtual bool gui_can_resize() = 0;
+   virtual bool gui_request_resize(uint32_t width, uint32_t height) = 0;
+   virtual bool gui_request_show() = 0;
+@@ -143,6 +148,7 @@ struct ClapPluginExtensions
+   const clap_plugin_ambisonic_t *_ambisonic = nullptr;
+   const clap_plugin_gui_t *_gui = nullptr;
+   const clap_plugin_note_ports_t *_noteports = nullptr;
++  const clap_plugin_note_name_t *_notename = nullptr;
+   const clap_plugin_latency_t *_latency = nullptr;
+   const clap_plugin_render_t *_render = nullptr;
+   const clap_plugin_tail_t *_tail = nullptr;
+@@ -261,6 +267,9 @@ class Plugin
+   // tail
+   void tail_changed();
+ 
++  // note names
++  void note_names_changed();
++
+   // preset_load, host side: forwarded to the wrapper, which is what knows how
+   // to show its host a preset list.
+   void preset_loaded(uint32_t locationKind, const char *location, const char *loadKey);
+diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
+index a329f43..e1bf104 100644
+--- a/src/wrapasvst3.cpp
++++ b/src/wrapasvst3.cpp
+@@ -932,6 +932,49 @@ tresult PLUGIN_API ClapAsVst3::setChannelContextInfos(Vst::IAttributeList *list
+ }
+ 
+ #if 1
++//----from IKeyswitchController------------------------------
++std::vector<clap_note_name_t> ClapAsVst3::noteNames(int32 busIndex, int16 channel) const
++{
++  std::vector<clap_note_name_t> names;
++  if (!_plugin || !_plugin->_ext._notename) return names;
++
++  const auto *ext = _plugin->_ext._notename;
++  const uint32_t count = ext->count(_plugin->_plugin);
++  for (uint32_t i = 0; i < count; ++i)
++  {
++    clap_note_name_t name{};
++    // a name for all the keys is not a key switch
++    if (ext->get(_plugin->_plugin, i, &name) && name.key >= 0 && name.key < 128 &&
++        (name.port == -1 || name.port == busIndex) && (name.channel == -1 || name.channel == channel))
++    {
++      names.push_back(name);
++    }
++  }
++  return names;
++}
++
++int32 ClapAsVst3::getKeyswitchCount(int32 busIndex, int16 channel)
++{
++  return (int32)noteNames(busIndex, channel).size();
++}
++
++tresult ClapAsVst3::getKeyswitchInfo(int32 busIndex, int16 channel, int32 keySwitchIndex,
++                                     Vst::KeyswitchInfo &info /*out*/)
++{
++  const auto names = noteNames(busIndex, channel);
++  if (keySwitchIndex < 0 || keySwitchIndex >= (int32)names.size()) return kResultFalse;
++
++  const auto &name = names[keySwitchIndex];
++  info = {};
++  info.typeId = Vst::kNoteOnKeyswitchTypeID;
++  str8ToStr16(info.title, name.name, str16BufferSize(info.title));
++  str8ToStr16(info.shortTitle, name.name, str16BufferSize(info.shortTitle));
++  info.keyswitchMin = info.keyswitchMax = name.key;
++  info.keyRemapped = -1;
++  info.unitId = -1;
++  return kResultOk;
++}
++
+ //----from INoteExpressionController-------------------------
+ /** Returns number of supported note change types for event bus index and channel. */
+ int32 ClapAsVst3::getNoteExpressionCount(int32 busIndex, int16 channel)
+@@ -1862,6 +1905,12 @@ void ClapAsVst3::tail_changed()
+     this->componentHandler->restartComponent(Vst::RestartFlags::kLatencyChanged);
+ }
+ 
++void ClapAsVst3::note_names_changed()
++{
++  if (this->componentHandler)
++    this->componentHandler->restartComponent(Vst::RestartFlags::kKeyswitchChanged);
++}
++
+ void ClapAsVst3::mark_dirty()
+ {
+   if (componentHandler2) componentHandler2->setDirty(true);
+diff --git a/src/wrapasvst3.h b/src/wrapasvst3.h
+index b2d4345..2dd6df0 100644
+--- a/src/wrapasvst3.h
++++ b/src/wrapasvst3.h
+@@ -121,6 +121,7 @@ struct wrapper_context_menu_item
+ class ClapAsVst3 : public Steinberg::Vst::SingleComponentEffect,
+                    public Steinberg::Vst::IMidiMapping,
+                    public Steinberg::Vst::INoteExpressionController,
++                   public Steinberg::Vst::IKeyswitchController,
+                    public Steinberg::Vst::IContextMenuTarget,
+                    public Steinberg::Vst::ChannelContext::IInfoListener,
+                    public Steinberg::Vst::IPrefetchableSupport,
+@@ -140,6 +141,7 @@ class ClapAsVst3 : public Steinberg::Vst::SingleComponentEffect,
+     : super()
+     , Steinberg::Vst::IMidiMapping()
+     , Steinberg::Vst::INoteExpressionController()
++    , Steinberg::Vst::IKeyswitchController()
+     , Steinberg::Vst::ChannelContext::IInfoListener()
+     , Steinberg::Vst::IPrefetchableSupport()
+     , ARA::IPlugInEntryPoint()
+@@ -218,6 +220,13 @@ class ClapAsVst3 : public Steinberg::Vst::SingleComponentEffect,
+       int32 busIndex, int16 channel, Vst::NoteExpressionTypeID id, const Vst::TChar *string /*in*/,
+       Vst::NoteExpressionValue &valueNormalized /*out*/) override;
+ 
++  //----from IKeyswitchController------------------------------
++  /** The key switches are the keys which the plugin gives a name to. */
++  int32 PLUGIN_API getKeyswitchCount(int32 busIndex, int16 channel) override;
++
++  tresult PLUGIN_API getKeyswitchInfo(int32 busIndex, int16 channel, int32 keySwitchIndex,
++                                      Vst::KeyswitchInfo &info /*out*/) override;
++
+   //---IUnitInfo--------------------------------------------------------------------------
+ 
+   tresult PLUGIN_API getUnitByBus(Vst::MediaType /*type*/, Vst::BusDirection /*dir*/, int32 /*busIndex*/,
+@@ -306,6 +315,14 @@ class ClapAsVst3 : public Steinberg::Vst::SingleComponentEffect,
+     }
+   }
+ 
++  if (::Steinberg::FUnknownPrivate::iidEqual(iid, Steinberg::Vst::IKeyswitchController::iid))
++  {
++    if (_plugin && _plugin->_ext._notename)
++    {
++      DEF_INTERFACE(Steinberg::Vst::IKeyswitchController);
++    }
++  }
++
+   // add any other interfaces here:
+   //if (::Steinberg::FUnknownPrivate::iidEqual(iid, IExampleSomething::iid))
+   //{
+@@ -349,6 +366,11 @@ class ClapAsVst3 : public Steinberg::Vst::SingleComponentEffect,
+ 
+   void tail_changed() override;
+ 
++  void note_names_changed() override;
++
++  // the names which apply to a channel of an event bus
++  std::vector<clap_note_name_t> noteNames(int32 busIndex, int16 channel) const;
++
+   void mark_dirty() override;
+ 
+   void restartPlugin() override;

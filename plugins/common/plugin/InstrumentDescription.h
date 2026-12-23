@@ -51,6 +51,13 @@ std::string getDescriptionBlob(sfizz_synth_t* handle);
 InstrumentDescription parseDescriptionBlob(absl::string_view blob);
 
 /**
+ * @brief Whether a controller is among those of the instrument, to show first.
+ *
+ * The volume and the pan are not, unless they have another role.
+ */
+bool isInstrumentControl(const InstrumentDescription& desc, int cc);
+
+/**
  * @brief Display the description in human-readable format.
  */
 std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc);

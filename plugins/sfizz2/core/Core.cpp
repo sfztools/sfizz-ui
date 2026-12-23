@@ -127,8 +127,8 @@ Core::Core(Host& host, const Options& options)
 
     deferredEvents_.reserve(kMaxDeferredEvents);
     for (int cc = 0; cc < kNumCCs; ++cc) {
-        ccValues_[cc] = 0.0f;
-        ccDefaults_[cc] = 0.0f;
+        ccValues_[cc] = unusedDefault(cc);
+        ccDefaults_[cc] = unusedDefault(cc);
     }
     for (size_t i = 0; i < std::size(ccUsed_); ++i) {
         ccUsed_[i] = 0;
@@ -790,6 +790,8 @@ void Core::loadFile(FileKind kind, const std::string& path)
         std::lock_guard<SpinMutex> lock(pathsMutex_);
         file.failed = !ok;
     }
+    if (kind == FileKind::Sfz)
+        descriptionChanged_ = true;
     loadSerial_.fetch_add(1, std::memory_order_release);
 }
 
@@ -812,8 +814,8 @@ void Core::instrumentLoaded(bool ok, bool sameFile)
         const bool used = description->ccUsed.test(cc);
         // The synth keeps what the host set, if it loads the same file again
         if (used || !sameFile)
-            ccValues_[cc].store(used ? description->ccValue[cc] : 0.0f, std::memory_order_relaxed);
-        ccDefaults_[cc].store(used ? description->ccDefault[cc] : 0.0f, std::memory_order_relaxed);
+            ccValues_[cc].store(used ? description->ccValue[cc] : unusedDefault(cc), std::memory_order_relaxed);
+        ccDefaults_[cc].store(used ? description->ccDefault[cc] : unusedDefault(cc), std::memory_order_relaxed);
         const uint64_t bit = uint64_t(1) << (cc % 64);
         if (used)
             ccUsed_[cc / 64].fetch_or(bit, std::memory_order_acq_rel);
@@ -851,7 +853,6 @@ void Core::instrumentLoaded(bool ok, bool sameFile)
             missingControllers_.clear();
     }
     noteNamesChanged_ = true;
-    descriptionChanged_ = true;
 }
 
 // The checks don't need the synth, which stays available to the audio thread
@@ -919,7 +920,7 @@ State Core::state(bool unusedControllers) const
     for (int cc = 0; cc < kNumCCs; ++cc) {
         const bool pedal = cc < 128 && instrument->sustainOrSostenuto.test(cc);
         const float value = controllerValue(cc);
-        const bool saved = instrument->ccUsed.test(cc) ? value != instrument->ccDefault[cc] : unusedControllers && value != 0.0f;
+        const bool saved = instrument->ccUsed.test(cc) ? value != instrument->ccDefault[cc] : unusedControllers && value != unusedDefault(cc);
         if (saved && !pedal)
             state.controllers.emplace_back(cc, value);
     }
@@ -951,8 +952,8 @@ void Core::setState(const State& state, const Settings* settings)
     // Values set by the host stay when a file is loaded again: load another one
     // first, so that the controllers missing in the state get their default.
     sfizz_load_string(synth_, "empty.sfz", "<region> sample=*silence");
-    for (std::atomic<float>& value : ccValues_)
-        value.store(0.0f, std::memory_order_relaxed);
+    for (int cc = 0; cc < kNumCCs; ++cc)
+        ccValues_[cc].store(unusedDefault(cc), std::memory_order_relaxed);
     lastKeyswitch_ = -1;
     {
         std::lock_guard<std::mutex> descriptionLock(descriptionMutex_);
@@ -990,6 +991,13 @@ std::array<Core::FileStatus, kNumFiles> Core::files() const
     for (uint32_t k = 0; k < kNumFiles; ++k)
         result[k] = { files_[k].path, files_[k].failed };
     return result;
+}
+
+Core::FileStatus Core::file(FileKind kind) const
+{
+    std::lock_guard<SpinMutex> lock(pathsMutex_);
+    const File& file = files_[enumIndex(kind)];
+    return { file.path, file.failed };
 }
 
 std::string Core::noteNames() const

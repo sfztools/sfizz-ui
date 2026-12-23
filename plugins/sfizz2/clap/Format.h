@@ -34,14 +34,28 @@ struct Format {
      * changes along with the files.
      */
     bool presetDiscovery;
+    /**
+     * @brief Hide all the controllers until an instrument is loaded
+     *
+     * The other formats don't, in case a host does not notice when they are
+     * shown again. Once an instrument is loaded, those it does not use are
+     * hidden in all the formats.
+     */
+    bool hideControllersAtFirst;
+    /**
+     * @brief Only name the key switches, not the other keys
+     *
+     * The VST3 wrapper gives the named keys to the host as key switches.
+     */
+    bool keyswitchNamesOnly;
     /// Whether the host may render faster than real time
     bool offlineRendering;
 };
 
-constexpr Format kClapFormat { "CLAP plugin", false, false, true, true };
-constexpr Format kVst3Format { "VST3 plugin", true, false, false, true };
-constexpr Format kAuFormat { "AU plugin", true, true, false, true };
-constexpr Format kStandaloneFormat { "standalone application", false, false, false, false };
+constexpr Format kClapFormat { "CLAP plugin", false, false, true, true, false, true };
+constexpr Format kVst3Format { "VST3 plugin", true, false, false, false, true, true };
+constexpr Format kAuFormat { "AU plugin", true, true, false, false, false, true };
+constexpr Format kStandaloneFormat { "standalone application", false, false, false, true, false, false };
 
 // Functions of the CLAP entry point. Each format has its own copy of the library.
 bool initPlugin(const Format& format);

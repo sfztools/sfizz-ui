@@ -307,6 +307,8 @@ uint32_t ClapPlugin::noteNameCount() noexcept
     const auto instrument = core_->description();
     for (unsigned key = 0; key < 128; ++key) {
         const bool keyswitch = instrument->keyswitchUsed.test(key);
+        if (!keyswitch && format_.keyswitchNamesOnly)
+            continue;
         const std::string& name = (keyswitch ? instrument->keyswitchLabel : instrument->keyLabel)[key];
         if (!name.empty())
             noteNames_.push_back({ static_cast<int>(key), name });
@@ -348,6 +350,19 @@ std::string ClapPlugin::nameOf(const Parameter& parameter) const
     return label.empty() ? "Controller " + number : label + " (CC " + number + ")";
 }
 
+bool ClapPlugin::isHidden(const Parameter& parameter) const
+{
+    if (parameter.kind != Kind::Controller)
+        return parameter.kind == Kind::Unused;
+    // Nothing is known about the controllers of an instrument which is missing
+    const Core::FileStatus file = core_->file(FileKind::Sfz);
+    if (file.failed || (file.path.empty() && !format_.hideControllersAtFirst))
+        return false;
+    const auto instrument = core_->description();
+    const auto cc = static_cast<size_t>(parameter.target);
+    return !instrument->ccUsed.test(cc) && !(cc < 128 && instrument->sustainOrSostenuto.test(cc));
+}
+
 double ClapPlugin::plainValue(const Parameter& parameter, double value) const
 {
     if (format_.normalizedParameters)
@@ -369,6 +384,8 @@ bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcep
     *info = {};
     info->id = parameter.id;
     info->flags = parameter.flags;
+    if (isHidden(parameter))
+        info->flags |= CLAP_PARAM_IS_HIDDEN;
     // Once normalized, only switches still have a step of 1
     if (format_.normalizedParameters && parameter.max - parameter.min != 1.0)
         info->flags &= ~static_cast<uint32_t>(CLAP_PARAM_IS_STEPPED);
@@ -381,8 +398,8 @@ bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcep
     if (parameter.kind == Kind::Controller) {
         const auto instrument = core_->description();
         const auto cc = static_cast<size_t>(parameter.target);
-        if (instrument->ccUsed.test(cc))
-            fallback = std::clamp<double>(instrument->ccDefault[cc], parameter.min, parameter.max);
+        const float value = instrument->ccUsed.test(cc) ? instrument->ccDefault[cc] : Core::unusedDefault(parameter.target);
+        fallback = std::clamp<double>(value, parameter.min, parameter.max);
     }
     info->default_value = hostValue(parameter, fallback);
     return true;
@@ -459,6 +476,67 @@ void ClapPlugin::setParameter(int delay, const Parameter& parameter, double valu
     }
 }
 
+// As for the note names, the pages are made when the host asks for the count.
+// First those of the instrument, in the order of the UI, then the general one.
+uint32_t ClapPlugin::remoteControlsPageCount() noexcept
+{
+    constexpr size_t size = CLAP_REMOTE_CONTROLS_COUNT;
+    const auto instrument = core_->description();
+    const auto controllerId = [&](int cc) {
+        const bool used = instrument->ccUsed.test(static_cast<size_t>(cc));
+        return used ? kFirstControllerId + static_cast<clap_id>(cc) : CLAP_INVALID_ID;
+    };
+
+    std::vector<clap_id> ids;
+    for (int cc = 0; cc < kNumCCs; ++cc) {
+        if (isInstrumentControl(*instrument, cc))
+            ids.push_back(controllerId(cc));
+    }
+
+    remotePages_.clear();
+    const auto addPage = [this](clap_id id, const char* section, const std::string& name, bool forPreset) -> clap_remote_controls_page& {
+        clap_remote_controls_page page {};
+        copyText(page.section_name, section);
+        copyText(page.page_name, name);
+        page.page_id = id;
+        page.is_for_preset = forPreset;
+        std::fill(std::begin(page.param_ids), std::end(page.param_ids), CLAP_INVALID_ID);
+        remotePages_.push_back(page);
+        return remotePages_.back();
+    };
+    for (size_t first = 0; first < ids.size(); first += size) {
+        const size_t number = first / size + 1;
+        const std::string name = ids.size() <= size ? "Instrument" : "Instrument " + std::to_string(number);
+        auto& page = addPage(static_cast<clap_id>(number), "Instrument", name, true);
+        std::copy(ids.begin() + first, ids.begin() + std::min(first + size, ids.size()), page.param_ids);
+    }
+
+    const auto controlId = [this](Control control) {
+        const Parameter* parameter = parameterOf(static_cast<ParamId>(control));
+        return parameter ? parameter->id : CLAP_INVALID_ID;
+    };
+    const clap_id general[size] = {
+        controllerId(7),
+        controllerId(10),
+        controlId(Control::Volume),
+        controlId(Control::Polyphony),
+        controlId(Control::SustainCancelsRelease),
+        controlId(Control::TuningFrequency),
+        controlId(Control::ScalaRootKey),
+        controlId(Control::StretchedTuning),
+    };
+    std::copy(std::begin(general), std::end(general), addPage(0, "sfizz", "General", false).param_ids);
+    return static_cast<uint32_t>(remotePages_.size());
+}
+
+bool ClapPlugin::remoteControlsPageGet(uint32_t index, clap_remote_controls_page* page) noexcept
+{
+    if (index >= remotePages_.size())
+        return false;
+    *page = remotePages_[index];
+    return true;
+}
+
 // Called by the audio thread if the plugin is active, otherwise by the main one
 void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_events* out) noexcept
 {
@@ -478,6 +556,8 @@ void ClapPlugin::instrumentChanged()
         _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_INFO);
     if (_host.canUseNoteName())
         _host.noteNameChanged();
+    if (_host.canUseRemoteControls())
+        _host.remoteControlsChanged();
 }
 
 // After the work of the worker

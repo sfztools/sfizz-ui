@@ -185,6 +185,17 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
     return desc;
 }
 
+bool isInstrumentControl(const InstrumentDescription& desc, int cc)
+{
+    const auto index = static_cast<size_t>(cc);
+    // Every instrument uses the volume and the pan. Those with another label
+    // than the default are likely to have another role.
+    const std::string& label = desc.ccLabel[index];
+    if ((cc == 7 && (label.empty() || label == "Volume")) || (cc == 10 && (label.empty() || label == "Pan")))
+        return false;
+    return desc.ccUsed.test(index);
+}
+
 std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc)
 {
     os << "instrument:\n";

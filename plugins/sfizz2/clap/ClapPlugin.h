@@ -67,6 +67,9 @@ private:
     // Those of the base class go through all the parameters
     int32_t getParamIndexForParamId(clap_id id) const noexcept override;
     bool isValidParamId(clap_id id) const noexcept override { return getParamIndexForParamId(id) >= 0; }
+    bool implementRemoteControls() const noexcept override { return true; }
+    uint32_t remoteControlsPageCount() noexcept override;
+    bool remoteControlsPageGet(uint32_t index, clap_remote_controls_page* page) noexcept override;
     void paramsFlush(const clap_input_events* in, const clap_output_events* out) noexcept override;
 
     // Session
@@ -126,6 +129,7 @@ private:
 
     size_t indexOf(const Parameter& parameter) const { return static_cast<size_t>(&parameter - parameters_.data()); }
     std::string nameOf(const Parameter& parameter) const;
+    bool isHidden(const Parameter& parameter) const;
     /// From the value seen by the host, and back
     double plainValue(const Parameter& parameter, double value) const;
     double hostValue(const Parameter& parameter, double value) const;
@@ -171,6 +175,8 @@ private:
         std::string name;
     };
     std::vector<NoteName> noteNames_; // main thread
+
+    std::vector<clap_remote_controls_page> remotePages_; // main thread
 
     std::vector<float> discardedOutputs_; // for the channels without a buffer
     std::unique_ptr<Core> core_;
