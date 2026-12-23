@@ -39,6 +39,23 @@ namespace {
         return port.device_name + " " + port.port_name;
     }
 
+    /// Whether it is another program instead of a device, where the system tells it
+    bool isSoftware(const libremidi::input_port& port)
+    {
+        if (port.type == libremidi::transport_type::software)
+            return true;
+#ifdef __APPLE__
+        // libremidi does not know the type of those which programs create. They
+        // are not part of a device.
+        MIDIObjectRef source = 0;
+        MIDIObjectType type {};
+        MIDIEntityRef entity = 0;
+        if (MIDIObjectFindByUniqueID(static_cast<MIDIUniqueID>(port.port), &source, &type) == noErr)
+            return MIDIEndpointGetEntity(source, &entity) != noErr || entity == 0;
+#endif
+        return false;
+    }
+
 } // namespace
 
 struct MidiInputs::Impl {
@@ -145,8 +162,7 @@ void MidiInputs::update()
     std::vector<libremidi::input_port> wanted;
     if (impl_->choice != kNone) {
         for (const libremidi::input_port& port : impl_->observer->get_input_ports()) {
-            const bool software = port.type == libremidi::transport_type::software;
-            if (impl_->choice == kAll ? !software : impl_->choice == idOf(nameOf(port)))
+            if (impl_->choice == kAll ? !isSoftware(port) : impl_->choice == idOf(nameOf(port)))
                 wanted.push_back(port);
         }
     }
