@@ -55,7 +55,7 @@ add_custom_target(generate_plugins_git_build_id
         "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
         "-DOUTPUT_FILE=${PROJECT_BINARY_DIR}/git-build-id/PluginGitBuildId.c"
         "-DPREFIX=Plugin"
-        "-DVERSION=${SFIZZ2_VERSION}"
+        "-DVERSION=${PROJECT_VERSION}"
         "-P" "${PROJECT_SOURCE_DIR}/cmake/GitBuildID.cmake"
     BYPRODUCTS
         "${PROJECT_BINARY_DIR}/git-build-id/PluginGitBuildId.c"
@@ -82,20 +82,8 @@ elseif(APPLE)
 else()
 endif()
 
-if(SFIZZ_UI_BUILD_EDITOR)
-    add_subdirectory(editor)
-endif()
-
-if(PLUGIN_LV2)
-    add_subdirectory(lv2)
-endif()
-
-if(PLUGIN_SFIZZ2_LV2 OR PLUGIN_SFIZZ2_CLAP)
+if(PLUGIN_LV2 OR SFIZZ_UI_BUILD_CLAP)
     add_subdirectory(sfizz2)
-endif()
-
-if((PLUGIN_VST3 OR PLUGIN_AU OR PLUGIN_VST2) AND NOT (PROJECT_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc).*"))
-    add_subdirectory(vst)
 endif()
 
 if(PLUGIN_PUREDATA)

@@ -1,7 +1,8 @@
-include(VSTConfig)
+if(PLUGIN_VST3 OR PLUGIN_AU)
+    include(VSTConfig)
+endif()
 
-set(SFIZZ2_CLAP_DIR "${PROJECT_BINARY_DIR}/sfizz-2")
-file(MAKE_DIRECTORY "${SFIZZ2_CLAP_DIR}")
+set(SFIZZ2_CLAP_DIR "${PROJECT_BINARY_DIR}")
 
 # --- Dependencies
 
@@ -58,30 +59,41 @@ target_compile_definitions(sfizz2_clap_core PRIVATE
     "SFIZZ2_EMAIL=\"${PROJECT_EMAIL}\""
 )
 
+# The CLAP is always there, because clap-wrapper gets the description of the AU from it
+set(SFIZZ2_CLAP_FORMATS clap)
+if(PLUGIN_VST3)
+    list(APPEND SFIZZ2_CLAP_FORMATS vst3)
+endif()
+if(PLUGIN_AU)
+    list(APPEND SFIZZ2_CLAP_FORMATS auv2)
+endif()
+string(TOUPPER "${SFIZZ2_CLAP_FORMATS}" _formats)
+
 make_clapfirst_plugins(
     TARGET_NAME sfizz2
     IMPL_TARGET sfizz2_clap_core
     OUTPUT_NAME "sfizz"
     ENTRY_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/Entry.cpp"
     BUNDLE_IDENTIFIER "tools.sfz.sfizz"
-    BUNDLE_VERSION "${SFIZZ2_VERSION}"
+    BUNDLE_VERSION "${PROJECT_VERSION}"
     ASSET_OUTPUT_DIRECTORY "${SFIZZ2_CLAP_DIR}"
-    PLUGIN_FORMATS CLAP VST3 AUV2
+    PLUGIN_FORMATS ${_formats}
 )
 
-set(SFIZZ2_CLAP_FORMATS clap vst3)
-if(APPLE)
-    list(APPEND SFIZZ2_CLAP_FORMATS auv2)
+if(NOT PLUGIN_CLAP)
+    set_target_properties(sfizz2_clap PROPERTIES EXCLUDE_FROM_ALL ON)
 endif()
 target_compile_definitions(sfizz2_clap PRIVATE SFIZZ2_FORMAT=kClapFormat)
-target_compile_definitions(sfizz2_vst3 PRIVATE SFIZZ2_FORMAT=kVst3Format)
-if(APPLE)
+if(PLUGIN_VST3)
+    target_compile_definitions(sfizz2_vst3 PRIVATE SFIZZ2_FORMAT=kVst3Format)
+endif()
+if(PLUGIN_AU)
     target_compile_definitions(sfizz2_auv2 PRIVATE SFIZZ2_FORMAT=kAuFormat)
 endif()
 
 # 32-bit Windows decorates the names of the exported functions without this
-if(WIN32)
-    target_sources(sfizz2_vst3 PRIVATE "${PROJECT_SOURCE_DIR}/plugins/vst/vst3.def")
+if(WIN32 AND PLUGIN_VST3)
+    target_sources(sfizz2_vst3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/vst3.def")
 endif()
 
 # The same place whatever the generator and the configuration
@@ -121,24 +133,25 @@ endforeach()
 
 # --- Installation
 
-# The VST3 and AU plugins take the place of those of sfizz 1
 if(NOT MSVC)
-    if(APPLE)
-        set(CLAP_PLUGIN_INSTALL_DIR "$ENV{HOME}/Library/Audio/Plug-Ins/CLAP" CACHE STRING
-            "Install destination for the CLAP plugin")
-        install(DIRECTORY "${SFIZZ2_CLAP_DIR}/sfizz.clap" DESTINATION "${CLAP_PLUGIN_INSTALL_DIR}"
-            COMPONENT "clap" USE_SOURCE_PERMISSIONS)
-    else()
-        set(CLAP_PLUGIN_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/lib/clap" CACHE STRING
-            "Install destination for the CLAP plugin")
-        install(PROGRAMS "${SFIZZ2_CLAP_DIR}/sfizz.clap" DESTINATION "${CLAP_PLUGIN_INSTALL_DIR}"
-            COMPONENT "clap")
+    if(PLUGIN_CLAP)
+        if(APPLE)
+            set(CLAP_PLUGIN_INSTALL_DIR "$ENV{HOME}/Library/Audio/Plug-Ins/CLAP" CACHE STRING
+                "Install destination for the CLAP plugin")
+            install(DIRECTORY "${SFIZZ2_CLAP_DIR}/sfizz.clap" DESTINATION "${CLAP_PLUGIN_INSTALL_DIR}"
+                COMPONENT "clap" USE_SOURCE_PERMISSIONS)
+        else()
+            set(CLAP_PLUGIN_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/lib/clap" CACHE STRING
+                "Install destination for the CLAP plugin")
+            install(PROGRAMS "${SFIZZ2_CLAP_DIR}/sfizz.clap" DESTINATION "${CLAP_PLUGIN_INSTALL_DIR}"
+                COMPONENT "clap")
+        endif()
     endif()
-    if(NOT PLUGIN_VST3)
+    if(PLUGIN_VST3)
         install(DIRECTORY "${SFIZZ2_CLAP_DIR}/sfizz.vst3" DESTINATION "${VST3_PLUGIN_INSTALL_DIR}"
             COMPONENT "vst" USE_SOURCE_PERMISSIONS)
     endif()
-    if(APPLE AND NOT PLUGIN_AU)
+    if(PLUGIN_AU)
         install(DIRECTORY "${SFIZZ2_CLAP_DIR}/sfizz.component" DESTINATION "${AU_PLUGIN_INSTALL_DIR}"
             COMPONENT "au" USE_SOURCE_PERMISSIONS)
     endif()

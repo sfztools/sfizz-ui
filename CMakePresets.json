@@ -14,6 +14,7 @@
             "generator": "Ninja Multi-Config",
             "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
+                "PLUGIN_CLAP": "ON",
                 "PLUGIN_LV2": "ON",
                 "PLUGIN_LV2_UI": "ON",
                 "PLUGIN_VST3": "ON",

@@ -1,4 +1,5 @@
-Volume = -6
+Volume = -6.0 dB
 Polyphony = 32
-Oversampling = 1
+Oversampling (unused) = 1
 Preload size = 16384
+Legacy levels = On

@@ -294,10 +294,7 @@ __attribute__((visibility("default")))
 #endif
 void sfizz_setup()
 {
-    if (PluginGitBuildId[0])
-        post("sfizz external for Puredata, version '%s.%s'", SFIZZ_VERSION, PluginGitBuildId);
-    else
-        post("sfizz external for Puredata, version '%s'", SFIZZ_VERSION);
+    post("sfizz external for Puredata, version '%s'", PluginVersion);
 
     cls_sfizz_tilde = class_new(
         gensym("sfizz~"),

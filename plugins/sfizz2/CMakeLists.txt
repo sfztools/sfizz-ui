@@ -19,12 +19,14 @@ target_link_libraries(sfizz2_core
         sfizz::import
 )
 
-add_subdirectory(ui)
+if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2_UI)
+    add_subdirectory(ui)
+endif()
 
-if(PLUGIN_SFIZZ2_LV2)
+if(PLUGIN_LV2)
     add_subdirectory(lv2)
 endif()
 
-if(PLUGIN_SFIZZ2_CLAP)
+if(SFIZZ_UI_BUILD_CLAP)
     add_subdirectory(clap)
 endif()

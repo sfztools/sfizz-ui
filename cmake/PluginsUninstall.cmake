@@ -22,4 +22,14 @@ if(NOT TARGET uninstall)
         add_custom_command(TARGET uninstall
             COMMAND rm -rv "${VST3_PLUGIN_INSTALL_DIR}/${PROJECT_NAME}.vst3")
     endif()
+
+    if(PLUGIN_CLAP AND CLAP_PLUGIN_INSTALL_DIR)
+        add_custom_command(TARGET uninstall
+            COMMAND rm -rv "${CLAP_PLUGIN_INSTALL_DIR}/${PROJECT_NAME}.clap")
+    endif()
+
+    if(PLUGIN_AU AND AU_PLUGIN_INSTALL_DIR)
+        add_custom_command(TARGET uninstall
+            COMMAND rm -rv "${AU_PLUGIN_INSTALL_DIR}/${PROJECT_NAME}.component")
+    endif()
 endif()

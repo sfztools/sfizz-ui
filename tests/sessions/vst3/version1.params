@@ -1,7 +1,8 @@
-Volume = -6
+Volume = -6.0 dB
 Polyphony = 32
-Oversampling = 1
+Oversampling (unused) = 1
 Preload size = 16384
 Scala root key = 62
-Tuning frequency = 442
-Stretched tuning = 0.5
+Tuning frequency = 442.00 Hz
+Stretched tuning = 0.500
+Legacy levels = On

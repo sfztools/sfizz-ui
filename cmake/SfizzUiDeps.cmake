@@ -45,83 +45,8 @@ CPMAddPackage(
         "SFIZZ_INSTALL OFF"
 )
 
-# Release archives hold the dependencies of all the plugins. Otherwise, only
-# download those of the enabled ones.
-if(SFIZZ_UI_BUILD_EDITOR OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
-    # ---------------------------------------------------------------------------
-    # VSTGUI (sfztools fork)
-    # ---------------------------------------------------------------------------
-    if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
-        CPMAddPackage(
-            NAME vstgui
-            GITHUB_REPOSITORY sfztools/vstgui
-            GIT_TAG 6ab1209ac82fc7af0fd3904cd9095036cc1403f7
-            DOWNLOAD_ONLY YES
-        )
-    endif()
-
-    # ---------------------------------------------------------------------------
-    # VST3 SDK (three separate steinbergmedia repositories)
-    # ---------------------------------------------------------------------------
-    if(NOT SFIZZ_USE_SYSTEM_VST3SDK)
-        CPMAddPackage(
-            NAME vst3_base
-            GITHUB_REPOSITORY steinbergmedia/vst3_base
-            GIT_TAG v3.7.10_build_14
-            DOWNLOAD_ONLY YES
-        )
-        CPMAddPackage(
-            NAME vst3_pluginterfaces
-            GITHUB_REPOSITORY steinbergmedia/vst3_pluginterfaces
-            GIT_TAG v3.7.10_build_14
-            DOWNLOAD_ONLY YES
-        )
-        CPMAddPackage(
-            NAME vst3_public_sdk
-            GITHUB_REPOSITORY steinbergmedia/vst3_public_sdk
-            GIT_TAG v3.7.10_build_14
-            DOWNLOAD_ONLY YES
-        )
-
-        # The VST3 SDK sources use includes like "pluginterfaces/base/funknown.h"
-        # which assume all three repos sit as siblings under one root directory.
-        # The individual repos' CMakeLists.txt depend on the full SDK build system
-        # (smtg_target_setup_universal_binary etc.), so we can't use their targets
-        # directly. Instead we recreate the expected directory layout with symlinks
-        # and compile the sources manually in plugins/vst/cmake/VST3SDK.cmake.
-        set(VST3SDK_BASEDIR "${CMAKE_BINARY_DIR}/vst3sdk" CACHE PATH "VST3 SDK merged source directory")
-        file(MAKE_DIRECTORY "${VST3SDK_BASEDIR}")
-        if(NOT EXISTS "${VST3SDK_BASEDIR}/base")
-            file(CREATE_LINK "${vst3_base_SOURCE_DIR}" "${VST3SDK_BASEDIR}/base" SYMBOLIC)
-        endif()
-        if(NOT EXISTS "${VST3SDK_BASEDIR}/pluginterfaces")
-            file(CREATE_LINK "${vst3_pluginterfaces_SOURCE_DIR}" "${VST3SDK_BASEDIR}/pluginterfaces" SYMBOLIC)
-        endif()
-        if(NOT EXISTS "${VST3SDK_BASEDIR}/public.sdk")
-            file(CREATE_LINK "${vst3_public_sdk_SOURCE_DIR}" "${VST3SDK_BASEDIR}/public.sdk" SYMBOLIC)
-        endif()
-    endif()
-
-    # ---------------------------------------------------------------------------
-    # AU wrapper (sfztools)
-    # ---------------------------------------------------------------------------
-    CPMAddPackage(
-        NAME sfzt_auwrapper
-        GITHUB_REPOSITORY sfztools/sfzt_auwrapper
-        GIT_TAG 4ad0429a38b8aad3d823ca398ec7e72874a2f236
-        DOWNLOAD_ONLY YES
-    )
-
-    # ---------------------------------------------------------------------------
-    # stb_image (single-header image loader)
-    # ---------------------------------------------------------------------------
-    CPMAddPackage(
-        NAME stb
-        GITHUB_REPOSITORY nothings/stb
-        GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7
-        DOWNLOAD_ONLY YES
-    )
-endif()
+# SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY downloads the dependencies of all the
+# plugins. Otherwise, only download those of the enabled ones.
 
 # ---------------------------------------------------------------------------
 # LV2 headers (plugin specification)
@@ -139,7 +64,7 @@ endif()
 # CLAP, and clap-wrapper which makes the VST3 and AU plugins from it.
 # They are configured in plugins/sfizz2/clap.
 # ---------------------------------------------------------------------------
-if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME clap
         GITHUB_REPOSITORY free-audio/clap
@@ -170,7 +95,7 @@ if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
             "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
             "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-win32-calling-convention.patch"
     )
-    # The version which clap-wrapper is meant for, unlike the one of sfizz 1
+    # The version which clap-wrapper is meant for
     CPMAddPackage(
         NAME vst3sdk
         GITHUB_REPOSITORY steinbergmedia/vst3sdk
@@ -189,9 +114,9 @@ if(PLUGIN_SFIZZ2_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
 endif()
 
 # ---------------------------------------------------------------------------
-# Visage, which draws the UI of sfizz 2
+# Visage, which draws the UI
 # ---------------------------------------------------------------------------
-if(PLUGIN_SFIZZ2_CLAP OR PLUGIN_SFIZZ2_LV2 OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if(SFIZZ_UI_BUILD_CLAP OR (PLUGIN_LV2 AND PLUGIN_LV2_UI) OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     # Declared before Visage, which would fetch it from gitlab.freedesktop.org
     include(FetchContent)
     FetchContent_Declare(freetype
@@ -227,13 +152,6 @@ endif()
 # ---------------------------------------------------------------------------
 # Interface targets for header-only dependencies
 # ---------------------------------------------------------------------------
-
-# stb_image
-if(SFIZZ_UI_BUILD_EDITOR)
-    add_library(sfizz_ui_stb_image INTERFACE)
-    add_library(plugins::stb_image ALIAS sfizz_ui_stb_image)
-    target_include_directories(sfizz_ui_stb_image SYSTEM INTERFACE "${stb_SOURCE_DIR}")
-endif()
 
 # LV2 headers
 add_library(sfizz_ui_lv2 INTERFACE)

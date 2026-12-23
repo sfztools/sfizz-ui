@@ -5,8 +5,8 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 // Loads a session saved by released AU plugins into the installed plugin, and
-// checks that saving again gives the same thing, or the content of a file in
-// the case of sfizz 2. See tests/README.md.
+// checks what it saves again, which is the same as in the VST3 plugin. See
+// tests/README.md.
 
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -36,8 +36,8 @@ static CFPropertyListRef readPropertyList(const char* path)
 
 int main(int argc, char* argv[])
 {
-    if (argc < 2 || argc > 3 || chdir(argv[1]) != 0) {
-        std::fprintf(stderr, "Usage: %s <sessions directory> [<file expected from sfizz 2>]\n", argv[0]);
+    if (argc != 2 || chdir(argv[1]) != 0) {
+        std::fprintf(stderr, "Usage: %s <sessions directory>\n", argv[0]);
         return 1;
     }
 
@@ -89,11 +89,8 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    const CFStringRef key = CFSTR("Processor State");
-    const bool sfizz2 = argc == 3;
-    const void* expected = sfizz2 ? readData(argv[2])
-                                  : CFDictionaryGetValue(static_cast<CFDictionaryRef>(session), key);
-    const void* actual = CFDictionaryGetValue(static_cast<CFDictionaryRef>(saved), sfizz2 ? CFSTR("data") : key);
+    const void* expected = readData("vst3/version5.resaved");
+    const void* actual = CFDictionaryGetValue(static_cast<CFDictionaryRef>(saved), CFSTR("data"));
     const bool same = expected && actual && CFEqual(expected, actual);
     std::printf("%s: session.aupreset\n", same ? "ok" : "FAIL");
     if (!same) {

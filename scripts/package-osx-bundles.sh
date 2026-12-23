@@ -14,11 +14,13 @@ else
 fi
 
 rm -rf au
+rm -rf clap
 rm -rf lv2
 rm -rf vst3
 
-mkdir au lv2 vst3
+mkdir au clap lv2 vst3
 mv sfizz.component au/
+mv sfizz.clap clap/
 mv sfizz.lv2 lv2/
 mv sfizz.vst3 vst3/
 
@@ -27,6 +29,12 @@ pkgbuild \
   --install-location "/Library/Audio/Plug-Ins/Components/" \
   --root "${PWD}/au/" \
   sfz-tools-sfizz-au-bundle.pkg
+
+pkgbuild \
+  --identifier "sfz.tools.sfizz.clap.bundle" \
+  --install-location "/Library/Audio/Plug-Ins/CLAP/" \
+  --root "${PWD}/clap/" \
+  sfz-tools-sfizz-clap-bundle.pkg
 
 pkgbuild \
   --identifier "sfz.tools.sfizz.lv2.bundle" \

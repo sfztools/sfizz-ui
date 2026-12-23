@@ -133,9 +133,9 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
 
 int main(int argc, char* argv[])
 {
-    const bool update = argc == 5 && std::string(argv[4]) == "--update";
-    if (argc != 4 && !update) {
-        std::fprintf(stderr, "Usage: %s <sfizz.vst3> <sessions directory> <results directory> [--update]\n", argv[0]);
+    const bool update = argc == 4 && std::string(argv[3]) == "--update";
+    if (argc != 3 && !update) {
+        std::fprintf(stderr, "Usage: %s <sfizz.vst3> <sessions directory> [--update]\n", argv[0]);
         return 1;
     }
 
@@ -146,7 +146,6 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    const fs::path results = fs::absolute(argv[3]);
     // Sessions refer to instruments relatively to this directory
     fs::current_path(argv[2]);
 
@@ -159,8 +158,8 @@ int main(int argc, char* argv[])
 
     int failures = sessions.empty() ? 1 : 0;
     for (const fs::path& session : sessions) {
-        const fs::path parametersFile = results / session.filename().replace_extension(".params");
-        const fs::path savedFile = results / session.filename().replace_extension(".resaved");
+        const fs::path parametersFile = fs::path(session).replace_extension(".params");
+        const fs::path savedFile = fs::path(session).replace_extension(".resaved");
 
         for (const auto& plugin : kPlugins) {
             const Result result = loadSession(module->getFactory(), plugin.cid, readFile(session));

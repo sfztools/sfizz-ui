@@ -1,6 +1,6 @@
 # Building sfizz-ui
 
-This document describes how to build the sfizz UI plugins (LV2, VST3, AU, PureData).
+This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, PureData).
 
 ---
 
@@ -9,9 +9,9 @@ This document describes how to build the sfizz UI plugins (LV2, VST3, AU, PureDa
 | Requirement | Minimum Supported | Notes |
 | :--- | :--- | :--- |
 | **CMake** | **3.19+** (`3.21+` for `CMakePresets.json`) | |
-| **C++ Standard** | **C++17** | Required by VSTGUI. GCC 9+, Clang 10+, Apple Clang 12+, MSVC 2019 (16.x)+. |
-| **Linux** | glibc / musl with C++17 toolchain | X11, cairo, pango, xcb development packages required for UI. |
-| **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). |
+| **C++ Standard** | **C++20** | For the UI, the rest is in C++17. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
+| **Linux** | | See the packages below. The UI needs a Vulkan driver to run. |
+| **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). The UI needs the Metal compiler. |
 | **Windows** | **Windows 10+ (MSVC x64 & x86)** | Ninja Multi-Config generator recommended. |
 
 ### Dependency Management (`CPM.cmake`)
@@ -20,17 +20,15 @@ All external dependencies are managed through [`cmake/CPM.cmake`](cmake/CPM.cmak
 
 Dependencies fetched via CPM:
 - **sfizz** (library, pinned to a commit of `develop`)
-- **VSTGUI** (sfztools fork)
-- **VST3 SDK** (base, pluginterfaces, public.sdk from steinbergmedia)
-- **sfzt_auwrapper** (AU wrapper)
-- **stb_image** (image loading)
+- **CLAP** and **clap-helpers**
+- **clap-wrapper**, with the patches of `cmake/patches`, which makes the VST3 and AU plugins from the CLAP one
+- **VST3 SDK** and **AudioUnitSDK**, for clap-wrapper
+- **Visage** and **FreeType** (UI)
 - **LV2 headers** (plugin specification)
 - **PureData headers** (m_pd.h)
 
 Dependencies kept vendored in-tree:
-- **color-spaces** (C++ port of GLSL color space functions)
-- **ring_buffer** (C++17 ring buffer)
-- **ardour LV2 extensions** (lv2_extensions.h)
+- **ardour and MOD LV2 extensions** (lv2_extensions.h, mod-hmi.h)
 - **pd.def** (Windows PureData export definitions)
 
 Set `CPM_SOURCE_CACHE` in your environment so dependencies are downloaded once and shared across all build directories:
@@ -77,15 +75,13 @@ cmake --build --preset windows-x64-release --parallel
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `PLUGIN_AU` | `ON` (macOS) | Build Audio Unit plugin |
+| `PLUGIN_CLAP` | `ON` | Build CLAP plugin |
 | `PLUGIN_LV2` | `ON` | Build LV2 plugin |
 | `PLUGIN_LV2_UI` | `ON` | Build LV2 plugin UI |
-| `PLUGIN_SFIZZ2_LV2` | `OFF` | Build the LV2 plugin of sfizz 2 (in development) in `<build>/sfizz-2/sfizz.lv2` |
-| `SFIZZ2_LV2_MOD` | `OFF` | Build it for MOD devices: only the stereo plugin, without the parameters of the controllers |
+| `PLUGIN_LV2_MOD` | `OFF` | Build the LV2 plugin for MOD devices: only the stereo plugin, without the parameters of the controllers |
 | `PLUGIN_PUREDATA` | `OFF` | Build PureData external |
-| `PLUGIN_VST2` | `OFF` | Build VST2 plugin (unsupported, requires manual VST2 SDK) |
 | `PLUGIN_VST3` | `ON` | Build VST3 plugin |
 | `SFIZZ_USE_SYSTEM_LV2` | `OFF` | Use system-installed LV2 headers instead of CPM |
-| `SFIZZ_USE_SYSTEM_VST3SDK` | `OFF` | Use system-installed VST3 SDK instead of CPM |
 | `SFIZZ_USE_SYSTEM_DEPS` | `OFF` | Prefer system packages for CPM dependencies |
 | `SFIZZ_UI_TESTS` | `OFF` | Build the tests, see [tests/README.md](tests/README.md) |
 | `ENABLE_LTO` | `ON` | Enable Link Time Optimization for Release builds |
@@ -96,6 +92,7 @@ cmake --build --preset windows-x64-release --parallel
 
 ```bash
 cmake -S . -B build -G "Ninja Multi-Config" \
+    -DPLUGIN_CLAP=ON \
     -DPLUGIN_LV2=ON \
     -DPLUGIN_LV2_UI=ON \
     -DPLUGIN_VST3=ON \
@@ -111,16 +108,25 @@ cmake --build build --config Release --parallel
 Required development packages (Debian/Ubuntu):
 ```bash
 sudo apt-get install \
-    libcairo2-dev libfontconfig1-dev libpango1.0-dev \
-    libx11-xcb-dev libxcb-cursor-dev libxcb-keysyms1-dev \
-    libxcb-util-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
-    ninja-build
+    build-essential cmake git ninja-build \
+    libdbus-1-dev libfontconfig1-dev libx11-dev libxcb1-dev \
+    libxcb-present-dev libxcursor-dev libxrandr-dev
 ```
 
+On Fedora:
+```bash
+sudo dnf install \
+    gcc-c++ libstdc++-static cmake git ninja-build \
+    dbus-devel fontconfig-devel libX11-devel libxcb-devel \
+    libXcursor-devel libXrandr-devel
+```
+
+The file dialogs are those of the desktop portal (`xdg-desktop-portal`), or else
+`zenity` or `kdialog`. Without the headers of D-Bus, only the latter two are used.
+
 ### macOS
-The AU plugin requires the CoreAudioUtilityClasses, which are downloaded automatically
-at configure time if not present locally.
+The shaders of the UI need the Metal compiler, which recent versions of Xcode don't
+include. Download it with `xcodebuild -downloadComponent MetalToolchain`.
 
 ### Windows
 The PureData external requires `pd.def` (provided in-tree) to generate the import library.
-The VST2 plugin (unsupported) requires a manual download of the VST2 SDK 2.4.

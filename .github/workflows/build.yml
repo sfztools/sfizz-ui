@@ -49,16 +49,8 @@ jobs:
         packages=(
           clang-tidy
           ninja-build
-          libcairo2-dev
           libfontconfig1-dev
-          libpango1.0-dev
-          libx11-xcb-dev
-          libxcb-cursor-dev
-          libxcb-keysyms1-dev
-          libxcb-util-dev
-          libxcb-xkb-dev
-          libxkbcommon-dev
-          libxkbcommon-x11-dev
+          libx11-dev
         )
         sudo apt-get update && sudo apt-get install ${packages[@]}
     - name: Run
@@ -84,20 +76,12 @@ jobs:
         )
         packages=(
           libabsl-dev
-          libcairo2-dev
           libdbus-1-dev
           libfontconfig1-dev
-          libjack-jackd2-dev
-          libpango1.0-dev
-          libx11-xcb-dev
-          libxcb-cursor-dev
-          libxcb-keysyms1-dev
+          libx11-dev
           libxcb-present-dev
-          libxcb-util-dev
-          libxcb-xkb-dev
+          libxcb1-dev
           libxcursor-dev
-          libxkbcommon-dev
-          libxkbcommon-x11-dev
           libxrandr-dev
           mesa-vulkan-drivers
           ninja-build
@@ -124,7 +108,7 @@ jobs:
         ref: '0.16.2'
     - name: Configure CMake
       run: |
-        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON -DPLUGIN_SFIZZ2_CLAP=ON
+        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
@@ -134,17 +118,13 @@ jobs:
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
         unzip -q pluginval.zip -d pluginval
-        # VSTGUI crashes on X11 when the editor is opened a second time, so the
-        # GUI tests can't pass. Enable them when VSTGUI is replaced.
-        xvfb-run pluginval/pluginval --validate-in-process --skip-gui-tests \
-          --validate build/linux/sfizz.vst3
-        xvfb-run scripts/validate-vst3.sh pluginval/pluginval build/linux/sfizz-2/sfizz.vst3 2
+        xvfb-run scripts/validate-vst3.sh pluginval/pluginval build/linux/sfizz.vst3 2
     - name: Validate CLAP
       run: |
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
-        xvfb-run clap-validator/target/release/clap-validator validate --only-failed build/linux/sfizz-2/sfizz.clap
+        xvfb-run clap-validator/target/release/clap-validator validate --only-failed build/linux/sfizz.clap
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
       run: |
@@ -154,21 +134,23 @@ jobs:
         sudo ninja install
     - name: Run lv2lint
       run: |
-        lv2lint -I build/linux/sfizz.lv2 "http://sfztools.github.io/sfizz"
         for uri in \
           "https://sfztools.github.io/plugins/sfizz-2" \
           "https://sfztools.github.io/plugins/sfizz-2-multi" \
           "http://sfztools.github.io/sfizz" \
           "http://sfztools.github.io/sfizz-multi"
         do
-          lv2lint -I build/linux/sfizz-2/sfizz.lv2 "$uri"
+          lv2lint -I build/linux/sfizz.lv2 "$uri"
         done
-    - name: Upload the plugins of sfizz 2
+    - name: Upload the plugins
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz 2 (Linux)
-        path: build/linux/sfizz-2
+        name: sfizz (Linux)
+        path: |
+          build/linux/sfizz.clap
+          build/linux/sfizz.lv2
+          build/linux/sfizz.vst3
 
   build_for_macos:
     name: macOS 26
@@ -204,7 +186,7 @@ jobs:
     - name: Configure CMake
       # No system dependencies here: Homebrew libraries are single-architecture
       # and can't be linked into universal binaries.
-      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON -DPLUGIN_SFIZZ2_CLAP=ON
+      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset macos-universal-release --parallel 2 --verbose
@@ -217,37 +199,31 @@ jobs:
         sudo cp -r ./sfizz.component /Library/Audio/Plug-Ins/Components/
         sudo killall -9 AudioComponentRegistrar || true # may not be running
         auval -v aumu samp Sfzt
-    - name: Run tests # after installing the AU, which its test needs
-      run: ctest --test-dir build/macos-universal -C ${{ env.build_type }} --output-on-failure -E sfizz2_au_sessions
-    - name: Validate the AU of sfizz 2 # which takes the place of the other one
-      working-directory: ${{ github.workspace }}/build/macos-universal
-      run: |
-        sudo rm -r /Library/Audio/Plug-Ins/Components/sfizz.component
-        sudo cp -r sfizz-2/sfizz.component /Library/Audio/Plug-Ins/Components/
-        sudo killall -9 AudioComponentRegistrar || true
-        auval -v aumu samp Sfzt
         auval -v aumu smul Sfzt
-        ctest -C ${{ env.build_type }} --output-on-failure -R sfizz2_au_sessions
+    - name: Run tests # after installing the AU, which its test needs
+      run: ctest --test-dir build/macos-universal -C ${{ env.build_type }} --output-on-failure
     - name: Validate VST3
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_macOS.zip
         unzip -q pluginval.zip -d pluginval
-        pluginval/pluginval.app/Contents/MacOS/pluginval \
-          --validate-in-process --validate build/macos-universal/sfizz.vst3
         scripts/validate-vst3.sh pluginval/pluginval.app/Contents/MacOS/pluginval \
-          build/macos-universal/sfizz-2/sfizz.vst3 2
+          build/macos-universal/sfizz.vst3 2
     - name: Validate CLAP
       run: |
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
-        clap-validator/target/release/clap-validator validate --only-failed build/macos-universal/sfizz-2/sfizz.clap
-    - name: Upload the plugins of sfizz 2
+        clap-validator/target/release/clap-validator validate --only-failed build/macos-universal/sfizz.clap
+    - name: Upload the plugins
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz 2 (macOS)
-        path: build/macos-universal/sfizz-2
+        name: sfizz (macOS)
+        path: |
+          build/macos-universal/sfizz.clap
+          build/macos-universal/sfizz.component
+          build/macos-universal/sfizz.lv2
+          build/macos-universal/sfizz.vst3
     - name: Package bundles
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       run: ./scripts/package-osx-bundles.sh build/macos-universal
@@ -320,7 +296,7 @@ jobs:
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       run: |
-        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON -DPLUGIN_SFIZZ2_LV2=ON -DPLUGIN_SFIZZ2_CLAP=ON
+        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
@@ -342,8 +318,7 @@ jobs:
       if: ${{ matrix.platform == 'x64' }}
       shell: bash # PowerShell does not wait for the end of pluginval
       run: |
-        pluginval --validate-in-process --validate "build/${{ matrix.preset }}/sfizz.vst3"
-        scripts/validate-vst3.sh pluginval "build/${{ matrix.preset }}/sfizz-2/sfizz.vst3" 2
+        scripts/validate-vst3.sh pluginval "build/${{ matrix.preset }}/sfizz.vst3" 2
     - name: Validate CLAP
       if: ${{ matrix.platform == 'x64' }}
       run: |
@@ -353,13 +328,16 @@ jobs:
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz-2\sfizz.clap
-    - name: Upload the plugins of sfizz 2
+        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz.clap
+    - name: Upload the plugins
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz 2 (Windows ${{ matrix.platform }})
-        path: build/${{ matrix.preset }}/sfizz-2
+        name: sfizz (Windows ${{ matrix.platform }})
+        path: |
+          build/${{ matrix.preset }}/sfizz.clap
+          build/${{ matrix.preset }}/sfizz.lv2
+          build/${{ matrix.preset }}/sfizz.vst3
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}

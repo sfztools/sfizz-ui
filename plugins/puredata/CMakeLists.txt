@@ -31,7 +31,6 @@ endif()
 
 target_compile_definitions(plugins_puredata PRIVATE
     "MIDI_CC_COUNT=${MIDI_CC_COUNT}"
-    "SFIZZ_VERSION=\"${CMAKE_PROJECT_VERSION}\""
 )
 target_link_libraries(plugins_puredata PRIVATE
     sfizz::import

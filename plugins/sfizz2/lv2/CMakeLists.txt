@@ -11,7 +11,7 @@ set(SFIZZ2_LV2_VERSION_MICRO 1)
 set(SFIZZ1_LV2_VERSION_MINOR 11)
 set(SFIZZ1_LV2_VERSION_MICRO 1)
 
-set(SFIZZ2_BUNDLE_DIR "${PROJECT_BINARY_DIR}/sfizz-2/sfizz.lv2")
+set(SFIZZ2_BUNDLE_DIR "${PROJECT_BINARY_DIR}/sfizz.lv2")
 
 # --- Plugin
 
@@ -34,7 +34,7 @@ set_target_properties(sfizz2_lv2 PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(_version_script "${PROJECT_SOURCE_DIR}/plugins/lv2/lv2.version")
+    set(_version_script "${CMAKE_CURRENT_SOURCE_DIR}/lv2.version")
     target_link_options(sfizz2_lv2 PRIVATE "-Wl,--version-script=${_version_script}")
     set_target_properties(sfizz2_lv2 PROPERTIES LINK_DEPENDS "${_version_script}")
 endif()
@@ -46,7 +46,7 @@ sfizz_enable_lto_if_needed(sfizz2_lv2)
 # --- UI
 
 set(SFIZZ2_LV2_UI OFF)
-if(PLUGIN_LV2_UI AND NOT SFIZZ2_LV2_MOD)
+if(PLUGIN_LV2_UI AND NOT PLUGIN_LV2_MOD)
     set(SFIZZ2_LV2_UI ON)
 endif()
 
@@ -61,7 +61,7 @@ if(SFIZZ2_LV2_UI)
         LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
     )
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set(_version_script "${PROJECT_SOURCE_DIR}/plugins/lv2/lv2ui.version")
+        set(_version_script "${CMAKE_CURRENT_SOURCE_DIR}/lv2ui.version")
         target_link_options(sfizz2_lv2_ui PRIVATE "-Wl,--version-script=${_version_script}"
             -static-libstdc++ -static-libgcc)
         set_target_properties(sfizz2_lv2_ui PROPERTIES LINK_DEPENDS "${_version_script}")
@@ -201,7 +201,7 @@ set(SFIZZ2_MANIFEST "@prefix dct:  <http://purl.org/dc/terms/> .
 @prefix urid: <http://lv2plug.in/ns/ext/urid#> .
 ")
 add_sfizz2_ttl("${SFIZZ2_URI}" "sfizz" "SFZ sampler" 1)
-if(SFIZZ2_LV2_MOD)
+if(PLUGIN_LV2_MOD)
     # MOD devices show every parameter, and have no use for the others
     add_to_manifest("${SFIZZ2_URI}" "<sfizz-2.ttl>")
 else()
@@ -210,8 +210,8 @@ else()
     file(WRITE "${SFIZZ2_BUNDLE_DIR}/sfizz-1.ttl" "${_sfizz1}")
     # Sessions of sfizz 1 refer to its default files. The plugin doesn't need them,
     # but some hosts warn about the missing files of a session.
-    file(COPY "${PROJECT_SOURCE_DIR}/plugins/lv2/resources/DefaultInstrument.sfz"
-        "${PROJECT_SOURCE_DIR}/plugins/lv2/resources/DefaultScale.scl"
+    file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/resources/DefaultInstrument.sfz"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/DefaultScale.scl"
         DESTINATION "${SFIZZ2_BUNDLE_DIR}/Contents/Resources")
     # Hosts automate the first 128 controllers with MIDI events
     write_controllers_ttl("${SFIZZ2_BUNDLE_DIR}/sfizz-2-controllers.ttl"
@@ -243,12 +243,11 @@ endif()
 configure_ttl(_sfizz2 sfizz-2.ttl.in)
 file(WRITE "${SFIZZ2_BUNDLE_DIR}/sfizz-2.ttl" "${_sfizz2}")
 file(WRITE "${SFIZZ2_BUNDLE_DIR}/manifest.ttl" "${SFIZZ2_MANIFEST}")
-configure_file("${PROJECT_SOURCE_DIR}/plugins/lv2/LICENSE.md.in" "${SFIZZ2_BUNDLE_DIR}/LICENSE.md")
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.md.in" "${SFIZZ2_BUNDLE_DIR}/LICENSE.md")
 
 # --- Installation
 
-# It takes the place of the plugin of sfizz 1: only one of them is installed.
-if(NOT MSVC AND NOT PLUGIN_LV2)
+if(NOT MSVC)
     install(DIRECTORY "${SFIZZ2_BUNDLE_DIR}" DESTINATION "${LV2_PLUGIN_INSTALL_DIR}"
         COMPONENT "lv2"
         USE_SOURCE_PERMISSIONS)

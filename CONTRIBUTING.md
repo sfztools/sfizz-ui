@@ -29,8 +29,8 @@ Note that we aim at implementing the sfz spec as a whole, and possibly some exte
 Sfizz is liberally licensed and you can freely use it in any project under the term of its license and its dependencies.
 We provide a somewhat simple C and C++ API that covers our use cases within plugins mostly, and should be useful.
 The API is documented over at the [api] page.
-You can find example of using the C API in the `lv2` directory which contains sfizz's LV2 plugin.
-You can find example of using the C++ API in the `vst3` directory which contains sfizz's VST3 plugin.
+You can find example of using the C API in the `plugins/puredata` directory which contains sfizz's Pure Data external.
+You can find example of using the C++ API in the `plugins/sfizz2` directory which contains sfizz's other plugins.
 In both cases sfizz is built in the plugins as a static library.
 The project [sfizz-render] illustrates how one might use sfizz as a shared library through a `make`- and `pkg-config`-based process.
 Other projects that bundle or use sfizz are:
@@ -58,7 +58,7 @@ git clone https://github.com/sfztools/sfizz-ui.git
 cd sfizz-ui
 ```
 
-Dependencies (the sfizz library, VSTGUI, VST3 SDK, and others) are downloaded automatically
+Dependencies (the sfizz library, Visage, clap-wrapper, and others) are downloaded automatically
 at CMake configure time. To speed up repeated builds, set the `CPM_SOURCE_CACHE` environment
 variable so dependencies are shared across build directories:
 

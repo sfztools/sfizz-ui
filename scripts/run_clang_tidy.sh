@@ -10,17 +10,18 @@ fi
 clang-tidy -p "${BUILD_DIR}" \
     --warnings-as-errors='' \
     --header-filter='.*plugins/.*' \
-    plugins/vst/SfizzVstController.cpp \
-    plugins/vst/SfizzVstProcessor.cpp \
-    plugins/vst/SfizzVstEditor.cpp \
-    plugins/vst/SfizzVstState.cpp \
-    plugins/lv2/sfizz.cpp \
-    plugins/lv2/sfizz_ui.cpp \
-    plugins/editor/src/editor/Editor.cpp \
-    plugins/editor/src/editor/GUIComponents.cpp \
-    plugins/editor/src/editor/GUIDefs.cpp \
-    plugins/editor/src/editor/GUIHelpers.cpp \
-    plugins/editor/src/editor/GUIPiano.cpp \
+    plugins/sfizz2/core/Core.cpp \
+    plugins/sfizz2/clap/ClapPlugin.cpp \
+    plugins/sfizz2/clap/Parameters.cpp \
+    plugins/sfizz2/clap/PresetDiscovery.cpp \
+    plugins/sfizz2/clap/Session.cpp \
+    plugins/sfizz2/lv2/Lv2Plugin.cpp \
+    plugins/sfizz2/lv2/Lv2Ui.cpp \
+    plugins/sfizz2/ui/ControlsPanel.cpp \
+    plugins/sfizz2/ui/Editor.cpp \
+    plugins/sfizz2/ui/SettingsPanel.cpp \
+    plugins/sfizz2/ui/TitleBar.cpp \
+    plugins/sfizz2/ui/Widgets.cpp \
     plugins/common/plugin/InstrumentDescription.cpp \
     plugins/common/plugin/MessageUtils.cpp \
     plugins/common/plugin/NativeHelpers.cpp \

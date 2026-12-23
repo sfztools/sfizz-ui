@@ -4,7 +4,6 @@ include(CheckCXXCompilerFlag)
 include(GNUInstallDirs)
 include(GNUWarnings)
 
-# VSTGUI requires C++17
 set(CMAKE_CXX_STANDARD 17 CACHE STRING "C++ standard to be used")
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT DEFINED CMAKE_CXX_EXTENSIONS)
@@ -64,21 +63,12 @@ if(USE_LIBCPP AND NOT APPLE)
     add_link_options(-stdlib=libc++)
 endif()
 
-# Find the macOS frameworks used by the plugins and the editor
+# Find the macOS frameworks used by the plugins and the tests
 if(APPLE)
-    find_library(APPLE_ACCELERATE_LIBRARY     "Accelerate"     REQUIRED)
-    find_library(APPLE_APPKIT_LIBRARY         "AppKit"         REQUIRED)
     find_library(APPLE_AUDIOTOOLBOX_LIBRARY   "AudioToolbox"   REQUIRED)
-    find_library(APPLE_AUDIOUNIT_LIBRARY      "AudioUnit"      REQUIRED)
-    find_library(APPLE_CARBON_LIBRARY         "Carbon"         REQUIRED)
     find_library(APPLE_COCOA_LIBRARY          "Cocoa"          REQUIRED)
-    find_library(APPLE_COREAUDIO_LIBRARY      "CoreAudio"      REQUIRED)
     find_library(APPLE_COREFOUNDATION_LIBRARY "CoreFoundation" REQUIRED)
-    find_library(APPLE_COREMIDI_LIBRARY       "CoreMIDI"       REQUIRED)
-    find_library(APPLE_CORESERVICES_LIBRARY   "CoreServices"   REQUIRED)
     find_library(APPLE_FOUNDATION_LIBRARY     "Foundation"     REQUIRED)
-    find_library(APPLE_OPENGL_LIBRARY         "OpenGL"         REQUIRED)
-    find_library(APPLE_QUARTZCORE_LIBRARY     "QuartzCore"     REQUIRED)
 endif()
 
 function(sfizz_ui_show_build_info)
@@ -91,14 +81,13 @@ Build processor:               ${PROJECT_SYSTEM_PROCESSOR}
 Build using LTO:               ${ENABLE_LTO}
 
 Build AU plug-in:              ${PLUGIN_AU}
+Build CLAP plug-in:            ${PLUGIN_CLAP}
 Build LV2 plug-in:             ${PLUGIN_LV2}
 Build LV2 user interface:      ${PLUGIN_LV2_UI}
 Build Pure Data plug-in:       ${PLUGIN_PUREDATA}
-Build VST2 plug-in:            ${PLUGIN_VST2}
 Build VST3 plug-in:            ${PLUGIN_VST3}
 
 Use system lv2:                ${SFIZZ_USE_SYSTEM_LV2}
-Use system vst3sdk sources:    ${SFIZZ_USE_SYSTEM_VST3SDK}
 Use system dependencies:       ${SFIZZ_USE_SYSTEM_DEPS}
 
 Install prefix:                ${CMAKE_INSTALL_PREFIX}

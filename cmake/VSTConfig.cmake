@@ -4,11 +4,6 @@
 # license. You should have receive a LICENSE.md file along with the code.
 # If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
-set(VST3_PLUGIN_NAME   "${PROJECT_NAME}")
-set(VST3_PLUGIN_VENDOR "${PROJECT_AUTHOR}")
-set(VST3_PLUGIN_URL    "${PROJECT_HOMEPAGE_URL}")
-set(VST3_PLUGIN_EMAIL  "${PROJECT_EMAIL}")
-
 if(APPLE)
     set(VST3_PLUGIN_INSTALL_DIR "$ENV{HOME}/Library/Audio/Plug-Ins/VST3" CACHE STRING
     "Install destination for VST bundle [default: $ENV{HOME}/Library/Audio/Plug-Ins/VST3]")
