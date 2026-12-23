@@ -4,14 +4,15 @@
 [![build obs]](https://build.opensuse.org/package/show/home:sfztools:sfizz:develop/sfizz)
 [![Discord Badge Image]](https://discord.gg/3ArE9Mw)
 
-CLAP, VST3, AU, LV2 and Pure Data plugins using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
+CLAP, VST3, AU, LV2 and Pure Data plugins and a standalone application, using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
 Please check [our website] for more details, or [our wiki] for further information.
 
 <img src="screenshot.png" width="775" alt="The sfizz plugin with an organ: its controls, key switches and keyboard">
 
 ## Using sfizz
 
-Sfizz can be used most easily within an [LV2] host such as [Carla] or [Ardour].
+The standalone application plays an instrument from a MIDI keyboard, without a host.
+Otherwise, sfizz can be used most easily within an [LV2] host such as [Carla] or [Ardour].
 It can also be integrated as a library within your own program; check out our [API] bindings for C and C++.
 Our [releases] are an immediate way to get a working library and plugins for Windows and Mac.
 Linux builds are available over at [OBS].
@@ -46,6 +47,9 @@ Other than some of sfizz library dependencies, the UI uses:
 
 - [Visage] by Matt Tytel, licensed under the MIT license
 - [clap-wrapper] and [CLAP] by the free-audio project, licensed under the MIT license
+- [miniaudio] by David Reid, in the public domain or licensed under the MIT No Attribution license
+- [libremidi] by Jean-Michaël Celerier, licensed under the BSD 2-Clause license, with parts of
+  RtMidi and ModernMidi under the MIT and BSD 2-Clause licenses
 - [IBM Plex] by IBM, licensed under the SIL Open Font License 1.1
 
 
@@ -55,6 +59,8 @@ Other than some of sfizz library dependencies, the UI uses:
 [Visage]:                https://github.com/VitalAudio/visage/
 [clap-wrapper]:          https://github.com/free-audio/clap-wrapper/
 [CLAP]:                  https://cleveraudio.org/
+[miniaudio]:             https://github.com/mackron/miniaudio/
+[libremidi]:             https://github.com/celtera/libremidi/
 [IBM Plex]:              https://github.com/IBM/plex/
 [our website]:           https://sfztools.github.io/sfizz/
 [our wiki]:              https://sfztools.github.io/sfizz-wiki/

@@ -138,6 +138,25 @@ if(SFIZZ_UI_BUILD_CLAP OR (PLUGIN_LV2 AND PLUGIN_LV2_UI) OR SFIZZ_UI_DOWNLOAD_DE
 endif()
 
 # ---------------------------------------------------------------------------
+# Audio and MIDI devices of the standalone application. Both are only headers,
+# used in plugins/sfizz2/standalone.
+# ---------------------------------------------------------------------------
+if(SFIZZ_UI_STANDALONE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    CPMAddPackage(
+        NAME miniaudio
+        GITHUB_REPOSITORY mackron/miniaudio
+        GIT_TAG 877ea4a7c2601c7b0f2a44e83dfac42e6470fea6 # 0.11.26
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME libremidi
+        GITHUB_REPOSITORY celtera/libremidi
+        GIT_TAG 390707b5d18b590509e823386f03fa712ef6ac1b # v5.4.3
+        DOWNLOAD_ONLY YES
+    )
+endif()
+
+# ---------------------------------------------------------------------------
 # PureData headers (m_pd.h)
 # ---------------------------------------------------------------------------
 if(PLUGIN_PUREDATA OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)

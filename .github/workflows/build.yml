@@ -8,7 +8,7 @@ on:
       - '[0-9]*'
   pull_request:
     branches:
-      - '*'
+      - '**'
   # Manual builds in all branches
   workflow_dispatch:
     branches:
@@ -76,6 +76,7 @@ jobs:
         )
         packages=(
           libabsl-dev
+          libasound2-dev
           libdbus-1-dev
           libfontconfig1-dev
           libx11-dev
@@ -112,8 +113,16 @@ jobs:
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
+    - name: Enable MIDI # otherwise its test is skipped
+      run: |
+        sudo modprobe snd-seq || {
+          sudo apt-get install "linux-modules-extra-$(uname -r)" && sudo modprobe snd-seq
+        } || echo "::warning::There is no MIDI in this kernel"
+        if [ -e /dev/snd/seq ]; then sudo chmod a+rw /dev/snd/seq; fi
     - name: Run tests
       run: ctest --test-dir build/linux -C ${{ env.build_type }} --output-on-failure
+    - name: Check the standalone application
+      run: xvfb-run scripts/check-standalone.sh build/linux/sfizz
     - name: Validate VST3
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
@@ -142,12 +151,13 @@ jobs:
         do
           lv2lint -I build/linux/sfizz.lv2 "$uri"
         done
-    - name: Upload the plugins
+    - name: Upload the plugins and the application
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
         name: sfizz (Linux)
         path: |
+          build/linux/sfizz
           build/linux/sfizz.clap
           build/linux/sfizz.lv2
           build/linux/sfizz.vst3
@@ -202,6 +212,10 @@ jobs:
         auval -v aumu smul Sfzt
     - name: Run tests # after installing the AU, which its test needs
       run: ctest --test-dir build/macos-universal -C ${{ env.build_type }} --output-on-failure
+    - name: Check the standalone application
+      run: |
+        lipo -i build/macos-universal/sfizz.app/Contents/MacOS/sfizz
+        scripts/check-standalone.sh build/macos-universal/sfizz.app/Contents/MacOS/sfizz
     - name: Validate VST3
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_macOS.zip
@@ -214,12 +228,13 @@ jobs:
         git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
         clap-validator/target/release/clap-validator validate --only-failed build/macos-universal/sfizz.clap
-    - name: Upload the plugins
+    - name: Upload the plugins and the application
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
         name: sfizz (macOS)
         path: |
+          build/macos-universal/sfizz.app
           build/macos-universal/sfizz.clap
           build/macos-universal/sfizz.component
           build/macos-universal/sfizz.lv2
@@ -302,6 +317,9 @@ jobs:
         cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
     - name: Run tests
       run: ctest --test-dir build/${{ matrix.preset }} -C ${{ env.build_type }} --output-on-failure
+    - name: Check the standalone application
+      shell: bash
+      run: scripts/check-standalone.sh build/${{ matrix.preset }}/sfizz.exe
     - name: Install pluginval
       if: ${{ matrix.platform == 'x64' }}
       run: |
@@ -329,12 +347,13 @@ jobs:
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz.clap
-    - name: Upload the plugins
+    - name: Upload the plugins and the application
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
         name: sfizz (Windows ${{ matrix.platform }})
         path: |
+          build/${{ matrix.preset }}/sfizz.exe
           build/${{ matrix.preset }}/sfizz.clap
           build/${{ matrix.preset }}/sfizz.lv2
           build/${{ matrix.preset }}/sfizz.vst3

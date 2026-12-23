@@ -13,16 +13,29 @@ else
   exit 1
 fi
 
+rm -rf app
 rm -rf au
 rm -rf clap
 rm -rf lv2
 rm -rf vst3
 
-mkdir au clap lv2 vst3
+mkdir app au clap lv2 vst3
+mv sfizz.app app/
 mv sfizz.component au/
 mv sfizz.clap clap/
 mv sfizz.lv2 lv2/
 mv sfizz.vst3 vst3/
+
+# Otherwise the installer replaces a copy which is elsewhere, such as in a build directory
+pkgbuild --analyze --root "${PWD}/app/" app.plist
+plutil -replace 0.BundleIsRelocatable -bool NO app.plist
+
+pkgbuild \
+  --identifier "sfz.tools.sfizz.app.bundle" \
+  --install-location "/Applications/" \
+  --root "${PWD}/app/" \
+  --component-plist app.plist \
+  sfz-tools-sfizz-app-bundle.pkg
 
 pkgbuild \
   --identifier "sfz.tools.sfizz.au.bundle" \

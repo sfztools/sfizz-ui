@@ -88,6 +88,11 @@ bool initPlugin(const Format& format)
     return true;
 }
 
+ClapPlugin* createStandalonePlugin(const clap_host* host)
+{
+    return new ClapPlugin(&kPluginTypes[0].descriptor, host, kStandaloneFormat, kPluginTypes[0].numOutputs);
+}
+
 void deinitPlugin()
 {
 }

@@ -30,3 +30,7 @@ endif()
 if(SFIZZ_UI_BUILD_CLAP)
     add_subdirectory(clap)
 endif()
+
+if(SFIZZ_UI_STANDALONE)
+    add_subdirectory(standalone)
+endif()

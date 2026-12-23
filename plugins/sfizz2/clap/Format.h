@@ -34,11 +34,14 @@ struct Format {
      * changes along with the files.
      */
     bool presetDiscovery;
+    /// Whether the host may render faster than real time
+    bool offlineRendering;
 };
 
-constexpr Format kClapFormat { "CLAP", false, false, true };
-constexpr Format kVst3Format { "VST3", true, false, false };
-constexpr Format kAuFormat { "AU", true, true, false };
+constexpr Format kClapFormat { "CLAP plugin", false, false, true, true };
+constexpr Format kVst3Format { "VST3 plugin", true, false, false, true };
+constexpr Format kAuFormat { "AU plugin", true, true, false, true };
+constexpr Format kStandaloneFormat { "standalone application", false, false, false, false };
 
 // Functions of the CLAP entry point. Each format has its own copy of the library.
 bool initPlugin(const Format& format);

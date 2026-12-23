@@ -44,6 +44,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Components]
 Name: "main"; Description: "Shared files"; Types: full custom; Flags: fixed
+Name: "standalone"; Description: "Standalone application"; Types: full custom;
 Name: "clap"; Description: "CLAP plugin"; Types: full custom;
 Name: "lv2"; Description: "LV2 plugin"; Types: full custom;
 Name: "vst3"; Description: "VST3 plugin"; Types: full custom;
@@ -57,6 +58,7 @@ Type: filesandordirs; Name: "{commoncf}\VST3\sfizz.vst3"; Components: vst3
 Type: files; Name: "{app}\gpl-3.0.txt"
 
 [Files]
+Source: "sfizz.exe"; Components: standalone; DestDir: "{app}"; Flags: ignoreversion
 Source: "sfizz.clap"; Components: clap; DestDir: "{commoncf}\CLAP"; Flags: ignoreversion
 Source: "sfizz.lv2\Contents\Binary\sfizz.dll"; Components: lv2; DestDir: "{commoncf}\LV2\sfizz.lv2\Contents\Binary"; Flags: ignoreversion
 Source: "sfizz.lv2\Contents\Binary\sfizz_ui.dll"; Components: lv2; DestDir: "{commoncf}\LV2\sfizz.lv2\Contents\Binary"; Flags: ignoreversion
@@ -67,6 +69,9 @@ Source: "sfizz.vst3\Contents\@VST3_PACKAGE_ARCHITECTURE@-win\sfizz.vst3"; Compon
 Source: "pd\*"; Components: puredata; DestDir: "{commoncf}\Pd"; Flags: recursesubdirs
 ;Source: "setup\vc_redist.x64.exe"; DestDir: {tmp}; Flags: deleteafterinstall
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
+
+[Icons]
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\sfizz.exe"; Components: standalone
 
 ;[Run]
 ;Filename: {tmp}\vc_redist.x64.exe; \

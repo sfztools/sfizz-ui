@@ -1,6 +1,6 @@
 # Building sfizz-ui
 
-This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, PureData).
+This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, PureData) and the standalone application.
 
 ---
 
@@ -24,6 +24,7 @@ Dependencies fetched via CPM:
 - **clap-wrapper**, with the patches of `cmake/patches`, which makes the VST3 and AU plugins from the CLAP one
 - **VST3 SDK** and **AudioUnitSDK**, for clap-wrapper
 - **Visage** and **FreeType** (UI)
+- **miniaudio** and **libremidi** (audio and MIDI devices of the standalone application)
 - **LV2 headers** (plugin specification)
 - **PureData headers** (m_pd.h)
 
@@ -81,6 +82,7 @@ cmake --build --preset windows-x64-release --parallel
 | `PLUGIN_LV2_MOD` | `OFF` | Build the LV2 plugin for MOD devices: only the stereo plugin, without the parameters of the controllers |
 | `PLUGIN_PUREDATA` | `OFF` | Build PureData external |
 | `PLUGIN_VST3` | `ON` | Build VST3 plugin |
+| `SFIZZ_UI_STANDALONE` | `ON` | Build the standalone application |
 | `SFIZZ_USE_SYSTEM_LV2` | `OFF` | Use system-installed LV2 headers instead of CPM |
 | `SFIZZ_USE_SYSTEM_DEPS` | `OFF` | Prefer system packages for CPM dependencies |
 | `SFIZZ_UI_TESTS` | `OFF` | Build the tests, see [tests/README.md](tests/README.md) |
@@ -109,7 +111,7 @@ Required development packages (Debian/Ubuntu):
 ```bash
 sudo apt-get install \
     build-essential cmake git ninja-build \
-    libdbus-1-dev libfontconfig1-dev libx11-dev libxcb1-dev \
+    libasound2-dev libdbus-1-dev libfontconfig1-dev libx11-dev libxcb1-dev \
     libxcb-present-dev libxcursor-dev libxrandr-dev
 ```
 
@@ -117,12 +119,16 @@ On Fedora:
 ```bash
 sudo dnf install \
     gcc-c++ libstdc++-static cmake git ninja-build \
-    dbus-devel fontconfig-devel libX11-devel libxcb-devel \
+    alsa-lib-devel dbus-devel fontconfig-devel libX11-devel libxcb-devel \
     libXcursor-devel libXrandr-devel
 ```
 
 The file dialogs are those of the desktop portal (`xdg-desktop-portal`), or else
 `zenity` or `kdialog`. Without the headers of D-Bus, only the latter two are used.
+
+The standalone application plays through PulseAudio (which PipeWire replaces), ALSA or
+JACK, and receives MIDI from ALSA. It loads these libraries when it runs. Without the
+headers of ALSA, it has no MIDI.
 
 ### macOS
 The shaders of the UI need the Metal compiler, which recent versions of Xcode don't

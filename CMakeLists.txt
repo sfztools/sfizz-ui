@@ -16,7 +16,7 @@ if(WIN32)
 endif()
 
 project(sfizz
-    DESCRIPTION  "SFZ sampler, providing CLAP, VST3, AU, LV2 and Pure Data plugins."
+    DESCRIPTION  "SFZ sampler, providing CLAP, VST3, AU, LV2 and Pure Data plugins and a standalone application."
     HOMEPAGE_URL "https://sfztools.github.io/sfizz/"
     LANGUAGES    CXX C
     VERSION      2.0.0
@@ -37,6 +37,7 @@ option_ex(PLUGIN_LV2_UI            "Enable LV2 plug-in user interface" ON)
 option_ex(PLUGIN_LV2_MOD           "Only describe what is useful to MOD devices in the LV2 plug-in" OFF)
 option_ex(PLUGIN_PUREDATA          "Enable Puredata plug-in build" OFF)
 option_ex(PLUGIN_VST3              "Enable VST3 plug-in build" ON)
+option_ex(SFIZZ_UI_STANDALONE      "Enable the standalone application" ON)
 option_ex(SFIZZ_USE_SYSTEM_LV2     "Use LV2 headers preinstalled on system" OFF)
 option_ex(SFIZZ_USE_SYSTEM_DEPS    "Prefer system packages for CPM dependencies" OFF)
 option_ex(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY "Only download dependencies into CPM cache, skip build configuration" OFF)
@@ -51,8 +52,9 @@ if(PLUGIN_VST3 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc).*")
     message(WARNING "VST3 is not available for this architecture")
     set(PLUGIN_VST3 OFF)
 endif()
-# The VST3 and AU plug-ins are wrappers around the CLAP one
-if(PLUGIN_CLAP OR PLUGIN_VST3 OR PLUGIN_AU)
+# The VST3 and AU plug-ins are wrappers around the CLAP one, and the standalone
+# application is a host for it
+if(PLUGIN_CLAP OR PLUGIN_VST3 OR PLUGIN_AU OR SFIZZ_UI_STANDALONE)
     set(SFIZZ_UI_BUILD_CLAP ON)
 else()
     set(SFIZZ_UI_BUILD_CLAP OFF)

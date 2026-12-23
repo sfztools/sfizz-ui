@@ -742,6 +742,12 @@ const Parameter* ClapPlugin::parameterOf(ParamId param) const
     return it != parameters_.end() ? &*it : nullptr;
 }
 
+bool ClapPlugin::hasControl(Control control) const
+{
+    const bool offline = control == Control::FreewheelingSampleQuality || control == Control::FreewheelingOscillatorQuality;
+    return format_.offlineRendering || !offline;
+}
+
 float ClapPlugin::value(ParamId param)
 {
     if (isController(param))

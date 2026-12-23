@@ -32,4 +32,17 @@ if(NOT TARGET uninstall)
         add_custom_command(TARGET uninstall
             COMMAND rm -rv "${AU_PLUGIN_INSTALL_DIR}/${PROJECT_NAME}.component")
     endif()
+
+    if(SFIZZ_UI_STANDALONE)
+        if(APPLE)
+            set(_files "${STANDALONE_INSTALL_DIR}/${PROJECT_NAME}.app")
+        else()
+            set(_files
+                "${CMAKE_INSTALL_FULL_BINDIR}/${PROJECT_NAME}"
+                "${CMAKE_INSTALL_FULL_DATADIR}/applications/${PROJECT_NAME}.desktop"
+                "${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/256x256/apps/${PROJECT_NAME}.png")
+        endif()
+        add_custom_command(TARGET uninstall
+            COMMAND rm -rv ${_files})
+    endif()
 endif()

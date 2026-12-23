@@ -30,6 +30,13 @@ class ClapPlugin final : public ClapPluginBase, private Host, private EditorHost
 public:
     ClapPlugin(const clap_plugin_descriptor* descriptor, const clap_host* host, const Format& format, int numOutputs);
 
+    /**
+     * @brief For the standalone application, which opens the UI in a window of
+     *        its own instead of having the plugin do it
+     */
+    EditorHost& editorHost() { return *this; }
+    void setEditorOpen(bool open) { uiActive_ = open; }
+
 private:
     // Plugin
     bool init() noexcept override;
@@ -96,6 +103,7 @@ private:
 
     // Host of the UI
     const char* formatName() const override { return format_.name; }
+    bool hasControl(Control control) const override;
     float value(ParamId param) override;
     void beginEdit(ParamId param) override;
     void setValue(ParamId param, float value) override;
@@ -195,5 +203,8 @@ private:
     clap_id editorTimer_ = CLAP_INVALID_ID;
 #endif
 };
+
+/// The plugin of the standalone application, to destroy with `clap_plugin::destroy`
+ClapPlugin* createStandalonePlugin(const clap_host* host);
 
 } // namespace sfizz2

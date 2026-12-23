@@ -40,7 +40,7 @@ private:
     std::unique_ptr<Logo> logo_;
     std::unique_ptr<NameButton> name_;
     std::unique_ptr<InfoButton> info_;
-    std::unique_ptr<Tab> tabs_[2];
+    std::vector<std::unique_ptr<Tab>> tabs_;
 };
 
 /// Counts of the instrument, shown while hovering the info icon
@@ -104,9 +104,10 @@ private:
     Scroller scroller_;
 };
 
+/// The settings of the plugin, or the devices of the standalone application
 class SettingsPanel : public Widget {
 public:
-    explicit SettingsPanel(Context& context);
+    SettingsPanel(Context& context, Page page);
     ~SettingsPanel() override;
     void refresh() override;
 
@@ -117,6 +118,10 @@ protected:
 private:
     struct Row;
     struct Group;
+    void addSettings();
+    void addDevices();
+
+    float fieldWidth_;
     std::vector<Group> groups_;
 };
 

@@ -86,6 +86,7 @@ Build LV2 plug-in:             ${PLUGIN_LV2}
 Build LV2 user interface:      ${PLUGIN_LV2_UI}
 Build Pure Data plug-in:       ${PLUGIN_PUREDATA}
 Build VST3 plug-in:            ${PLUGIN_VST3}
+Build standalone application:  ${SFIZZ_UI_STANDALONE}
 
 Use system lv2:                ${SFIZZ_USE_SYSTEM_LV2}
 Use system dependencies:       ${SFIZZ_USE_SYSTEM_DEPS}

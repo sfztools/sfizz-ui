@@ -98,11 +98,11 @@ private:
 
 class TitleBar::Tab final : public Widget {
 public:
-    Tab(Context& context, const Icon& icon, const char* name, bool settings)
+    Tab(Context& context, const Icon& icon, const char* name, Page page)
         : Widget(context)
         , icon_(icon)
         , name_(name)
-        , settings_(settings)
+        , page_(page)
     {
     }
     std::string tooltip() override { return name_; }
@@ -110,7 +110,7 @@ public:
 private:
     void paint(Canvas& canvas) override
     {
-        const bool current = context_.state.settings == settings_;
+        const bool current = context_.state.page == page_;
         canvas.setColor(current || hovered() ? theme().text : theme().secondaryText);
         drawIcon(canvas, icon_, w() * 0.5f, h() * 0.5f, 1.4f);
         if (current) {
@@ -121,12 +121,12 @@ private:
     void mouseDown(const MouseEvent& event) override
     {
         if (event.isLeftButton())
-            context_.showSettings(settings_);
+            context_.showPage(page_);
     }
 
     const Icon icon_;
     const char* const name_;
-    const bool settings_;
+    const Page page_;
 };
 
 namespace {
@@ -163,7 +163,7 @@ namespace {
             canvas.setColor(theme().text);
             drawText(canvas, std::string("sfizz ") + PluginVersion, Weight::SemiBold, 15, Align::kLeft, 112, 18, 180, 20);
             canvas.setColor(theme().secondaryText);
-            drawText(canvas, std::string("SFZ sampler, ") + context_.host.formatName() + " plugin", Weight::Regular, 12,
+            drawText(canvas, std::string("SFZ sampler, ") + context_.host.formatName(), Weight::Regular, 12,
                 Align::kLeft, 112, 38, 170, 18);
             drawText(canvas, "By the SFZTools contributors.", Weight::Regular, 12, Align::kLeft, 20, 74, 260, 18);
             drawText(canvas, "Free software, under the BSD 2-Clause license.", Weight::Regular, 12, Align::kLeft, 20, 92, 270, 18);
@@ -197,6 +197,10 @@ namespace {
 
 // --- TitleBar
 
+namespace {
+    float tabsWidth(size_t count) { return 40.0f * static_cast<float>(count) - 8.0f; }
+}
+
 TitleBar::TitleBar(Context& context)
     : Widget(context)
     , file_("*") // so that it is seen as changed
@@ -207,16 +211,18 @@ TitleBar::TitleBar(Context& context)
     , name_(new NameButton(context, [this] { openFiles(); }))
     , info_(new InfoButton(context))
 {
-    tabs_[0].reset(new Tab(context, kIconControls, "Controls", false));
-    tabs_[1].reset(new Tab(context, kIconSettings, "Settings", true));
+    tabs_.emplace_back(new Tab(context, kIconControls, "Controls", Page::Controls));
+    tabs_.emplace_back(new Tab(context, kIconSettings, "Settings", Page::Settings));
+    if (context.devices)
+        tabs_.emplace_back(new Tab(context, kIconDevices, "Audio and MIDI", Page::Devices));
     addChild(previous_);
     addChild(next_);
     addChild(fileMenu_);
     addChild(logo_.get());
     addChild(name_.get());
     addChild(info_.get());
-    addChild(tabs_[0].get());
-    addChild(tabs_[1].get());
+    for (auto& tab : tabs_)
+        addChild(tab.get());
 }
 
 TitleBar::~TitleBar() = default;
@@ -242,16 +248,17 @@ void TitleBar::layout()
     next_.place(120, 10, 26, 28);
     name_->place(152, 10, name_->preferredWidth(), 28);
     fileMenu_.place(152 + name_->preferredWidth() + 4, 10, 28, 28);
-    info_->place(w() - 20 - 72 - 14 - 28, 10, 28, 28);
-    tabs_[0]->place(w() - 20 - 72, 0, 32, h() - 1);
-    tabs_[1]->place(w() - 20 - 32, 0, 32, h() - 1);
+    const float left = w() - 20 - tabsWidth(tabs_.size());
+    info_->place(left - 14 - 28, 10, 28, 28);
+    for (size_t i = 0; i < tabs_.size(); ++i)
+        tabs_[i]->place(left + 40 * static_cast<float>(i), 0, 32, h() - 1);
 }
 
 void TitleBar::paint(Canvas& canvas)
 {
     canvas.setColor(theme().secondaryText);
     drawText(canvas, count(context_.instrument->numRegions, "region") + "   " + count(context_.instrument->numSamples, "sample"),
-        Weight::Regular, 12, Align::kRight, w() - 144 - 220, 0, 220, h() - 1);
+        Weight::Regular, 12, Align::kRight, w() - 72 - tabsWidth(tabs_.size()) - 220, 0, 220, h() - 1);
     canvas.setColor(theme().separator);
     canvas.fill(0, h() - 1, w(), 1);
 }

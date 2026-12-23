@@ -16,6 +16,7 @@ namespace sfizz2 {
 namespace {
 
     constexpr float kFieldWidth = 148.0f;
+    constexpr float kDeviceFieldWidth = 248.0f;
     constexpr float kFieldHeight = 25.0f;
 
     /// Something to click, with a text on the left and an icon on the right
@@ -75,6 +76,39 @@ namespace {
         const std::function<void(Field&)> action_;
         std::string text_;
         bool enabled_ = true;
+    };
+
+    /// A text which changes on its own. It is in the tooltip if it is too long.
+    class StatusText final : public Widget {
+    public:
+        StatusText(Context& context, std::function<std::string()> text)
+            : Widget(context)
+            , textFunction_(std::move(text))
+        {
+        }
+        std::string tooltip() override { return elided_ ? text_ : std::string(); }
+
+        void refresh() override
+        {
+            const std::string text = textFunction_();
+            if (text != text_) {
+                text_ = text;
+                redraw();
+            }
+        }
+
+    private:
+        void paint(Canvas& canvas) override
+        {
+            const std::string shown = elide(text_, font(Weight::Regular, 12), w());
+            elided_ = shown != text_;
+            canvas.setColor(theme().secondaryText);
+            drawText(canvas, shown, Weight::Regular, 12, Align::kLeft, 0, 0, w() + 6, h());
+        }
+
+        const std::function<std::string()> textFunction_;
+        std::string text_;
+        bool elided_ = false;
     };
 
     class Switch final : public Widget {
@@ -217,10 +251,26 @@ struct SettingsPanel::Group {
     std::vector<Row> rows;
 };
 
-SettingsPanel::SettingsPanel(Context& context)
+SettingsPanel::SettingsPanel(Context& context, Page page)
     : Widget(context)
+    , fieldWidth_(page == Page::Devices ? kDeviceFieldWidth : kFieldWidth)
 {
-    EditorHost& host = context.host;
+    if (page == Page::Devices)
+        addDevices();
+    else
+        addSettings();
+
+    for (Group& group : groups_) {
+        for (Row& row : group.rows) {
+            for (Row::Cell& cell : row.cells)
+                addChild(cell.widget.get());
+        }
+    }
+}
+
+void SettingsPanel::addSettings()
+{
+    EditorHost& host = context_.host;
 
     const auto set = [&host](Control control, float value) {
         host.beginEdit(paramOf(control));
@@ -259,18 +309,18 @@ SettingsPanel::SettingsPanel(Context& context)
     };
     const auto toggle = [&](const char* label, Control control) {
         Row row { label, {} };
-        row.cells.push_back({ std::make_unique<Switch>(context, control), 30 });
+        row.cells.push_back({ std::make_unique<Switch>(context_, control), 30 });
         return row;
     };
     const auto fileRow = [&](const char* label, FileKind kind, const char* fallback) {
         Row row { label, {} };
         row.cells.push_back({ std::make_unique<Field>(
-                                  context, &kIconFolder, [&host, kind, fallback] {
+                                  context_, &kIconFolder, [&host, kind, fallback] {
                                       const std::string path = host.file(kind);
                                       return path.empty() ? fallback : stemOf(path); }, [this, kind](Field&) { context_.chooseFile(kind); }),
             kFieldWidth - 4 - kFieldHeight });
         auto reset = std::make_unique<Field>(
-            context, &kIconReset, [] { return std::string(); }, [&host, kind](Field&) { host.setFile(kind, ""); });
+            context_, &kIconReset, [] { return std::string(); }, [&host, kind](Field&) { host.setFile(kind, ""); });
         reset->tip = "Use the default";
         row.cells.push_back({ std::move(reset), kFieldHeight });
         return row;
@@ -299,9 +349,11 @@ SettingsPanel::SettingsPanel(Context& context)
     const std::vector<Choice> oscillatorQualities = numbered({ "Nearest", "Linear", "High", "Dual-High" });
     Group quality { "Rendering quality", {} };
     quality.rows.push_back(choice("Sample", Control::SampleQuality, sampleQualities));
-    quality.rows.push_back(choice("Sample, offline", Control::FreewheelingSampleQuality, sampleQualities));
+    if (host.hasControl(Control::FreewheelingSampleQuality))
+        quality.rows.push_back(choice("Sample, offline", Control::FreewheelingSampleQuality, sampleQualities));
     quality.rows.push_back(choice("Oscillator", Control::OscillatorQuality, oscillatorQualities));
-    quality.rows.push_back(choice("Oscillator, offline", Control::FreewheelingOscillatorQuality, oscillatorQualities));
+    if (host.hasControl(Control::FreewheelingOscillatorQuality))
+        quality.rows.push_back(choice("Oscillator, offline", Control::FreewheelingOscillatorQuality, oscillatorQualities));
     groups_.push_back(std::move(quality));
 
     // --- Tuning
@@ -345,7 +397,7 @@ SettingsPanel::SettingsPanel(Context& context)
 
     Row frequency { "Frequency", {} };
     auto frequencyField = std::make_unique<Field>(
-        context, &kIconDown, [&host] {
+        context_, &kIconDown, [&host] {
             char text[32];
             std::snprintf(text, sizeof(text), "%.1f Hz", host.value(paramOf(Control::TuningFrequency)));
             return std::string(text); },
@@ -377,7 +429,7 @@ SettingsPanel::SettingsPanel(Context& context)
     tuning.rows.push_back(std::move(frequency));
 
     Row stretch { "Stretch", {} };
-    stretch.cells.push_back({ std::make_unique<Slider>(context, SliderSpec { SliderSpec::Kind::Percent, paramOf(Control::StretchedTuning), "", "", 0, 46, 0.0f }), kFieldWidth });
+    stretch.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Percent, paramOf(Control::StretchedTuning), "", "", 0, 46, 0.0f }), kFieldWidth });
     tuning.rows.push_back(std::move(stretch));
     groups_.push_back(std::move(tuning));
 
@@ -399,7 +451,7 @@ SettingsPanel::SettingsPanel(Context& context)
 
     Row folder { "User SFZ folder", {} };
     folder.cells.push_back({ std::make_unique<Field>(
-                                 context, &kIconFolder, [read = cached(userFolder)] {
+                                 context_, &kIconFolder, [read = cached(userFolder)] {
                                      const std::string path = read();
                                      const std::string name = path.substr(path.find_last_of("/\\") + 1);
                                      return name.empty() ? path : name; }, [this](Field&) { context_.chooseUserFolder(); }),
@@ -420,7 +472,7 @@ SettingsPanel::SettingsPanel(Context& context)
 
     Row standard { "Default zoom", {} };
     standard.cells.push_back({ std::make_unique<Field>(
-                                   context, nullptr, [this, read = cached(defaultZoom)] {
+                                   context_, nullptr, [this, read = cached(defaultZoom)] {
                                        const int zoom = read();
                                        return zoom == context_.state.zoom ? std::to_string(zoom) + "%, as now" : "Use current"; },
                                    [this](Field&) { setDefaultZoom(context_.state.zoom); }),
@@ -428,12 +480,45 @@ SettingsPanel::SettingsPanel(Context& context)
     display.rows.push_back(std::move(standard));
     groups_.push_back(std::move(display));
 
-    for (Group& group : groups_) {
-        for (Row& row : group.rows) {
-            for (Row::Cell& cell : row.cells)
-                addChild(cell.widget.get());
-        }
-    }
+}
+
+void SettingsPanel::addDevices()
+{
+    DeviceSettings& devices = *context_.devices;
+    using Setting = DeviceSettings::Setting;
+
+    const auto choice = [&](const char* label, Setting setting) {
+        Row row { label, {} };
+        auto field = std::make_unique<Field>(
+            context_, &kIconDown, [&devices, setting] { return devices.currentName(setting); },
+            [this, &devices, setting](Field& opened) {
+                std::vector<Menu::Item> items;
+                for (const DeviceSettings::Choice& c : devices.choices(setting))
+                    items.push_back({ c.name, c.current, [&devices, setting, id = c.id] { devices.choose(setting, id); } });
+                const float height = Menu::heightFor(items.size());
+                context_.overlay->openAt(std::make_unique<Menu>(context_, std::move(items)), opened, kDeviceFieldWidth, height, true, false);
+            });
+        row.cells.push_back({ std::move(field), kDeviceFieldWidth });
+        return row;
+    };
+    const auto status = [&](std::function<std::string()> text) {
+        Row row { "Status", {} };
+        row.cells.push_back({ std::make_unique<StatusText>(context_, std::move(text)), kDeviceFieldWidth });
+        return row;
+    };
+
+    Group audio { "Audio", {} };
+    if (devices.choices(Setting::System).size() > 2) // the automatic one and another
+        audio.rows.push_back(choice("System", Setting::System));
+    audio.rows.push_back(choice("Output", Setting::Output));
+    audio.rows.push_back(choice("Buffer size", Setting::BufferSize));
+    audio.rows.push_back(status([&devices] { return devices.audioStatus(); }));
+    groups_.push_back(std::move(audio));
+
+    Group midi { "MIDI", {} };
+    midi.rows.push_back(choice("Input", Setting::MidiInput));
+    midi.rows.push_back(status([&devices] { return devices.midiStatus(); }));
+    groups_.push_back(std::move(midi));
 }
 
 SettingsPanel::~SettingsPanel() = default;
@@ -460,13 +545,13 @@ void SettingsPanel::layout()
     const float column = (w() - 40 - kColumnGap) * 0.5f;
     const auto heightOf = [](const Group& group) { return kHeading + kRowHeight * static_cast<float>(group.rows.size()); };
     const float upper = std::max(heightOf(groups_[0]), heightOf(groups_[1]));
-    const float lower = std::max(heightOf(groups_[2]), heightOf(groups_[3]));
+    const float lower = groups_.size() > 2 ? std::max(heightOf(groups_[2]), heightOf(groups_[3])) : 0.0f;
     const float top = std::max(0.0f, (h() - upper - lower - kGroupGap) * 0.5f);
     for (size_t g = 0; g < groups_.size(); ++g) {
         const float left = 20 + static_cast<float>(g % 2) * (column + kColumnGap);
         float y = top + kHeading + (g < 2 ? 0.0f : upper + kGroupGap);
         for (Row& row : groups_[g].rows) {
-            float x = left + column - kFieldWidth;
+            float x = left + column - fieldWidth_;
             for (Row::Cell& cell : row.cells) {
                 cell.widget->place(x, y + 2, cell.width, kFieldHeight);
                 x += cell.width + 4;
@@ -487,7 +572,7 @@ void SettingsPanel::paint(Canvas& canvas)
         canvas.setColor(theme().label);
         for (size_t r = 0; r < groups_[g].rows.size(); ++r)
             drawText(canvas, groups_[g].rows[r].label, Weight::Regular, 13, Align::kLeft,
-                left, first + static_cast<float>(r) * kRowHeight, column - kFieldWidth, kRowHeight);
+                left, first + static_cast<float>(r) * kRowHeight, column - fieldWidth_, kRowHeight);
     }
 }
 
