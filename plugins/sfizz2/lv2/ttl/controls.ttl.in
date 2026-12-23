@@ -100,6 +100,7 @@
         lv2:default 60 ;
         lv2:minimum 0 ;
         lv2:maximum 127 ;
+        units:unit units:midiNote ;
     ] , [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index @INDEX_8@ ;
@@ -110,6 +111,7 @@
         lv2:default 0.0 ;
         lv2:minimum 0.0 ;
         lv2:maximum 1.0 ;
+        units:unit units:coef ;
     ] , [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index @INDEX_9@ ;

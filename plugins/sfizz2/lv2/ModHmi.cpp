@@ -72,13 +72,12 @@ void ModHmi::update(const HmiStatus& status, uint32_t loadSerial, const std::arr
         return;
     loadSerial_ = loadSerial;
 
-    static constexpr const char* titles[kNumFiles] = { "SFZ file", "Scala file", "KBM file" };
     const bool canPopup = widget_->size >= MOD_HMI_WIDGETCONTROL_SIZE_POPUP_MESSAGE && widget_->popup_message;
     for (uint32_t k = 0; k < kNumFiles; ++k) {
         const std::string failedPath = files[k].failed ? files[k].path : std::string();
         if (canPopup && !failedPath.empty() && failedPath != failedPaths_[k]) {
             const std::string message = "Cannot load " + fileStem(failedPath);
-            widget_->popup_message(widget_->handle, anyAddressing, MOD_HMI_Popup_Style_Normal, titles[k], message.c_str());
+            widget_->popup_message(widget_->handle, anyAddressing, MOD_HMI_Popup_Style_Normal, fileKindName(kAllFiles[k]), message.c_str());
         }
         failedPaths_[k] = failedPath;
     }

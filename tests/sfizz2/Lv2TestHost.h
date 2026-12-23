@@ -372,6 +372,7 @@ public:
         return items_.size();
     }
 
+    LV2_URID failing_key = 0; // which can't be saved
     std::atomic<int> abstract_calls { 0 };
     std::atomic<int> absolute_calls { 0 };
     std::atomic<int> free_calls { 0 };
@@ -385,6 +386,8 @@ private:
         auto* self = static_cast<StateStore*>(h);
         const auto* bytes = static_cast<const uint8_t*>(value);
         std::lock_guard<std::mutex> lock(self->mutex_);
+        if (key == self->failing_key)
+            return LV2_STATE_ERR_NO_SPACE;
         self->items_[key] = Item { std::vector<uint8_t>(bytes, bytes + size), type, flags };
         return LV2_STATE_SUCCESS;
     }

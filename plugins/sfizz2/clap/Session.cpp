@@ -92,16 +92,10 @@ namespace {
         bool ok_ = true;
     };
 
-    std::string& file(State& state, FileKind kind) { return state.files[static_cast<uint32_t>(kind)]; }
-    const std::string& file(const State& state, FileKind kind) { return state.files[static_cast<uint32_t>(kind)]; }
+    std::string& file(State& state, FileKind kind) { return state.files[enumIndex(kind)]; }
+    const std::string& file(const State& state, FileKind kind) { return state.files[enumIndex(kind)]; }
 
 } // namespace
-
-Session::Session()
-{
-    for (uint32_t i = 0; i < kNumControls; ++i)
-        controls[i] = controlSpec(static_cast<Control>(i)).fallback;
-}
 
 std::string Session::serialize() const
 {

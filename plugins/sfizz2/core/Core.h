@@ -25,11 +25,17 @@ constexpr int kNumCCs = sfz::config::numCCs;
 constexpr int kMaxChannels = 16;
 constexpr size_t kMaxPathSize = 4096;
 
+/// To use an enumeration as the index of an array
+template <class Enum>
+constexpr uint32_t enumIndex(Enum value) { return static_cast<uint32_t>(value); }
+
 enum class FileKind : uint32_t { Sfz,
     Scala,
     Kbm };
 constexpr uint32_t kNumFiles = 3;
 constexpr FileKind kAllFiles[kNumFiles] = { FileKind::Sfz, FileKind::Scala, FileKind::Kbm };
+/// Such as "SFZ file"
+const char* fileKindName(FileKind kind);
 
 enum class Control : uint32_t {
     Volume, // dB
@@ -86,14 +92,27 @@ public:
     virtual void sendMessage(const void* data, uint32_t size) = 0;
 };
 
-/// A part of the transport is only applied if its bit is set in `valid`.
+/// The value of all the controls, and of what else a host can set
+struct Settings {
+    float controls[kNumControls];
+    float aftertouch = 0.0f; // from 0 to 1
+    float pitchBend = 0.0f; // from -1 to 1
+
+    Settings(); // default values
+    float& control(Control control) { return controls[enumIndex(control)]; }
+    float control(Control control) const { return controls[enumIndex(control)]; }
+};
+
+/// A field of the transport is only applied if its bit is set in `valid`.
 struct Transport {
     enum : uint32_t {
-        kPosition = 1 << 0,
-        kSignature = 1 << 1,
-        kTempo = 1 << 2,
-        kSpeed = 1 << 3,
-        kAll = kPosition | kSignature | kTempo | kSpeed,
+        kBar = 1 << 0,
+        kBarBeat = 1 << 1,
+        kBeatsPerBar = 1 << 2,
+        kBeatUnit = 1 << 3,
+        kTempo = 1 << 4,
+        kPlaying = 1 << 5,
+        kAll = (1 << 6) - 1,
     };
     uint32_t valid = 0;
     int bar = 0;
@@ -143,6 +162,9 @@ public:
 
     // --- Audio thread
 
+    /// Cut the sound. Not during a cycle.
+    void reset();
+
     /**
      * @brief Set a control. A value which is out of range is clamped.
      *
@@ -150,7 +172,7 @@ public:
      */
     void setControl(Control control, float value);
     /// The value last set, once clamped
-    float control(Control control) const { return wanted_[index(control)]; }
+    float control(Control control) const { return wanted_[enumIndex(control)].load(std::memory_order_relaxed); }
 
     /**
      * @brief Begin processing a buffer of the host.
@@ -166,7 +188,12 @@ public:
     void noteOff(int delay, int key, float velocity);
     void midi(int delay, const uint8_t* data, uint32_t size);
     void controller(int delay, int cc, float value);
+    void polyAftertouch(int delay, int key, float value); // from 0 to 1
+    void channelAftertouch(int delay, float value); // from 0 to 1
+    void pitchBend(int delay, float value); // from -1 to 1
     void transport(int delay, const Transport& transport);
+    /// What the host last told
+    const Transport& transport() const { return transport_; }
     void message(int delay, const void* data, uint32_t size);
     void render(float* const* outputs, uint32_t frames);
     void endCycle(uint32_t frames);
@@ -184,7 +211,7 @@ public:
     void levels(float* levels) { rms_.getRMS(levels, channels_); }
 
     /// Changes to notify to the host. Reading them also resets them.
-    bool takeFileChanged(FileKind kind) { return take(files_[index(kind)].changed); }
+    bool takeFileChanged(FileKind kind) { return take(files_[enumIndex(kind)].changed); }
     bool takeStateChanged() { return take(stateChanged_); }
     bool takeNoteNamesChanged() { return take(noteNamesChanged_); }
     bool takeDescriptionChanged() { return take(descriptionChanged_); }
@@ -200,7 +227,7 @@ public:
      */
     uint32_t readDescriptionBlob(uint32_t offset, void* data, uint32_t size, uint32_t& serial, uint32_t& total) const;
 
-    void notifyFile(FileKind kind) { files_[index(kind)].changed = true; }
+    void notifyFile(FileKind kind) { files_[enumIndex(kind)].changed = true; }
     void notifyController(int cc);
     /// Notify all those which the instrument uses
     void notifyControllers();
@@ -214,7 +241,7 @@ public:
     {
         std::unique_lock<SpinMutex> lock(pathsMutex_, std::try_to_lock);
         if (lock)
-            function(static_cast<const char*>(files_[index(kind)].path));
+            function(static_cast<const char*>(files_[enumIndex(kind)].path));
         return lock.owns_lock();
     }
 
@@ -239,8 +266,14 @@ public:
     /// Increases whenever a file is loaded, or fails to
     uint32_t loadSerial() const { return loadSerial_.load(std::memory_order_acquire); }
 
+    /// Whether there is a change of the state or of the description to take
+    bool hasChanged() const { return stateChanged_.load(std::memory_order_acquire) || descriptionChanged_.load(std::memory_order_acquire); }
+
     // --- Non real-time threads
 
+    /// The data starts with a number. Hosts can use those from this one for
+    /// their own work.
+    static constexpr uint32_t kFirstHostWork = 0x100;
     void work(const void* data, uint32_t size);
 
     void setSampleRate(double sampleRate);
@@ -255,7 +288,12 @@ public:
      *        which the instrument does not use
      */
     State state(bool unusedControllers = false) const;
-    void setState(const State& state);
+    /**
+     * @brief Restore what a session saved
+     * @param settings What the session has besides, if any. Set at the same time
+     *        because some controls would load the instrument again.
+     */
+    void setState(const State& state, const Settings* settings = nullptr);
 
     struct FileStatus {
         std::string path;
@@ -267,25 +305,26 @@ public:
     std::shared_ptr<const InstrumentDescription> description() const;
 
 private:
-    template <class Enum>
-    static constexpr uint32_t index(Enum value) { return static_cast<uint32_t>(value); }
     static bool take(std::atomic<bool>& flag)
     {
         return flag.load(std::memory_order_relaxed) && flag.exchange(false, std::memory_order_acq_rel);
     }
 
-    struct WorkRequest;
+    struct WorkHeader;
+    struct FileRequest;
     struct DeferredEvent {
         enum { Midi,
-            Controller } type;
+            Controller,
+            PolyAftertouch,
+            ChannelAftertouch,
+            PitchBend } type;
         uint8_t data[3];
         uint8_t size;
-        int cc;
+        int number; // the controller or the key
         float value;
     };
 
     // Audio thread. Those which end with "Locked" need the synth.
-    bool schedule(const WorkRequest& request);
     void midiLocked(int delay, const uint8_t* data, uint32_t size);
     void transportLocked(int delay, uint32_t parts);
     void setKeyDown(int key, bool down);
@@ -297,11 +336,13 @@ private:
     void log(LogLevel level, const char* format, ...);
     void pumpSynthLog();
     void setSynthControl(Control control, float value);
-    void applyWorkerControl(Control control, float value);
+    void applyWorkerControl(Control control);
+    void setControlLocked(Control control, float value);
     void applyMappingControls();
     bool loadContents(FileKind kind, const char* path, bool sameFile);
     void loadFile(FileKind kind, const std::string& path);
-    void instrumentLoaded(bool sameFile);
+    void instrumentLoaded(bool ok, bool sameFile);
+    void restoreKeyswitch(int key);
     void reloadModifiedFiles();
     std::string path(FileKind kind) const;
 
@@ -360,9 +401,9 @@ private:
     // --- Audio thread
 
     bool synthAvailable_ = false; // the cycle holds `synthMutex_`
-    float wanted_[kNumControls];
-    float applied_[kNumControls]; // to the synth, or sent to the worker
-    std::unique_ptr<WorkRequest[]> pendingLoads_;
+    std::atomic<float> wanted_[kNumControls]; // also set by sessions
+    std::atomic<float> applied_[kNumControls]; // to the synth, or sent to the worker
+    std::unique_ptr<FileRequest[]> pendingLoads_;
     bool pendingLoad_[kNumFiles] {};
     std::vector<DeferredEvent> deferredEvents_;
     Transport transport_;
@@ -370,6 +411,7 @@ private:
     uint32_t framesSinceFilesCheck_ = 0;
     int activeVoices_ = 0;
     bool uiActive_ = false;
+    bool resetPending_ = false;
     RMSFollower rms_;
 
     // When bypassed, the synth still handles everything but note ons, so that

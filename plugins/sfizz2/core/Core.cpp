@@ -28,8 +28,6 @@ namespace {
                                           "100.0\n200.0\n300.0\n400.0\n500.0\n600.0\n"
                                           "700.0\n800.0\n900.0\n1000.0\n1100.0\n1200.0\n";
 
-    constexpr const char* kFileNames[kNumFiles] = { "SFZ file", "Scala file", "KBM file" };
-
     // In the order of `Control`
     constexpr ControlSpec kControlSpecs[kNumControls] = {
         { 0.0f, -80.0f, 6.0f, false }, // volume
@@ -63,6 +61,13 @@ namespace {
         }
     }
 
+    float validValue(Control control, float value)
+    {
+        const ControlSpec& spec = controlSpec(control);
+        value = std::isfinite(value) ? std::clamp(value, spec.min, spec.max) : spec.fallback;
+        return spec.integer ? std::round(value) : value;
+    }
+
     // A note on without velocity is a note off.
     bool isNoteOn(const uint8_t* data, uint32_t size)
     {
@@ -75,26 +80,38 @@ namespace {
 
 } // namespace
 
+const char* fileKindName(FileKind kind)
+{
+    static constexpr const char* names[kNumFiles] = { "SFZ file", "Scala file", "KBM file" };
+    return names[enumIndex(kind)];
+}
+
+Settings::Settings()
+{
+    for (uint32_t i = 0; i < kNumControls; ++i)
+        controls[i] = kControlSpecs[i].fallback;
+}
+
 const ControlSpec& controlSpec(Control control)
 {
-    return kControlSpecs[static_cast<uint32_t>(control)];
+    return kControlSpecs[enumIndex(control)];
 }
+
+struct Core::WorkHeader {
+    enum Type : uint32_t { LoadFile, // followed by the path
+        ApplyControl,
+        CheckFiles,
+        NumTypes } type;
+    uint32_t target; // the file or the control
+};
 
 // Only the used part of the path is sent: some hosts have small ring buffers,
 // such as 4096 bytes in jalv.
-struct Core::WorkRequest {
-    enum Type : uint32_t { LoadFile,
-        SetControl,
-        CheckFiles } type;
-    uint32_t target; // the file or the control
-    float value;
+struct Core::FileRequest {
+    WorkHeader header;
     char path[kMaxPathSize];
 
-    static constexpr uint32_t kHeaderSize = 3 * sizeof(uint32_t);
-    uint32_t size() const
-    {
-        return kHeaderSize + (type == LoadFile ? static_cast<uint32_t>(std::strlen(path) + 1) : 0);
-    }
+    uint32_t size() const { return static_cast<uint32_t>(sizeof(header) + std::strlen(path) + 1); }
 };
 
 Core::Core(Host& host, const Options& options)
@@ -103,9 +120,10 @@ Core::Core(Host& host, const Options& options)
     , channels_(std::min(options.channels, kMaxChannels))
     , sampleRate_(static_cast<float>(options.sampleRate))
     , maxBlockSize_(kDefaultBlockSize)
-    , pendingLoads_(new WorkRequest[kNumFiles])
+    , pendingLoads_(new FileRequest[kNumFiles])
 {
-    static_assert(offsetof(WorkRequest, path) == WorkRequest::kHeaderSize, "Unexpected padding");
+    static_assert(offsetof(FileRequest, path) == sizeof(WorkHeader), "Unexpected padding");
+    static_assert(WorkHeader::NumTypes <= kFirstHostWork, "Work types which overlap those of the hosts");
 
     deferredEvents_.reserve(kMaxDeferredEvents);
     for (int cc = 0; cc < kNumCCs; ++cc) {
@@ -134,14 +152,15 @@ Core::Core(Host& host, const Options& options)
 
     for (uint32_t i = 0; i < kNumControls; ++i) {
         const Control control = static_cast<Control>(i);
-        wanted_[i] = kControlSpecs[i].fallback;
+        float value = kControlSpecs[i].fallback;
         if (control == Control::LegacyLevels)
-            wanted_[i] = options.legacyLevels ? 1.0f : 0.0f;
-        applied_[i] = wanted_[i];
-        setSynthControl(control, applied_[i]);
+            value = options.legacyLevels ? 1.0f : 0.0f;
+        wanted_[i] = value;
+        applied_[i] = value;
+        setSynthControl(control, value);
     }
-    tuningFrequency_ = wanted_[index(Control::TuningFrequency)];
-    scalaRootKey_ = wanted_[index(Control::ScalaRootKey)];
+    tuningFrequency_ = wanted_[enumIndex(Control::TuningFrequency)];
+    scalaRootKey_ = wanted_[enumIndex(Control::ScalaRootKey)];
 
     for (FileKind kind : kAllFiles)
         loadFile(kind, "");
@@ -162,9 +181,12 @@ void Core::activate()
     sfizz_all_sound_off(synth_);
     rms_.clear();
     noteNamesChanged_ = true;
-    bypassGain_ = 1.0f;
+    bypassGain_ = control(Control::Enabled);
     bypassSoundOff_ = false;
     activeVoices_ = 0;
+    // The keys can be released without this plugin knowing. The events deferred
+    // are kept: they can hold the last value of a controller.
+    keysDown_[0] = keysDown_[1] = 0;
 }
 
 void Core::deactivate()
@@ -175,11 +197,21 @@ void Core::deactivate()
 
 // --- Audio thread
 
+void Core::reset()
+{
+    keysDown_[0] = keysDown_[1] = 0;
+    rms_.clear();
+    activeVoices_ = 0;
+    resetPending_ = !synthMutex_.try_lock();
+    if (!resetPending_) {
+        sfizz_all_sound_off(synth_);
+        synthMutex_.unlock();
+    }
+}
+
 void Core::setControl(Control control, float value)
 {
-    const ControlSpec& spec = controlSpec(control);
-    value = std::isfinite(value) ? std::clamp(value, spec.min, spec.max) : spec.fallback;
-    wanted_[index(control)] = spec.integer ? std::round(value) : value;
+    wanted_[enumIndex(control)] = validValue(control, value);
 }
 
 void Core::beginCycle(bool wait)
@@ -190,11 +222,27 @@ void Core::beginCycle(bool wait)
         return;
     synthAvailable_ = true;
 
+    if (resetPending_)
+        sfizz_all_sound_off(synth_);
+    resetPending_ = false;
     for (const DeferredEvent& event : deferredEvents_) {
-        if (event.type == DeferredEvent::Midi)
+        switch (event.type) {
+        case DeferredEvent::Midi:
             midiLocked(0, event.data, event.size);
-        else
-            controller(0, event.cc, event.value);
+            break;
+        case DeferredEvent::Controller:
+            controller(0, event.number, event.value);
+            break;
+        case DeferredEvent::PolyAftertouch:
+            polyAftertouch(0, event.number, event.value);
+            break;
+        case DeferredEvent::ChannelAftertouch:
+            channelAftertouch(0, event.value);
+            break;
+        case DeferredEvent::PitchBend:
+            pitchBend(0, event.value);
+            break;
+        }
     }
     deferredEvents_.clear();
     transportLocked(0, deferredTransport_);
@@ -310,12 +358,41 @@ void Core::controller(int delay, int cc, float value)
         sfizz_automate_hdcc(synth_, delay, cc, value);
         ccValues_[cc].store(value, std::memory_order_relaxed);
     } else {
-        DeferredEvent event {};
-        event.type = DeferredEvent::Controller;
-        event.cc = cc;
-        event.value = value;
-        defer(event);
+        defer({ DeferredEvent::Controller, {}, 0, cc, value });
     }
+}
+
+void Core::polyAftertouch(int delay, int key, float value)
+{
+    if (key < 0 || key > 127 || !std::isfinite(value))
+        return;
+    value = std::clamp(value, 0.0f, 1.0f);
+    if (synthAvailable_)
+        sfizz_send_hd_poly_aftertouch(synth_, delay, key, value);
+    else
+        defer({ DeferredEvent::PolyAftertouch, {}, 0, key, value });
+}
+
+void Core::channelAftertouch(int delay, float value)
+{
+    if (!std::isfinite(value))
+        return;
+    value = std::clamp(value, 0.0f, 1.0f);
+    if (synthAvailable_)
+        sfizz_send_hd_channel_aftertouch(synth_, delay, value);
+    else
+        defer({ DeferredEvent::ChannelAftertouch, {}, 0, 0, value });
+}
+
+void Core::pitchBend(int delay, float value)
+{
+    if (!std::isfinite(value))
+        return;
+    value = std::clamp(value, -1.0f, 1.0f);
+    if (synthAvailable_)
+        sfizz_send_hd_pitch_wheel(synth_, delay, value);
+    else
+        defer({ DeferredEvent::PitchBend, {}, 0, 0, value });
 }
 
 void Core::defer(const DeferredEvent& event)
@@ -326,17 +403,17 @@ void Core::defer(const DeferredEvent& event)
 
 void Core::transport(int delay, const Transport& transport)
 {
-    if (transport.valid & Transport::kPosition) {
+    if (transport.valid & Transport::kBar)
         transport_.bar = transport.bar;
+    if (transport.valid & Transport::kBarBeat)
         transport_.barBeat = transport.barBeat;
-    }
-    if (transport.valid & Transport::kSignature) {
+    if (transport.valid & Transport::kBeatsPerBar)
         transport_.beatsPerBar = transport.beatsPerBar;
+    if (transport.valid & Transport::kBeatUnit)
         transport_.beatUnit = transport.beatUnit;
-    }
     if (transport.valid & Transport::kTempo)
         transport_.tempo = transport.tempo;
-    if (transport.valid & Transport::kSpeed)
+    if (transport.valid & Transport::kPlaying)
         transport_.playing = transport.playing;
 
     if (synthAvailable_)
@@ -347,13 +424,13 @@ void Core::transport(int delay, const Transport& transport)
 
 void Core::transportLocked(int delay, uint32_t parts)
 {
-    if (parts & Transport::kPosition)
+    if (parts & (Transport::kBar | Transport::kBarBeat))
         sfizz_send_time_position(synth_, delay, transport_.bar, transport_.barBeat);
-    if (parts & Transport::kSignature)
+    if (parts & (Transport::kBeatsPerBar | Transport::kBeatUnit))
         sfizz_send_time_signature(synth_, delay, transport_.beatsPerBar, transport_.beatUnit);
     if (parts & Transport::kTempo)
         sfizz_send_bpm_tempo(synth_, delay, transport_.tempo);
-    if (parts & Transport::kSpeed)
+    if (parts & Transport::kPlaying)
         sfizz_send_playback_state(synth_, delay, transport_.playing);
 }
 
@@ -387,9 +464,10 @@ void Core::applyControlsLocked()
 {
     for (uint32_t i = 0; i < kNumControls; ++i) {
         const Control control = static_cast<Control>(i);
-        if (wanted_[i] != applied_[i] && !isWorkerControl(control)) {
-            setSynthControl(control, wanted_[i]);
-            applied_[i] = wanted_[i];
+        const float value = wanted_[i];
+        if (value != applied_[i] && !isWorkerControl(control)) {
+            setSynthControl(control, value);
+            applied_[i] = value;
         }
     }
 }
@@ -449,41 +527,37 @@ void Core::endCycle(uint32_t frames)
     // The synth is released first, since the host can run the work right away:
     // Ardour and REAPER do when they export.
     for (uint32_t i = 0; i < kNumControls; ++i) {
-        if (wanted_[i] == applied_[i] || !isWorkerControl(static_cast<Control>(i)))
+        const float value = wanted_[i];
+        if (value == applied_[i] || !isWorkerControl(static_cast<Control>(i)))
             continue;
-        if (schedule({ WorkRequest::SetControl, i, wanted_[i], {} }))
-            applied_[i] = wanted_[i];
+        const WorkHeader work { WorkHeader::ApplyControl, i };
+        if (host_.scheduleWork(&work, sizeof(work)))
+            applied_[i] = value;
     }
     for (uint32_t k = 0; k < kNumFiles; ++k) {
-        if (pendingLoad_[k] && schedule(pendingLoads_[k]))
+        if (pendingLoad_[k] && host_.scheduleWork(&pendingLoads_[k], pendingLoads_[k].size()))
             pendingLoad_[k] = false;
     }
 
     framesSinceFilesCheck_ += frames;
     if (framesSinceFilesCheck_ >= kFilesCheckPeriod * sampleRate_ && !filesCheckPending_) {
         filesCheckPending_ = true;
-        if (schedule({ WorkRequest::CheckFiles, 0, 0.0f, {} }))
+        const WorkHeader work { WorkHeader::CheckFiles, 0 };
+        if (host_.scheduleWork(&work, sizeof(work)))
             framesSinceFilesCheck_ = 0;
         else
             filesCheckPending_ = false;
     }
 }
 
-bool Core::schedule(const WorkRequest& request)
-{
-    return host_.scheduleWork(&request, request.size());
-}
-
 void Core::requestFile(FileKind kind, const char* path, size_t length)
 {
-    WorkRequest& request = pendingLoads_[index(kind)];
-    request.type = WorkRequest::LoadFile;
-    request.target = index(kind);
-    request.value = 0.0f;
+    FileRequest& request = pendingLoads_[enumIndex(kind)];
+    request.header = { WorkHeader::LoadFile, enumIndex(kind) };
     length = std::min(length, kMaxPathSize - 1);
     std::memcpy(request.path, path, length);
     request.path[length] = '\0';
-    pendingLoad_[index(kind)] = true;
+    pendingLoad_[enumIndex(kind)] = true;
 }
 
 int Core::takeControllerChanged()
@@ -599,48 +673,55 @@ void Core::setSynthControl(Control control, float value)
 
 void Core::work(const void* data, uint32_t size)
 {
-    WorkRequest request;
-    if (!data || size < WorkRequest::kHeaderSize)
+    WorkHeader header;
+    if (!data || size < sizeof(header))
         return;
-    std::memcpy(&request, data, WorkRequest::kHeaderSize);
+    std::memcpy(&header, data, sizeof(header));
 
-    switch (request.type) {
-    case WorkRequest::LoadFile: {
-        const char* path = static_cast<const char*>(data) + WorkRequest::kHeaderSize;
-        if (request.target >= kNumFiles || !std::memchr(path, '\0', size - WorkRequest::kHeaderSize))
+    switch (header.type) {
+    case WorkHeader::LoadFile: {
+        const char* path = static_cast<const char*>(data) + sizeof(header);
+        if (header.target >= kNumFiles || !std::memchr(path, '\0', size - sizeof(header)))
             return;
-        setFile(static_cast<FileKind>(request.target), path);
+        setFile(static_cast<FileKind>(header.target), path);
         break;
     }
-    case WorkRequest::SetControl:
-        if (request.target < kNumControls)
-            applyWorkerControl(static_cast<Control>(request.target), request.value);
+    case WorkHeader::ApplyControl:
+        if (header.target < kNumControls)
+            applyWorkerControl(static_cast<Control>(header.target));
         break;
-    case WorkRequest::CheckFiles:
+    case WorkHeader::CheckFiles:
         reloadModifiedFiles();
         filesCheckPending_ = false;
+        break;
+    case WorkHeader::NumTypes:
         break;
     }
 }
 
-void Core::applyWorkerControl(Control control, float value)
+void Core::applyWorkerControl(Control control)
 {
     std::lock_guard<std::mutex> loadLock(loadMutex_);
     std::lock_guard<SpinMutex> lock(synthMutex_);
+    // It may have changed since the request
+    const float value = wanted_[enumIndex(control)];
+    // The connection of CC 11 only changes with the next file: load it again,
+    // so that a session with legacy levels sounds as it did.
+    const bool reload = control == Control::LegacyLevels && sfizz_get_legacy_levels(synth_) != (value != 0.0f);
+    setControlLocked(control, value);
+    if (reload)
+        loadFile(FileKind::Sfz, path(FileKind::Sfz));
+}
+
+// The caller must hold both `loadMutex_` and `synthMutex_`.
+void Core::setControlLocked(Control control, float value)
+{
     if (control == Control::TuningFrequency || control == Control::ScalaRootKey) {
         (control == Control::TuningFrequency ? tuningFrequency_ : scalaRootKey_) = value;
-        if (!kbmLoaded_)
-            setSynthControl(control, value);
-    } else if (control == Control::LegacyLevels) {
-        // The connection of CC 11 only changes with the next file: load it
-        // again, so that a session with legacy levels sounds as it did.
-        if (sfizz_get_legacy_levels(synth_) != (value != 0.0f)) {
-            setSynthControl(control, value);
-            loadFile(FileKind::Sfz, path(FileKind::Sfz));
-        }
-    } else {
-        setSynthControl(control, value);
+        if (kbmLoaded_)
+            return;
     }
+    setSynthControl(control, value);
 }
 
 // The synth makes a new mapping from these when either is set, which also
@@ -658,7 +739,7 @@ bool Core::loadContents(FileKind kind, const char* path, bool sameFile)
     case FileKind::Sfz: {
         const bool ok = isDefault ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
                                   : sfizz_load_or_import_file(synth_, path, nullptr);
-        instrumentLoaded(sameFile);
+        instrumentLoaded(ok, sameFile);
         return ok;
     }
     case FileKind::Scala:
@@ -679,7 +760,7 @@ void Core::loadFile(FileKind kind, const std::string& path)
 {
     // A file which fails to load is kept, since it may only be missing for now:
     // the session must not lose it.
-    File& file = files_[index(kind)];
+    File& file = files_[enumIndex(kind)];
     bool sameFile;
     {
         std::lock_guard<SpinMutex> lock(pathsMutex_);
@@ -693,9 +774,9 @@ void Core::loadFile(FileKind kind, const std::string& path)
     pumpSynthLog();
     const char* name = path.empty() ? "default" : path.c_str();
     if (ok)
-        log(LogLevel::Info, "Loaded %s: %s", kFileNames[index(kind)], name);
+        log(LogLevel::Info, "Loaded %s: %s", fileKindName(kind), name);
     else
-        log(LogLevel::Error, "Failed to load %s: %s", kFileNames[index(kind)], name);
+        log(LogLevel::Error, "Failed to load %s: %s", fileKindName(kind), name);
 
     if (ok && kind == FileKind::Sfz) {
         log(LogLevel::Info, "%d regions, %d preloaded samples", counts_.regions.load(), counts_.samples.load());
@@ -717,11 +798,13 @@ void Core::setFile(FileKind kind, const std::string& path)
     std::lock_guard<std::mutex> loadLock(loadMutex_);
     std::lock_guard<SpinMutex> lock(synthMutex_);
     loadFile(kind, path);
-    files_[index(kind)].changed = true;
+    files_[enumIndex(kind)].changed = true;
     stateChanged_ = true;
 }
 
-void Core::instrumentLoaded(bool sameFile)
+// The same file is loaded again if it is modified, or if a control requires it.
+// The musician must then find what was set before, even if the file is missing.
+void Core::instrumentLoaded(bool ok, bool sameFile)
 {
     std::string blob = getDescriptionBlob(synth_);
     auto description = std::make_shared<InstrumentDescription>(parseDescriptionBlob(blob));
@@ -744,8 +827,11 @@ void Core::instrumentLoaded(bool sameFile)
     counts_.regions = sfizz_get_num_regions(synth_);
     counts_.samples = static_cast<int>(sfizz_get_num_preloaded_samples(synth_));
 
+    const int previousKeyswitch = sameFile ? lastKeyswitch_.load() : -1;
     lastKeyswitch_ = -1;
     sfizz_send_message(synth_, client_, 0, "/sw/last/current", "", nullptr);
+    if (previousKeyswitch >= 0 && (!ok || description->keyswitchUsed.test(previousKeyswitch)))
+        restoreKeyswitch(previousKeyswitch);
 
     std::string noteNames;
     if (!options_.midnamModel.empty()) {
@@ -761,7 +847,8 @@ void Core::instrumentLoaded(bool sameFile)
         descriptionBlob_ = std::move(blob);
         ++descriptionSerial_;
         noteNames_ = std::move(noteNames);
-        missingControllers_.clear();
+        if (ok || !sameFile)
+            missingControllers_.clear();
     }
     noteNamesChanged_ = true;
     descriptionChanged_ = true;
@@ -780,7 +867,7 @@ void Core::reloadModifiedFiles()
     };
 
     for (FileKind kind : kAllFiles) {
-        if (!modified[index(kind)])
+        if (!modified[enumIndex(kind)])
             continue;
         const std::string modifiedPath = path(kind);
         log(LogLevel::Info, "Reloading modified file: %s", modifiedPath.c_str());
@@ -808,14 +895,14 @@ void Core::setMaxBlockSize(uint32_t maxBlockSize)
 std::string Core::path(FileKind kind) const
 {
     std::lock_guard<SpinMutex> lock(pathsMutex_);
-    return files_[index(kind)].path;
+    return files_[enumIndex(kind)].path;
 }
 
 State Core::state(bool unusedControllers) const
 {
     State state;
     for (FileKind kind : kAllFiles)
-        state.files[index(kind)] = path(kind);
+        state.files[enumIndex(kind)] = path(kind);
     state.lastKeyswitch = lastKeyswitch_;
 
     {
@@ -839,19 +926,41 @@ State Core::state(bool unusedControllers) const
     return state;
 }
 
-void Core::setState(const State& state)
+void Core::restoreKeyswitch(int key)
+{
+    sfizz_send_hd_note_on(synth_, 0, key, 1.0f);
+    sfizz_send_hd_note_off(synth_, 1, key, 0.0f);
+    lastKeyswitch_ = key;
+}
+
+void Core::setState(const State& state, const Settings* settings)
 {
     std::lock_guard<std::mutex> loadLock(loadMutex_);
     std::lock_guard<SpinMutex> lock(synthMutex_);
+
+    for (uint32_t i = 0; settings && i < kNumControls; ++i) {
+        const Control control = static_cast<Control>(i);
+        if (control == Control::Freewheeling) // not a setting
+            continue;
+        const float value = validValue(control, settings->controls[i]);
+        setControlLocked(control, value);
+        wanted_[i] = value;
+        applied_[i] = value;
+    }
 
     // Values set by the host stay when a file is loaded again: load another one
     // first, so that the controllers missing in the state get their default.
     sfizz_load_string(synth_, "empty.sfz", "<region> sample=*silence");
     for (std::atomic<float>& value : ccValues_)
         value.store(0.0f, std::memory_order_relaxed);
+    lastKeyswitch_ = -1;
+    {
+        std::lock_guard<std::mutex> descriptionLock(descriptionMutex_);
+        missingControllers_.clear();
+    }
     for (FileKind kind : kAllFiles) {
-        loadFile(kind, state.files[index(kind)]);
-        files_[index(kind)].changed = true;
+        loadFile(kind, state.files[enumIndex(kind)]);
+        files_[enumIndex(kind)].changed = true;
     }
 
     for (const auto& [cc, value] : state.controllers) {
@@ -861,13 +970,14 @@ void Core::setState(const State& state)
         ccValues_[cc].store(value, std::memory_order_relaxed);
         notifyController(cc);
     }
-    if (state.lastKeyswitch >= 0 && state.lastKeyswitch < 128) {
-        sfizz_send_hd_note_on(synth_, 0, state.lastKeyswitch, 1.0f);
-        sfizz_send_hd_note_off(synth_, 1, state.lastKeyswitch, 0.0f);
-        lastKeyswitch_ = state.lastKeyswitch;
+    if (state.lastKeyswitch >= 0 && state.lastKeyswitch < 128)
+        restoreKeyswitch(state.lastKeyswitch);
+    if (settings) {
+        sfizz_send_hd_channel_aftertouch(synth_, 0, std::clamp(settings->aftertouch, 0.0f, 1.0f));
+        sfizz_send_hd_pitch_wheel(synth_, 0, std::clamp(settings->pitchBend, -1.0f, 1.0f));
     }
 
-    if (files()[index(FileKind::Sfz)].failed) {
+    if (files()[enumIndex(FileKind::Sfz)].failed) {
         std::lock_guard<std::mutex> descriptionLock(descriptionMutex_);
         missingControllers_ = state.controllers;
     }
