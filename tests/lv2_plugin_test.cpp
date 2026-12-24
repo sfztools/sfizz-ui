@@ -639,9 +639,9 @@ int test_scala_and_kbm(const Library& lib, const TempDir& dir)
 // --- Legacy levels ---
 
 // RMS of a held note, in the steady state.
-double note_level(Instance& host, uint8_t key)
+double note_level(Instance& host, uint8_t key, uint8_t velocity = 127)
 {
-    host.note_on(0, key, 127);
+    host.note_on(0, key, velocity);
     for (int b = 0; b < 20; ++b)
         host.run(128);
     const double level = host.rms(128);
@@ -678,6 +678,31 @@ int test_legacy_levels(const Library& lib, const TempDir& dir)
     host.control(PORT_LEGACY_LEVELS) = 0.0f;
     host.run_and_settle(128);
     CHECK(near(note_level(host, 60) / normal, 1.0, 0.01));
+    return 0;
+}
+
+int test_velocity_curve(const Library& lib, const TempDir& dir)
+{
+    // The amplitude is the velocity
+    const std::string sfz = dir.write("velocity.sfz", "<region> sample=*sine lovel=1 amp_velcurve_1=0.007874 amp_velcurve_127=1\n");
+
+    Instance host;
+    CHECK(host.init(lib));
+    load(host, SFIZZ2__sfzFile, sfz);
+
+    const double full = note_level(host, 60);
+    CHECK(full > 0.05);
+    CHECK(near(note_level(host, 60, 64) / full, 64.0 / 127.0, 0.01));
+    host.velocity_curve = 1.0f;
+    CHECK(near(note_level(host, 60, 64) / full, 1.0 / 127.0 + 126.0 / 127.0 * std::pow(0.5, 3.0), 0.01));
+    CHECK(near(note_level(host, 60) / full, 1.0, 0.01));
+    // The quietest notes still play the region, each louder than the previous
+    CHECK(note_level(host, 60, 1) > 0.0);
+    CHECK(note_level(host, 60, 10) > note_level(host, 60, 2));
+    CHECK(note_level(host, 60, 25) > note_level(host, 60, 10));
+    CHECK(near(note_level(host, 60, 255) / full, 1.0, 0.01)); // not valid
+    host.velocity_curve = -1.0f;
+    CHECK(near(note_level(host, 60, 64) / full, 1.0 / 127.0 + 126.0 / 127.0 * std::cbrt(0.5), 0.01));
     return 0;
 }
 
@@ -1099,8 +1124,8 @@ int test_inline_worker(const Library& lib, const TempDir& dir)
 
 // --- Outputs, controllers and messages ---
 
-// Every control of the plugin of sfizz 2 at its default value, then the voices.
-const std::vector<float> kDefaultPorts { 0, 3, 0, 3, 2, 1, 440, 60, 0, 0, 0, 1, -1 };
+// Every control of the plugin of sfizz 2 at its default value, with the voices before the last.
+const std::vector<float> kDefaultPorts { 0, 3, 0, 3, 2, 1, 440, 60, 0, 0, 0, 1, -1, 0 };
 // Same for sfizz 1, in the order of its ports.
 const std::vector<float> kDefaultPorts1 { 0, 64, 1, 8192, 0, 60, 440, 0, 2, 1, -1, -1, -1, -1, -1, -1, 10, 3, 0 };
 
@@ -1519,6 +1544,7 @@ int main(int argc, char** argv)
         { "reload of a modified KBM file", &test_kbm_reload_modified_file },
         { "Scala and KBM files together", &test_scala_and_kbm },
         { "legacy levels", &test_legacy_levels },
+        { "velocity curve", &test_velocity_curve },
         { "legacy levels in a restored session", &test_legacy_levels_restored_session },
         { "legacy levels keep the session", &test_legacy_levels_keep_session },
         { "freewheeling", &test_freewheeling },

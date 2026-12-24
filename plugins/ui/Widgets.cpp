@@ -87,32 +87,6 @@ std::string decimal(double number, int decimals)
     return number < 0.0 && rounded != 0 ? '-' + text : text;
 }
 
-std::optional<float> parseNumber(const std::string& text)
-{
-    size_t i = 0;
-    while (i < text.size() && (text[i] == ' ' || text[i] == '\t'))
-        ++i;
-    const bool negative = i < text.size() && text[i] == '-';
-    if (i < text.size() && (text[i] == '-' || text[i] == '+'))
-        ++i;
-    double number = 0.0;
-    double unit = 1.0;
-    bool digits = false, fraction = false;
-    for (; i < text.size(); ++i) {
-        if (text[i] >= '0' && text[i] <= '9') {
-            digits = true;
-            number = 10.0 * number + (text[i] - '0');
-            unit *= fraction ? 10.0 : 1.0;
-        } else if (!fraction && (text[i] == '.' || text[i] == ',')) {
-            fraction = true;
-        } else {
-            break;
-        }
-    }
-    const float result = static_cast<float>(negative ? -number / unit : number / unit);
-    return digits && std::isfinite(result) ? std::optional<float>(result) : std::nullopt;
-}
-
 std::string grouped(unsigned number)
 {
     std::string text = std::to_string(number);
@@ -686,6 +660,8 @@ std::string Slider::valueText(bool withUnit) const
         return std::to_string(std::lround(value_ * 100.0f)) + (withUnit ? "%" : "");
     case Kind::Decibels:
         return decimal(value_, 1) + (withUnit ? " dB" : "");
+    case Kind::VelocityCurve:
+        return withUnit ? velocityCurveText(value_) : std::to_string(std::lround(value_ * 100.0f));
     default:
         return highResolution() ? decimal(value_, 3) : std::to_string(std::lround(value_ * 127.0f));
     }
@@ -693,6 +669,11 @@ std::string Slider::valueText(bool withUnit) const
 
 void Slider::commit(const std::string& text)
 {
+    if (spec_.kind == Kind::VelocityCurve) {
+        if (const std::optional<float> curve = parseVelocityCurve(text))
+            commitValue(*curve);
+        return;
+    }
     const std::optional<float> parsed = parseNumber(text);
     if (!parsed)
         return;
@@ -741,7 +722,7 @@ void Slider::paint(Canvas& canvas)
     canvas.setColor(theme().sliderTrack);
     canvas.fill(left, top, width, 4);
 
-    const float start = spec_.kind == Kind::Pan ? left + width * 0.5f : left;
+    const float start = spec_.kind == Kind::Pan || spec_.kind == Kind::VelocityCurve ? left + width * 0.5f : left;
     if (std::abs(position - start) > 0.5f) {
         const bool reversed = position < start;
         const visage::Color dark(theme().sliderFillStart);
@@ -823,11 +804,19 @@ bool Slider::mouseWheel(const MouseEvent& event)
     // macOS turns the wheel sideways with Shift
     const bool fine = event.isShiftDown();
     const float delta = fine && event.precise_wheel_delta_y == 0.0f ? event.precise_wheel_delta_x : event.precise_wheel_delta_y;
-    float step = spec_.kind == Kind::Decibels ? 0.5f : spec_.kind == Kind::Percent || highResolution() ? 0.01f
-                                                                                                       : 1.0f / 127.0f;
-    if (fine)
-        step *= spec_.kind == Kind::Decibels ? 0.2f : 0.1f;
-    commitValue(value_ + delta * step);
+    float step = highResolution() ? 0.01f : 1.0f / 127.0f;
+    float fineStep = 0.1f * step;
+    if (spec_.kind == Kind::Decibels) {
+        step = 0.5f;
+        fineStep = 0.1f;
+    } else if (spec_.kind == Kind::Percent) {
+        step = 0.01f;
+        fineStep = 0.001f;
+    } else if (spec_.kind == Kind::VelocityCurve) { // shown without decimals
+        step = 0.05f;
+        fineStep = 0.01f;
+    }
+    commitValue(value_ + delta * (fine ? fineStep : step));
     return true;
 }
 
