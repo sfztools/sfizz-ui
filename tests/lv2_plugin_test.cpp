@@ -93,6 +93,36 @@ int test_load_sfz(const Library& lib, const TempDir& dir)
     return 0;
 }
 
+int test_midnam(const Library& lib, const TempDir& dir)
+{
+    const std::string sfz = dir.write("names.sfz",
+        "<control> label_key64=Bell & \"Whistle\" label_cc20=Cutoff label_cc300=Extended\n"
+        "<global> sw_lokey=24 sw_hikey=25 sw_default=24\n"
+        "<region> sw_last=24 sw_label=Sustain key=64 sample=*saw cutoff=500 cutoff_cc20=100 pan_cc21=10 pan_cc300=10\n");
+    Instance host;
+    CHECK(host.init(lib));
+    host.set_sfz(sfz);
+    host.run(128);
+    host.run(128);
+
+    char* model = host.midnam_iface->model(host.handle());
+    char* text = host.midnam_iface->midnam(host.handle());
+    CHECK(model && text);
+    const std::string xml = text;
+    const auto has = [&](const std::string& part) { return xml.find(part) != std::string::npos; };
+    CHECK(has("<!DOCTYPE MIDINameDocument PUBLIC"));
+    CHECK(has("<Model>" + std::string(model) + "</Model>"));
+    CHECK(has("<AvailableChannel Channel=\"16\" Available=\"true\" />"));
+    CHECK(has("<Control Type=\"7bit\" Number=\"20\" Name=\"Cutoff\" />"));
+    CHECK(has("<Control Type=\"7bit\" Number=\"21\" Name=\"Unnamed CC 21\" />"));
+    CHECK(!has("Extended")); // MIDI has no such controller
+    CHECK(has("<Note Number=\"24\" Name=\"Sustain\" />"));
+    CHECK(has("<Note Number=\"64\" Name=\"Bell &amp; &quot;Whistle&quot;\" />"));
+    host.midnam_iface->free(text);
+    host.midnam_iface->free(model);
+    return 0;
+}
+
 int test_long_block_event_timing(const Library& lib, const TempDir&)
 {
     // run() longer than the block size is rendered in chunks; events must land at their frame.
@@ -1460,6 +1490,7 @@ int main(int argc, char** argv)
         { "descriptor", &test_descriptor },
         { "default instrument", &test_default_instrument },
         { "load sfz", &test_load_sfz },
+        { "note and controller names", &test_midnam },
         { "long block event timing", &test_long_block_event_timing },
         { "options", &test_options },
         { "state roundtrip", &test_state_roundtrip },

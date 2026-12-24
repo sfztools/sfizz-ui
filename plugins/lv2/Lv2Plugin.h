@@ -8,6 +8,7 @@
 #include "../core/Core.h"
 #include "InlineDisplay.h"
 #include "Lv2Uris.h"
+#include "Midnam.h"
 #include "ModHmi.h"
 #include "Ports.h"
 #include <ardour/lv2_extensions.h>
@@ -52,7 +53,11 @@ public:
     Lv2Plugin(const Variant& variant, double sampleRate, const Features& features);
 
     void connectPort(uint32_t port, void* data);
-    void activate() { core_->activate(); }
+    void activate()
+    {
+        core_->activate();
+        midnamChanged_ = true;
+    }
     void deactivate() { core_->deactivate(); }
     void run(uint32_t frames);
 
@@ -61,7 +66,9 @@ public:
     LV2_State_Status save(LV2_State_Store_Function store, LV2_State_Handle handle, const LV2_Feature* const* features) const;
     LV2_State_Status restore(LV2_State_Retrieve_Function retrieve, LV2_State_Handle handle, const LV2_Feature* const* features);
     const std::string& midnamModel() const { return midnamModel_; }
-    std::string noteNames() const { return core_->noteNames(); }
+    /// Made when the host asks for it. This only waits for a pointer to be copied,
+    /// even while an instrument loads.
+    std::string midnam() const { return midnamDocument(*core_->description(), midnamModel_); }
     LV2_Inline_Display_Image_Surface* renderDisplay(uint32_t width, uint32_t height);
     void hmiAddressed(uint32_t port, MOD_HMI_Addressing addressing, const MOD_HMI_AddressingInfo* info);
     void hmiUnaddressed(uint32_t port);
@@ -125,6 +132,7 @@ private:
     // Audio thread
     bool sendDescription_ = false;
     bool sendStateChanged_ = false;
+    bool midnamChanged_ = false; // the host must ask for it again
     bool sendFile_[kNumFiles] {};
     int sendController_ = -1; // whose event did not fit in the last cycle
 

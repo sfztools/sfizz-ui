@@ -81,7 +81,6 @@ Lv2Plugin::Lv2Plugin(const Variant& variant, double sampleRate, const Features& 
     options.channels = variant.channels;
     options.legacyLevels = variant.sfizz1;
     options.log = features.log != nullptr;
-    options.midnamModel = midnamModel_;
     core_ = std::make_unique<Core>(*this, options);
     unconnected_.resize(static_cast<size_t>(variant.channels) * sfz::config::maxBlockSize);
 }
@@ -130,8 +129,9 @@ void Lv2Plugin::run(uint32_t frames)
         lv2_atom_forge_pop(&forge_, &outFrame);
 
     writeStatusPorts();
-    if (features_.midnam && core_->takeNoteNamesChanged())
+    if (features_.midnam && midnamChanged_)
         features_.midnam->update(features_.midnam->handle);
+    midnamChanged_ = false;
     updateDisplays(frames);
 }
 

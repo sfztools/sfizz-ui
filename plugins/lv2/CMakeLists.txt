@@ -30,11 +30,13 @@ add_library(sfizz2_lv2 MODULE
     Ports.h
     InlineDisplay.cpp
     InlineDisplay.h
+    Midnam.cpp
+    Midnam.h
     ModHmi.cpp
     ModHmi.h
 )
 target_include_directories(sfizz2_lv2 PRIVATE external/ardour external/mod)
-target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::core plugins::lv2)
+target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::core plugins::lv2 pugixml::pugixml)
 set_target_properties(sfizz2_lv2 PROPERTIES
     CXX_STANDARD ${SFIZZ2_LV2_CXX_STANDARD}
     PREFIX ""
