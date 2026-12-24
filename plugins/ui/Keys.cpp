@@ -540,14 +540,13 @@ void Keyboard::paintRanges(Canvas& canvas)
 {
     const KeyboardLayout keys = keyLayout();
     // On pixels as the keys, so that all the rows look the same
-    const auto snap = [scale = context_.zoom * dpiScale()](float length) { return std::round(length * scale) / scale; };
-    const float height = snap(kRowHeight);
-    const float pitch = height + snap(kRowGap);
+    const float height = keys.snap(kRowHeight);
+    const float pitch = height + keys.snap(kRowGap);
     const auto paintLine = [&](int low, int high, size_t row, uint32_t color) {
         const float left = keys.slotLeft(low);
         canvas.setColor(color);
         // The first row is the closest to the keys
-        const float top = snap(kRowsBottom) - height - static_cast<float>(row) * pitch;
+        const float top = keys.snap(kRowsBottom) - height - static_cast<float>(row) * pitch;
         canvas.fill(left, top, keys.slotLeft(high + 1) - keys.gap() - left, height);
     };
     const int highlighted = highlightedKey();

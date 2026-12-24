@@ -26,13 +26,13 @@ public:
         , endKey_(endKey)
         , scale_(scale)
         , gap_(std::max(1.0f, std::round(scale)))
-        , pitch_((std::round(width * scale) + gap_) / static_cast<float>(whitesBelow(endKey) - whitesBelow(firstKey)))
+        , pitch_((std::round(width * scale) + gap_) / static_cast<float>(whiteKeysBelow(endKey) - whiteKeysBelow(firstKey)))
         // Centered on a gap, so with as many pixels on both sides
-        , blackWidth_(gap_ + 2.0f * std::round((0.6f * pitch_ - gap_) * 0.5f))
+        , blackWidth_(gap_ + 2.0f * std::round((kBlackKeyWidth * pitch_ - gap_) * 0.5f))
     {
     }
 
-    static bool isBlack(int key)
+    static constexpr bool isBlack(int key)
     {
         const int note = key % 12;
         return note == 1 || note == 3 || note == 6 || note == 8 || note == 10;
@@ -42,7 +42,7 @@ public:
     float left(int key) const { return leftPixel(key) / scale_; }
     float width(int key) const
     {
-        return (isBlack(key) ? blackWidth_ : whiteEdge(whitesBelow(key) + 1) - gap_ - leftPixel(key)) / scale_;
+        return (isBlack(key) ? blackWidth_ : whiteEdge(whiteKeysBelow(key) + 1) - gap_ - leftPixel(key)) / scale_;
     }
 
     /// Where a key starts at the top of the keyboard, between the black ones. It can
@@ -50,29 +50,33 @@ public:
     float slotLeft(int key) const
     {
         if (key >= endKey_)
-            return whiteEdge(whitesBelow(endKey_)) / scale_;
+            return whiteEdge(whiteKeysBelow(endKey_)) / scale_;
         const bool afterBlack = key > firstKey_ && !isBlack(key) && isBlack(key - 1);
         return afterBlack ? left(key - 1) + width(key - 1) : left(key);
     }
 
     /// Key at this position, or -1. The gaps belong to the white keys on their left.
-    int keyAt(float x, bool amongBlackKeys) const
+    int keyAt(float x, bool includeBlackKeys) const
     {
-        int found = -1;
-        for (int key = firstKey_; key < endKey_; ++key) {
-            const bool black = isBlack(key);
-            if (x < left(key) || x >= left(key) + width(key) + (black ? 0.0f : gap()))
-                continue;
-            if (black && amongBlackKeys)
+        // The black keys come first, as they are over the white ones
+        for (int key = firstKey_; includeBlackKeys && key < endKey_; ++key) {
+            if (isBlack(key) && x >= left(key) && x < left(key) + width(key))
                 return key;
-            if (!black)
-                found = key;
         }
-        return found;
+        for (int key = firstKey_; key < endKey_; ++key) {
+            if (!isBlack(key) && x >= left(key) && x < left(key) + width(key) + gap())
+                return key;
+        }
+        return -1;
     }
 
+    /// Round a length or a position to pixels
+    float snap(float length) const { return std::round(length * scale_) / scale_; }
+
 private:
-    static int whitesBelow(int key)
+    static constexpr float kBlackKeyWidth = 0.6f; // of the pitch of the white ones
+
+    static int whiteKeysBelow(int key)
     {
         constexpr int before[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 };
         return key / 12 * 7 + before[key % 12];
@@ -81,11 +85,11 @@ private:
     /// Left of a white key, by the number of those below it
     float whiteEdge(int whites) const
     {
-        return std::round(static_cast<float>(whites - whitesBelow(firstKey_)) * pitch_);
+        return std::round(static_cast<float>(whites - whiteKeysBelow(firstKey_)) * pitch_);
     }
     float leftPixel(int key) const
     {
-        const float edge = whiteEdge(whitesBelow(key));
+        const float edge = whiteEdge(whiteKeysBelow(key));
         return isBlack(key) ? edge - (gap_ + blackWidth_) * 0.5f : edge;
     }
 

@@ -61,6 +61,7 @@ bool testLayout(int firstKey, int endKey, float width, float scale)
         CHECK(keys.keyAt(middle, true) == key);
         CHECK(!KeyboardLayout::isBlack(keys.keyAt(middle, false)));
     }
+    key = -1; // what follows is about the whole keyboard
     CHECK(widest - narrowest <= 1);
     CHECK(end == pixels(width));
     CHECK(pixels(keys.slotLeft(endKey)) == end + gap);
