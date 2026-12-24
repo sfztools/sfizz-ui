@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "DescriptionBlob.h"
+#include "KeyMap.h"
 #include "LoadLog.h"
 #include <absl/strings/str_cat.h>
 #include <sfizz.hpp>
@@ -37,6 +38,15 @@ static void appendText(std::string& blob, std::vector<char>& buffer, const char*
     sfizz_arg_t arg;
     arg.s = text.c_str();
     appendMessage(blob, buffer, path, "s", &arg);
+}
+
+template <size_t N>
+static void appendIntegers(std::string& blob, std::vector<char>& buffer, const char* path, const int (&values)[N])
+{
+    sfizz_arg_t args[N];
+    for (size_t i = 0; i < N; ++i)
+        args[i].i = values[i];
+    appendMessage(blob, buffer, path, std::string(N, 'i').c_str(), args);
 }
 
 std::string getDescriptionBlob(sfizz_synth_t* handle, const sfizz2::LoadLog& loadLog)
@@ -116,6 +126,14 @@ std::string getDescriptionBlob(sfizz_synth_t* handle, const sfizz2::LoadLog& loa
     synth.sendMessage(*client, 0, "/sw/last/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
+
+    const KeyMap keyMap = getKeyMap(synth);
+    for (const KeySpan& span : keyMap.spans)
+        appendIntegers(blob, msgbuf, "/key_span", { span.low, span.high, span.root, span.keyswitchLow, span.keyswitchHigh });
+    for (const KeySpan& span : keyMap.played)
+        appendIntegers(blob, msgbuf, "/played_keys", { span.low, span.high, span.keyswitchLow, span.keyswitchHigh });
+    for (const KeyLayers& layers : keyMap.layers)
+        appendIntegers(blob, msgbuf, "/key_layers", { layers.keyswitch, layers.low, layers.high, layers.velocityLayers, layers.roundRobins });
 
     sfizz_arg_t numProblems;
     numProblems.i = static_cast<int32_t>(loadLog.count());
