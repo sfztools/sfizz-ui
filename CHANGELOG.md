@@ -32,6 +32,11 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
 
+### Fixed
+
+- In a Flatpak which can only read the instruments, the file dialog gave a path
+  without the samples (#19). Needs xdg-desktop-portal 1.19 or later.
+
 ### Removed
 
 - VST2 plugin.

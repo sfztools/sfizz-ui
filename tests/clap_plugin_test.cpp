@@ -9,6 +9,10 @@
 
 #include "clap/Format.h"
 #include "platform/Filesystem.h"
+#if defined(SFIZZ2_HAS_PORTAL)
+#include "platform/Portal.h"
+#include <sys/xattr.h>
+#endif
 #include <clap/factory/preset-discovery.h>
 #include <algorithm>
 #include <atomic>
@@ -969,6 +973,27 @@ bool testThreads()
     return true;
 }
 
+#if defined(SFIZZ2_HAS_PORTAL)
+bool testPortalPaths()
+{
+    const std::string original = writeFile("portal original.sfz", "<region> sample=*sine");
+    const std::string shared = writeFile("portal shared.sfz", "<region> sample=*sine");
+    const auto setOriginal = [&](const std::string& path) {
+        return setxattr(shared.c_str(), "user.document-portal.host-path", path.data(), path.size(), 0) == 0;
+    };
+    CHECK(sfizz2::readablePath(shared) == shared);
+    CHECK(sfizz2::readablePath("").empty()); // cancelled
+    if (!setOriginal(original)) {
+        std::printf("No extended attributes in the temporary folder\n");
+        return true;
+    }
+    CHECK(sfizz2::readablePath(shared) == original);
+    CHECK(setOriginal(original + '\0') && sfizz2::readablePath(shared) == original);
+    CHECK(setOriginal(original + ".missing") && sfizz2::readablePath(shared) == shared);
+    return true;
+}
+#endif
+
 } // namespace
 
 int main()
@@ -998,6 +1023,9 @@ int main()
         { "hidden parameters", testHiddenParameters },
         { "remote controls", testRemoteControls },
         { "preset discovery", testPresetDiscovery },
+#if defined(SFIZZ2_HAS_PORTAL)
+        { "paths of the file dialog", testPortalPaths },
+#endif
         { "threads", testThreads },
     };
     int failures = 0;
