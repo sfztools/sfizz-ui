@@ -49,6 +49,8 @@ if(PLUGIN_LV2 AND NOT WIN32)
         target_link_libraries(${_test} PRIVATE plugins::lv2 ${CMAKE_DL_LIBS} Threads::Threads)
         if(PLUGIN_LV2_MOD)
             target_compile_definitions(${_test} PRIVATE SFIZZ2_TEST_MOD)
+        elseif(TARGET sfizz2::files) # as the plugin
+            target_compile_definitions(${_test} PRIVATE SFIZZ2_LOCATE_FILES)
         endif()
         add_dependencies(${_test} sfizz2_lv2)
         add_test(NAME ${_test} COMMAND ${_test} "$<TARGET_FILE:sfizz2_lv2>")

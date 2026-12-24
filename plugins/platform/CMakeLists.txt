@@ -1,9 +1,10 @@
-# What depends on the system: settings, folders, dialogs
-add_library(sfizz2_platform STATIC EXCLUDE_FROM_ALL
-    Desktop.h
+# The settings, and the folders of the instruments. The LV2 plugin uses this without
+# its UI, so it doesn't depend on the libraries of the desktop.
+add_library(sfizz2_files STATIC EXCLUDE_FROM_ALL
     FileTrie.cpp
     FileTrie.h
     Filesystem.h
+    LocateFile.cpp
     LocateFile.h
     NativeHelpers.cpp
     NativeHelpers.h
@@ -14,22 +15,32 @@ add_library(sfizz2_platform STATIC EXCLUDE_FROM_ALL
     SfizzSettings.cpp
     SfizzSettings.h
 )
-add_library(sfizz2::platform ALIAS sfizz2_platform)
-target_link_libraries(sfizz2_platform
+add_library(sfizz2::files ALIAS sfizz2_files)
+target_link_libraries(sfizz2_files
     PUBLIC
         absl::span
         absl::strings
     PRIVATE
         pugixml::pugixml
 )
-
 if(APPLE)
-    target_sources(sfizz2_platform PRIVATE
-        Desktop.mm
+    target_sources(sfizz2_files PRIVATE
         NativeHelpers.mm
         SfizzForeignPaths.mm
         SfizzSettings.mm
     )
+    target_compile_options(sfizz2_files PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+    target_link_libraries(sfizz2_files PRIVATE "-framework Foundation")
+elseif(WIN32)
+    target_link_libraries(sfizz2_files PRIVATE ole32 shell32 uuid)
+endif()
+
+# The dialogs, and what else depends on the desktop
+add_library(sfizz2_platform STATIC EXCLUDE_FROM_ALL Desktop.h)
+add_library(sfizz2::platform ALIAS sfizz2_platform)
+target_link_libraries(sfizz2_platform PUBLIC sfizz2::files)
+if(APPLE)
+    target_sources(sfizz2_platform PRIVATE Desktop.mm)
     target_compile_options(sfizz2_platform PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
     target_link_libraries(sfizz2_platform PRIVATE "-framework AppKit" "-framework CoreServices" "-framework Foundation")
 else()

@@ -9,6 +9,10 @@
 #include "Lv2Plugin.h"
 #if defined(SFIZZ2_LOCATE_FILES)
 #include "../platform/LocateFile.h"
+#else
+namespace sfizz2 {
+static void locateFile(std::string&) { }
+}
 #endif
 #include <lv2/core/lv2_util.h>
 #include <algorithm>
@@ -124,11 +128,9 @@ LV2_State_Status Lv2Plugin::restore(LV2_State_Retrieve_Function retrieve, LV2_St
         if (!mapper.toMachine(path))
             status = LV2_STATE_ERR_UNKNOWN;
         else if (!isDefaultOfSfizz1(path)) {
-#if defined(SFIZZ2_LOCATE_FILES)
             // Such as when the host saved a link to a file which has moved
             locateFile(path);
-#endif
-            state.files[k] = path;
+            state.files[k] = std::move(path);
         }
     }
 
