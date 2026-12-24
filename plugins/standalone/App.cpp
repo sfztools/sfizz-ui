@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <string_view>
 
 namespace sfizz2 {
 
@@ -48,6 +49,14 @@ namespace {
         return !ec;
     }
 
+    /// The file of the settings can have anything
+    App::Settings validSettings(App::Settings settings)
+    {
+        if (!MidiInputs::isChoice(settings.midiInput))
+            settings.midiInput = MidiInputs::kAll;
+        return settings;
+    }
+
     /// Those received during a part of the buffer, whose times are then relative to it
     struct InputEvents {
         clap_event_midi* events;
@@ -69,11 +78,16 @@ void App::DestroyPlugin::operator()(ClapPlugin* plugin) const
 }
 
 App::App(const Settings& settings, const std::string& sessionPath)
-    : settings_(settings)
+    : settings_(validSettings(settings))
     , sessionPath_(sessionPath)
+    , nextUpdate_(Clock::now() + kUpdatePeriod)
     , host_ { CLAP_VERSION, this, "sfizz", "SFZTools", "https://sfztools.github.io/sfizz/", PluginVersion, hostExtension,
         [](const clap_host*) {}, [](const clap_host*) {},
         [](const clap_host* host) { self(host).callbackWanted_ = true; } }
+    , outputEvents_ { this, [](const clap_output_events* list, const clap_event_header*) {
+                         static_cast<App*>(list->ctx)->sessionChanged_ = true;
+                         return true;
+                     } }
     , pluginObject_(createStandalonePlugin(&host_))
     , plugin_(pluginObject_->clapPlugin())
 {
@@ -83,13 +97,13 @@ App::App(const Settings& settings, const std::string& sessionPath)
     for (auto& channel : channels_)
         channel.resize(kMaxFrames);
     events_.reserve(kMaxEvents);
-    midi_.choose(settings_.midiInput);
 }
 
 App::~App()
 {
-    save();
     audio_.close();
+    flushUi();
+    save();
 }
 
 const void* App::hostExtension(const clap_host*, const char* id)
@@ -142,11 +156,12 @@ void App::start(const std::string& instrument)
         sessionChanged_ = true;
     }
     if (!data.empty()) {
-        const clap_istream stream = { &data, [](const clap_istream* s, void* buffer, uint64_t size) {
-                                         auto& left = *static_cast<std::string*>(s->ctx);
+        std::string_view unread = data;
+        const clap_istream stream = { &unread, [](const clap_istream* s, void* buffer, uint64_t size) {
+                                         auto& left = *static_cast<std::string_view*>(s->ctx);
                                          size = std::min<uint64_t>(size, left.size());
                                          std::memcpy(buffer, left.data(), static_cast<size_t>(size));
-                                         left.erase(0, static_cast<size_t>(size));
+                                         left.remove_prefix(static_cast<size_t>(size));
                                          return static_cast<int64_t>(size);
                                      } };
         state_->load(plugin_, &stream);
@@ -184,18 +199,12 @@ void App::update()
         openAudio();
 
     if (!audio_.running()) {
-        // Nothing else takes the changes made in the UI
+        // A device which stopped may still have its thread, and only one can take
+        // the messages and the changes made in the UI.
+        audio_.close();
         MidiMessage message;
         while (midiQueue_.pop(message)) { }
-        if (flushWanted_.exchange(false)) {
-            audio_.close();
-            const InputEvents in { nullptr, 0 };
-            const clap_output_events out { this, [](const clap_output_events* list, const clap_event_header*) {
-                                              static_cast<App*>(list->ctx)->sessionChanged_ = true;
-                                              return true;
-                                          } };
-            params_->flush(plugin_, &in.list, &out);
-        }
+        flushUi();
     }
 
     if (now >= nextSave_) {
@@ -203,6 +212,14 @@ void App::update()
         if (sessionChanged_)
             save();
     }
+}
+
+void App::flushUi()
+{
+    if (!flushWanted_.exchange(false))
+        return;
+    const InputEvents none { nullptr, 0 };
+    params_->flush(plugin_, &none.list, &outputEvents_);
 }
 
 // --- Audio
@@ -218,7 +235,8 @@ void App::openAudio()
 void App::prepareAudio(double sampleRate)
 {
     sampleRate_ = sampleRate;
-    // What was played before
+    // What was played before, which `activate` stops
+    stopWanted_ = false;
     MidiMessage message;
     while (midiQueue_.pop(message)) { }
     plugin_->activate(plugin_, sampleRate, 1, kMaxFrames);
@@ -237,7 +255,6 @@ void App::takeMidi(uint32_t frames)
 {
     const Clock::time_point now = Clock::now();
     events_.clear();
-    numEventsDone_ = 0;
     uint32_t last = 0;
     MidiMessage message;
     while (events_.size() < kMaxEvents && midiQueue_.pop(message)) {
@@ -253,21 +270,17 @@ void App::takeMidi(uint32_t frames)
 
 void App::renderAudio(float* output, uint32_t frames)
 {
-    const clap_output_events out { this, [](const clap_output_events* list, const clap_event_header*) {
-                                      static_cast<App*>(list->ctx)->sessionChanged_.store(true, std::memory_order_relaxed);
-                                      return true;
-                                  } };
-
     if (stopWanted_.exchange(false))
         plugin_->reset(plugin_);
     if (frames > 0)
         takeMidi(frames);
+    size_t next = 0; // of `events_`
     for (uint32_t start = 0; start < frames;) {
         const uint32_t size = std::min(frames - start, kMaxFrames);
 
-        InputEvents in { events_.data() + numEventsDone_, 0 };
-        for (; numEventsDone_ < events_.size() && events_[numEventsDone_].header.time < start + size; ++numEventsDone_) {
-            events_[numEventsDone_].header.time -= start;
+        InputEvents in { events_.data() + next, 0 };
+        for (; next < events_.size() && events_[next].header.time < start + size; ++next) {
+            events_[next].header.time -= start;
             ++in.count;
         }
 
@@ -281,7 +294,7 @@ void App::renderAudio(float* output, uint32_t frames)
         process.audio_outputs = &buffer;
         process.audio_outputs_count = 1;
         process.in_events = &in.list;
-        process.out_events = &out;
+        process.out_events = &outputEvents_;
         plugin_->process(plugin_, &process);
 
         for (uint32_t i = 0; i < size; ++i) {
@@ -295,57 +308,73 @@ void App::renderAudio(float* output, uint32_t frames)
 
 // --- Settings of the devices
 
-std::vector<DeviceSettings::Choice> App::choices(Setting setting)
+std::string App::currentId(Setting setting) const
 {
-    std::vector<Choice> choices;
-    const auto add = [&](const std::string& id, const std::string& name, const std::string& current) {
-        const bool known = std::any_of(choices.begin(), choices.end(), [&](const Choice& c) { return c.id == id; });
-        if (!known)
-            choices.push_back({ id, name, id == current });
-    };
-
     switch (setting) {
     case Setting::System:
-        add("", "Automatic", settings_.audio.system);
-        for (const std::string& name : AudioOutput::systems())
-            add(name, name, settings_.audio.system);
-        break;
+        return settings_.audio.system;
     case Setting::Output:
-        add("", "Default of the system", settings_.audio.device);
-        for (const std::string& name : audio_.devices())
-            add(name, name, settings_.audio.device);
-        break;
+        return settings_.audio.device;
     case Setting::BufferSize:
-        for (uint32_t size : kBufferSizes)
-            add(std::to_string(size), size ? std::to_string(size) + " samples" : "Automatic", std::to_string(settings_.audio.bufferSize));
-        break;
+        return std::to_string(settings_.audio.bufferSize);
     case Setting::MidiInput:
-        add(MidiInputs::kAll, "All the devices", settings_.midiInput);
-        add(MidiInputs::kNone, "None", settings_.midiInput);
-        for (const std::string& name : midi_.ports())
-            add(MidiInputs::idOf(name), name, settings_.midiInput);
-        break;
+        return settings_.midiInput;
     }
-    return choices;
+    return {};
+}
+
+std::string App::nameOf(Setting setting, const std::string& id)
+{
+    switch (setting) {
+    case Setting::System:
+        return id.empty() ? "Automatic" : id;
+    case Setting::Output:
+        return id.empty() ? "Default of the system" : id;
+    case Setting::BufferSize:
+        return id == "0" ? "Automatic" : id + " samples";
+    case Setting::MidiInput:
+        return id == MidiInputs::kAll ? "All the devices" : id == MidiInputs::kNone ? "None" : MidiInputs::portOf(id);
+    }
+    return {};
 }
 
 std::string App::currentName(Setting setting)
 {
+    return nameOf(setting, currentId(setting));
+}
+
+std::vector<DeviceSettings::Choice> App::choices(Setting setting)
+{
+    std::vector<Choice> choices;
+    const auto add = [&](const std::string& id) {
+        const bool known = std::any_of(choices.begin(), choices.end(), [&](const Choice& c) { return c.id == id; });
+        if (!known)
+            choices.push_back({ id, nameOf(setting, id), id == currentId(setting) });
+    };
+
     switch (setting) {
     case Setting::System:
-        return settings_.audio.system.empty() ? "Automatic" : settings_.audio.system;
+        add("");
+        for (const std::string& name : AudioOutput::systems())
+            add(name);
+        break;
     case Setting::Output:
-        return settings_.audio.device.empty() ? "Default of the system" : settings_.audio.device;
+        add("");
+        for (const std::string& name : audio_.devices())
+            add(name);
+        break;
     case Setting::BufferSize:
-        return settings_.audio.bufferSize ? std::to_string(settings_.audio.bufferSize) + " samples" : "Automatic";
+        for (uint32_t size : kBufferSizes)
+            add(std::to_string(size));
+        break;
     case Setting::MidiInput:
-        if (settings_.midiInput == MidiInputs::kAll)
-            return "All the devices";
-        if (settings_.midiInput == MidiInputs::kNone)
-            return "None";
-        return settings_.midiInput.substr(MidiInputs::idOf("").size());
+        add(MidiInputs::kAll);
+        add(MidiInputs::kNone);
+        for (const std::string& name : midi_.ports())
+            add(MidiInputs::idOf(name));
+        break;
     }
-    return {};
+    return choices;
 }
 
 void App::choose(Setting setting, const std::string& id)

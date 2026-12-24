@@ -431,8 +431,13 @@ private:
 /// of the plugins have a button for it.
 class OutputRow::VoiceCounter final : public Widget {
 public:
-    using Widget::Widget;
-    std::string tooltip() override { return context_.devices ? "Stop all the notes" : ""; }
+    explicit VoiceCounter(Context& context)
+        : Widget(context)
+    {
+        if (!context.devices)
+            setIgnoresMouseEvents(true, false);
+    }
+    std::string tooltip() override { return "Stop all the notes"; }
 
     /// Returns true if the text changed
     bool update()
@@ -450,12 +455,12 @@ public:
 private:
     void paint(Canvas& canvas) override
     {
-        canvas.setColor(hovered() && context_.devices ? theme().text : theme().secondaryText);
+        canvas.setColor(hovered() ? theme().text : theme().secondaryText);
         drawText(canvas, text_, Weight::Regular, 12, Align::kRight, 0, 0, w(), h());
     }
     void mouseDown(const MouseEvent& event) override
     {
-        if (event.isLeftButton() && context_.devices)
+        if (event.isLeftButton())
             context_.devices->stopNotes();
     }
 

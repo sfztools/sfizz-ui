@@ -52,10 +52,42 @@ struct Format {
     bool offlineRendering;
 };
 
-constexpr Format kClapFormat { "CLAP plugin", false, false, true, true, false, true };
-constexpr Format kVst3Format { "VST3 plugin", true, false, false, false, true, true };
-constexpr Format kAuFormat { "AU plugin", true, true, false, false, false, true };
-constexpr Format kStandaloneFormat { "standalone application", false, false, false, true, false, false };
+constexpr Format kClapFormat {
+    .name = "CLAP plugin",
+    .unusedParameters = false,
+    .normalizedParameters = false,
+    .presetDiscovery = true,
+    .hideControllersAtFirst = true,
+    .keyswitchNamesOnly = false,
+    .offlineRendering = true,
+};
+constexpr Format kVst3Format {
+    .name = "VST3 plugin",
+    .unusedParameters = true,
+    .normalizedParameters = false,
+    .presetDiscovery = false,
+    .hideControllersAtFirst = false,
+    .keyswitchNamesOnly = true,
+    .offlineRendering = true,
+};
+constexpr Format kAuFormat {
+    .name = "AU plugin",
+    .unusedParameters = true,
+    .normalizedParameters = true,
+    .presetDiscovery = false,
+    .hideControllersAtFirst = false,
+    .keyswitchNamesOnly = false,
+    .offlineRendering = true,
+};
+constexpr Format kStandaloneFormat {
+    .name = "standalone",
+    .unusedParameters = false,
+    .normalizedParameters = false,
+    .presetDiscovery = false,
+    .hideControllersAtFirst = true,
+    .keyswitchNamesOnly = false,
+    .offlineRendering = false,
+};
 
 // Functions of the CLAP entry point. Each format has its own copy of the library.
 bool initPlugin(const Format& format);

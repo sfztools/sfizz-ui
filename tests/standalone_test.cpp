@@ -10,7 +10,6 @@
 #include "platform/Filesystem.h"
 #include "standalone/App.h"
 #include <chrono>
-#include <cmath>
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -82,14 +81,16 @@ bool testQueue()
         });
     }
     int next[2] = {};
-    while (next[0] + next[1] < 2000) {
+    bool inOrder = true;
+    for (int count = 0; count < 2000;) {
         if (!queue.pop(message))
             continue;
-        CHECK(message.data[0] < 2);
-        CHECK((message.data[1] << 7 | message.data[2]) == next[message.data[0]]++);
+        ++count;
+        inOrder = inOrder && message.data[0] < 2 && (message.data[1] << 7 | message.data[2]) == next[message.data[0]]++;
     }
     for (std::thread& writer : writers)
         writer.join();
+    CHECK(inOrder);
     CHECK(!queue.pop(message));
 
     // Full: the new ones are lost
@@ -185,6 +186,14 @@ bool testSettings()
     app.choose(Setting::MidiInput, MidiInputs::idOf("Unplugged"));
     CHECK(app.currentName(Setting::MidiInput) == "Unplugged");
     std::printf("MIDI: %s\n", app.midiStatus().c_str());
+
+    // Settings which are not valid
+    for (const char* id : { "", "all ", "port", "port:" }) {
+        App::Settings settings = silentDevice();
+        settings.midiInput = id;
+        App other(settings, "");
+        CHECK(other.currentName(Setting::MidiInput) == "All the devices");
+    }
     return true;
 }
 
@@ -206,6 +215,16 @@ bool testSession(const std::string& sine, const std::string& other)
         CHECK(app.editorHost().file(FileKind::Sfz) == sine);
         CHECK(app.editorHost().value(paramOf(Control::Polyphony)) == 32.0f);
         CHECK(app.editorHost().value(paramOfController(20)) == 0.25f);
+        // Just before it quits, with a device then without
+        app.editorHost().setValue(paramOfController(20), 0.75f);
+    }
+    for (float value : { 0.75f, 1.0f }) {
+        App::Settings settings = silentDevice();
+        settings.audio.system = "Missing";
+        App app(settings, session);
+        app.start("");
+        CHECK(app.editorHost().value(paramOfController(20)) == value);
+        app.editorHost().setValue(paramOfController(20), 1.0f);
     }
     {
         // Another instrument has its own controllers, but keeps the settings
