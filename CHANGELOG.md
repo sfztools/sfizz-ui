@@ -27,6 +27,7 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - Avoid duplicated LV2 State Extension path mapping features (#124 by @rncbc).
 - The LV2 plugin is under the BSD 2-Clause license, as its source files and the
   other plugins.
+- The Windows plugins don't need the runtime of Visual C++ to be installed.
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
 

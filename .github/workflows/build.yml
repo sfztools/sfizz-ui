@@ -123,8 +123,62 @@ jobs:
         do
           lv2lint -I build/linux/sfizz.lv2 "$uri"
         done
+
+  # The binaries for the users, which run on the distributions with glibc 2.28 or
+  # later (2018). The job above builds with the libraries of Ubuntu instead.
+  build_for_linux_portable:
+    name: Linux portable
+    runs-on: ubuntu-26.04
+    container: almalinux:8
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - name: Install dependencies # git is for the checkout
+      run: |
+        packages=(
+          alsa-lib-devel
+          cmake
+          dbus-devel
+          fontconfig-devel
+          gcc-toolset-14-gcc-c++
+          gcc-toolset-14-libstdc++-devel
+          git
+          libX11-devel
+          libXcursor-devel
+          libXrandr-devel
+          libxcb-devel
+          ninja-build
+        )
+        dnf -y install dnf-plugins-core
+        dnf config-manager --set-enabled powertools
+        dnf -y install ${packages[@]}
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Trust the checkout # which belongs to another user than the one of the container
+      run: git config --global --add safe.directory '*'
+    - name: Set CPM cache path
+      run: echo "CPM_SOURCE_CACHE=$RUNNER_TEMP/cpm-cache" >> "$GITHUB_ENV"
+    - name: Cache CPM dependencies
+      id: cpm-cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ env.CPM_SOURCE_CACHE }}
+        key: cpm-v3-Linux-portable-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+    - name: Configure CMake
+      run: |
+        source /opt/rh/gcc-toolset-14/enable
+        cmake --preset linux
+    - name: Build
+      run: |
+        source /opt/rh/gcc-toolset-14/enable
+        cmake --build --preset linux-release --parallel 2 --verbose
+    - name: Check the dependencies
+      run: |
+        source /opt/rh/gcc-toolset-14/enable
+        cd build/linux
+        MAX_GLIBC=2.28 ../../scripts/check-dependencies.sh sfizz sfizz.clap sfizz.lv2 sfizz.vst3
     - name: Upload the plugins and the application
-      if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
         name: sfizz (Linux)
@@ -133,6 +187,30 @@ jobs:
           build/linux/sfizz.clap
           build/linux/sfizz.lv2
           build/linux/sfizz.vst3
+
+  check_linux_portable:
+    name: Linux portable on Ubuntu 22.04
+    runs-on: ubuntu-22.04
+    needs: build_for_linux_portable
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Install a display and a Vulkan driver
+      run: sudo apt-get update && sudo apt-get install mesa-vulkan-drivers xvfb
+    - name: Download the plugins and the application
+      uses: actions/download-artifact@v8
+      with:
+        name: sfizz (Linux)
+        path: portable
+    - name: Check the standalone application
+      run: |
+        chmod +x portable/sfizz # artifacts don't keep the permissions
+        xvfb-run scripts/check-standalone.sh portable/sfizz
+    - name: Validate VST3
+      run: |
+        curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
+        unzip -q pluginval.zip -d pluginval
+        xvfb-run scripts/validate-vst3.sh pluginval/pluginval portable/sfizz.vst3 2
 
   build_for_macos:
     name: macOS 26
@@ -173,6 +251,10 @@ jobs:
       run: |
         cmake --build --preset macos-universal-release --parallel 2 --verbose
         lipo -i ./build/macos-universal/sfizz.component/Contents/MacOS/sfizz
+    - name: Check the dependencies
+      run: |
+        cd build/macos-universal
+        ../../scripts/check-dependencies.sh sfizz.app sfizz.clap sfizz.component sfizz.lv2 sfizz.vst3
     - name: Validate AU
       working-directory: ${{ github.workspace }}/build/macos-universal
       # Force a rescan after copy (thank you @PythonBlue), see
@@ -284,6 +366,11 @@ jobs:
     - name: Build
       run: |
         cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
+    - name: Check the dependencies
+      shell: bash
+      run: |
+        cd build/${{ matrix.preset }}
+        ../../scripts/check-dependencies.sh sfizz.exe sfizz.clap sfizz.lv2 sfizz.vst3 pd
     - name: Run tests
       run: ctest --test-dir build/${{ matrix.preset }} -C ${{ env.build_type }} --output-on-failure
     - name: Check the standalone application

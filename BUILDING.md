@@ -139,6 +139,12 @@ sudo dnf install \
     libXcursor-devel libXrandr-devel
 ```
 
+The binaries need the glibc of the system which builds them, or a later one. To run on
+older distributions, the CI builds the ones for the users on AlmaLinux 8 (glibc 2.28) with
+GCC 14, see the job `build_for_linux_portable`. Leave `SFIZZ_USE_SYSTEM_DEPS` off for such
+builds. `scripts/check-dependencies.sh` checks that the plugins only need the libraries
+which come with the system, on the three systems.
+
 The file dialogs are those of the desktop portal (`xdg-desktop-portal`), or else
 `zenity` or `kdialog`. Without the headers of D-Bus, only the latter two are used.
 
@@ -151,4 +157,7 @@ The shaders of the UI need the Metal compiler, which recent versions of Xcode do
 include. Download it with `xcodebuild -downloadComponent MetalToolchain`.
 
 ### Windows
+The runtime of Visual C++ is linked statically, so that there is nothing to install with the
+plugins. Set `CMAKE_MSVC_RUNTIME_LIBRARY` for another one.
+
 The PureData external requires `pd.def` (provided in-tree) to generate the import library.
