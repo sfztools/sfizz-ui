@@ -101,6 +101,9 @@ function(sfizz_ui_set_link_options TARGET)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # The host may have loaded another version of the library
         target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc)
+        # Without the X11 libraries which CMake adds and nothing uses. This is the
+        # default of some distributions only.
+        target_link_options("${TARGET}" PRIVATE -Wl,--as-needed)
         if(ARGC GREATER 1)
             target_link_options("${TARGET}" PRIVATE "-Wl,--version-script=${ARGV1}")
             set_property(TARGET "${TARGET}" APPEND PROPERTY LINK_DEPENDS "${ARGV1}")
