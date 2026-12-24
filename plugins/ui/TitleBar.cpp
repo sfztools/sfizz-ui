@@ -122,14 +122,18 @@ public:
 
     void setInstrument(const InstrumentDescription& instrument)
     {
-        const size_t total = instrument.numProblems + instrument.unsupportedOpcodes.size();
+        const auto opcodes = static_cast<unsigned>(instrument.unsupportedOpcodes.size());
+        const unsigned total = instrument.numProblems + opcodes;
         serious_ = instrument.numProblems > 0;
-        count_ = grouped(static_cast<unsigned>(total));
+        count_ = grouped(total);
+        tooltip_ = serious_ ? count(instrument.numProblems, "problem") : "";
+        if (opcodes > 0)
+            tooltip_ += (serious_ ? ", " : "") + count(opcodes, "unsupported opcode");
         setVisible(total > 0);
         redraw();
     }
     float preferredWidth() const { return kTextLeft + textWidth(count_, font(Weight::Medium, 12, 2.0f)) + 7.0f; }
-    std::string tooltip() override { return serious_ ? "Problems in this instrument" : "Opcodes which sfizz does not support"; }
+    std::string tooltip() override { return tooltip_; }
 
 private:
     static constexpr float kTextLeft = 25.0f;
@@ -152,6 +156,7 @@ private:
 
     const std::function<void()> action_;
     std::string count_;
+    std::string tooltip_;
     bool serious_ = false; // more than unsupported opcodes
 };
 
@@ -194,11 +199,6 @@ namespace {
     /// Of the counts, from the right side of the window
     float countsRight(size_t numTabs) { return tabsWidth(numTabs) + 72.0f; }
     constexpr int kClippingTime = 2000; // milliseconds shown after the last sample over 0 dB
-
-    std::string count(unsigned number, const char* noun)
-    {
-        return grouped(number) + " " + noun + (number == 1 ? "" : "s");
-    }
 
     class About final : public Popup {
     public:

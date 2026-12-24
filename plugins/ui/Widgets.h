@@ -164,6 +164,7 @@ public:
     bool needed() const { return content_ > view_; }
 
     // They return true if the position changed or the event was used
+    bool scroll(float distance);
     bool wheel(const MouseEvent& event);
     bool press(Point point, float right);
     bool drag(Point point);

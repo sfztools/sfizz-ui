@@ -264,11 +264,16 @@ float Scroller::barHeight() const
     return std::max(20.0f, view_ * view_ / content_);
 }
 
-bool Scroller::wheel(const MouseEvent& event)
+bool Scroller::scroll(float distance)
 {
     const float previous = position_;
-    moveTo(position_ - event.precise_wheel_delta_y * 60.0f);
+    moveTo(position_ + distance);
     return position_ != previous;
+}
+
+bool Scroller::wheel(const MouseEvent& event)
+{
+    return scroll(event.precise_wheel_delta_y * -60.0f);
 }
 
 bool Scroller::press(Point point, float right)
