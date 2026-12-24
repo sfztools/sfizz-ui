@@ -104,6 +104,17 @@ void ClapPlugin::reset() noexcept
         level = 0.0f;
 }
 
+// The buffer of a channel of the core, or null if the host gave none
+static float* outputBuffer(const clap_process& process, int channel)
+{
+    const auto port = static_cast<uint32_t>(channel / 2);
+    const auto side = static_cast<uint32_t>(channel % 2);
+    if (port >= process.audio_outputs_count)
+        return nullptr;
+    const clap_audio_buffer& buffer = process.audio_outputs[port];
+    return buffer.data32 && side < buffer.channel_count ? buffer.data32[side] : nullptr;
+}
+
 clap_process_status ClapPlugin::process(const clap_process* process) noexcept
 {
     beginCycle(offline_);
@@ -129,11 +140,7 @@ clap_process_status ClapPlugin::process(const clap_process* process) noexcept
 
         float* outputs[kMaxChannels];
         for (int c = 0; c < 2 * numOutputs_; ++c) {
-            const uint32_t port = static_cast<uint32_t>(c / 2);
-            const clap_audio_buffer* buffer = port < process->audio_outputs_count ? &process->audio_outputs[port] : nullptr;
-            float* data = nullptr;
-            if (buffer && buffer->data32 && static_cast<uint32_t>(c % 2) < buffer->channel_count)
-                data = buffer->data32[c % 2];
+            float* data = outputBuffer(*process, c);
             outputs[c] = data ? data + start : &discardedOutputs_[static_cast<size_t>(c) * core_->maxBlockSize()];
         }
         core_->render(outputs, blockSize);
@@ -686,7 +693,7 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t kind, const char* location, con
     if (core_->takeStateChanged() && _host.canUseState())
         _host.stateMarkDirty();
 
-    if (core_->files()[enumIndex(FileKind::Sfz)].failed) {
+    if (core_->file(FileKind::Sfz).failed) {
         if (_host.canUsePresetLoad())
             _host.presetLoadOnError(kind, location, loadKey, 0, "Cannot load this instrument");
         return false;
@@ -853,7 +860,7 @@ std::string ClapPlugin::file(FileKind kind)
 {
     WantedFile& wanted = wantedFiles_[enumIndex(kind)];
     wanted.active = wanted.active && wanted.loadSerial == core_->loadSerial();
-    return wanted.active ? wanted.path : core_->files()[enumIndex(kind)].path;
+    return wanted.active ? wanted.path : core_->file(kind).path;
 }
 
 void ClapPlugin::setFile(FileKind kind, const std::string& path)
@@ -899,44 +906,56 @@ void ClapPlugin::requestUiFlush()
 // In the same threads as `paramsFlush`
 void ClapPlugin::handleUiEvents(const clap_output_events* out)
 {
-    {
-        std::unique_lock<std::mutex> lock(uiMutex_, std::try_to_lock);
-        if (!lock)
-            return;
-        uiEventsTaken_.swap(uiEvents_);
-        for (FileKind kind : kAllFiles) {
-            const auto index = enumIndex(kind);
-            if (uiFileSet_[index])
-                core_->requestFile(kind, uiFiles_[index].c_str(), uiFiles_[index].size());
-            uiFileSet_[index] = false;
-        }
-    }
-
+    if (!takeUiEvents())
+        return;
     for (const UiEvent& event : uiEventsTaken_) {
         if (event.type == UiEvent::Note) {
             if (event.value > 0.0f)
                 core_->noteOn(0, event.key, event.value);
             else
                 core_->noteOff(0, event.key, 0.0f);
-        } else if (!event.parameter) {
-            continue;
-        } else if (event.type == UiEvent::Value) {
-            setParameter(0, *event.parameter, event.value);
-            clap_event_param_value change {};
-            change.header = { sizeof(change), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 };
-            change.param_id = event.parameter->id;
-            change.note_id = change.port_index = change.channel = change.key = -1;
-            change.value = hostValue(*event.parameter, event.value);
-            out->try_push(out, &change.header);
-        } else {
-            clap_event_param_gesture gesture {};
-            const auto type = static_cast<uint16_t>(event.type == UiEvent::Begin ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END);
-            gesture.header = { sizeof(gesture), 0, CLAP_CORE_EVENT_SPACE_ID, type, 0 };
-            gesture.param_id = event.parameter->id;
-            out->try_push(out, &gesture.header);
+        } else if (event.parameter) {
+            if (event.type == UiEvent::Value)
+                setParameter(0, *event.parameter, event.value);
+            tellHost(event, out);
         }
     }
     uiEventsTaken_.clear();
+}
+
+// Moves the events to `uiEventsTaken_`, and requests the files
+bool ClapPlugin::takeUiEvents()
+{
+    std::unique_lock<std::mutex> lock(uiMutex_, std::try_to_lock);
+    if (!lock)
+        return false;
+    uiEventsTaken_.swap(uiEvents_);
+    for (FileKind kind : kAllFiles) {
+        const auto index = enumIndex(kind);
+        if (uiFileSet_[index])
+            core_->requestFile(kind, uiFiles_[index].c_str(), uiFiles_[index].size());
+        uiFileSet_[index] = false;
+    }
+    return true;
+}
+
+// So that the host records what the user does to a parameter
+void ClapPlugin::tellHost(const UiEvent& event, const clap_output_events* out) const
+{
+    if (event.type == UiEvent::Value) {
+        clap_event_param_value change {};
+        change.header = { sizeof(change), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 };
+        change.param_id = event.parameter->id;
+        change.note_id = change.port_index = change.channel = change.key = -1;
+        change.value = hostValue(*event.parameter, event.value);
+        out->try_push(out, &change.header);
+        return;
+    }
+    clap_event_param_gesture gesture {};
+    const auto type = static_cast<uint16_t>(event.type == UiEvent::Begin ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END);
+    gesture.header = { sizeof(gesture), 0, CLAP_CORE_EVENT_SPACE_ID, type, 0 };
+    gesture.param_id = event.parameter->id;
+    out->try_push(out, &gesture.header);
 }
 
 } // namespace sfizz2

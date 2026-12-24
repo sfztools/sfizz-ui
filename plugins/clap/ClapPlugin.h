@@ -147,6 +147,8 @@ private:
     void sendUiEvent(const UiEvent& event);
     void requestUiFlush();
     void handleUiEvents(const clap_output_events* out);
+    bool takeUiEvents();
+    void tellHost(const UiEvent& event, const clap_output_events* out) const;
 
     void beginCycle(bool offline);
     void handleEvent(int delay, const clap_event_header* event);

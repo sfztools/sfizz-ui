@@ -2,10 +2,13 @@
 add_library(sfizz2_core STATIC EXCLUDE_FROM_ALL
     Core.cpp
     Core.h
+    Host.h
     InstrumentDescription.cpp
     InstrumentDescription.h
     RMSFollower.h
     SpinMutex.h
+    Types.cpp
+    Types.h
 )
 add_library(sfizz2::core ALIAS sfizz2_core)
 set_target_properties(sfizz2_core PROPERTIES CXX_STANDARD ${SFIZZ2_LV2_CXX_STANDARD})
