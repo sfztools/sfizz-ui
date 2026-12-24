@@ -5,9 +5,11 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include "Host.h"
 #include "InstrumentDescription.h"
 #include "RMSFollower.h"
 #include "SpinMutex.h"
+#include "Types.h"
 #include <sfizz.h>
 #include <array>
 #include <atomic>
@@ -21,123 +23,19 @@
 
 namespace sfizz2 {
 
-constexpr int kNumCCs = sfz::config::numCCs;
-constexpr int kMaxChannels = 16;
-constexpr size_t kMaxPathSize = 4096;
-
-/// To use an enumeration as the index of an array
-template <class Enum>
-constexpr uint32_t enumIndex(Enum value) { return static_cast<uint32_t>(value); }
-
-enum class FileKind : uint32_t { Sfz,
-    Scala,
-    Kbm };
-constexpr uint32_t kNumFiles = 3;
-constexpr FileKind kAllFiles[kNumFiles] = { FileKind::Sfz, FileKind::Scala, FileKind::Kbm };
-/// Such as "SFZ file"
-const char* fileKindName(FileKind kind);
-
-enum class Control : uint32_t {
-    Volume, // dB
-    Polyphony, // voices
-    SustainCancelsRelease,
-    PreloadSize, // floats
-    SampleQuality,
-    OscillatorQuality,
-    FreewheelingSampleQuality,
-    FreewheelingOscillatorQuality,
-    TuningFrequency, // Hz
-    ScalaRootKey,
-    StretchedTuning,
-    Freewheeling,
-    LegacyLevels,
-    Enabled,
-};
-constexpr uint32_t kNumControls = 14;
-
-struct ControlSpec {
-    float fallback; // default value, also used for non-finite input
-    float min;
-    float max;
-    bool integer; // rounded to the nearest integer, toggles included
-};
-const ControlSpec& controlSpec(Control control);
-
-enum class LogLevel { Debug,
-    Info,
-    Warning,
-    Error };
-
-/**
- * @brief What the core needs from a plugin format
- */
-class Host {
-public:
-    virtual ~Host() = default;
-
-    /**
-     * @brief Have `Core::work` called with a copy of the data in a non real-time
-     *        thread. Some hosts do it from this function itself.
-     * @return false if it can't be done now, in which case the core tries later
-     */
-    virtual bool scheduleWork(const void* data, uint32_t size) = 0;
-
-    /// Called by non real-time threads, if `Core::Options::log` is set
-    virtual void log(LogLevel level, const char* text) = 0;
-
-    /**
-     * @brief Message of the synth to the UI, in OSC format. Only called by the
-     *        audio thread between `beginCycle` and `endCycle`.
-     */
-    virtual void sendMessage(const void* data, uint32_t size) = 0;
-};
-
-/// The value of all the controls, and of what else a host can set
-struct Settings {
-    float controls[kNumControls];
-    float aftertouch = 0.0f; // from 0 to 1
-    float pitchBend = 0.0f; // from -1 to 1
-
-    Settings(); // default values
-    float& control(Control control) { return controls[enumIndex(control)]; }
-    float control(Control control) const { return controls[enumIndex(control)]; }
-};
-
-/// A field of the transport is only applied if its bit is set in `valid`.
-struct Transport {
-    enum : uint32_t {
-        kBar = 1 << 0,
-        kBarBeat = 1 << 1,
-        kBeatsPerBar = 1 << 2,
-        kBeatUnit = 1 << 3,
-        kTempo = 1 << 4,
-        kPlaying = 1 << 5,
-        kAll = (1 << 6) - 1,
-    };
-    uint32_t valid = 0;
-    int bar = 0;
-    double barBeat = 0.0;
-    int beatsPerBar = 4;
-    int beatUnit = 4;
-    float tempo = 120.0f;
-    bool playing = false;
-};
-
-/// What a session holds, besides the controls
-struct State {
-    std::string files[kNumFiles]; // empty for the default
-    std::vector<std::pair<int, float>> controllers;
-    int lastKeyswitch = -1;
-};
-
 /**
  * @brief The sampler behind all the plugin formats
  *
- * The synth is used by the audio thread, and by other threads which load files
- * or change settings. While it is busy, the audio thread outputs silence, but
- * keeps the events which must not be lost for later.
- *
  * Functions are grouped by the threads which may call them.
+ *
+ * The synth is used by the audio thread, and by other threads which load files
+ * or change settings. `synthMutex_` protects it. The audio thread never waits
+ * for it, except offline: while another thread has it, the output is silent, and
+ * the events which must not be lost are deferred to the next cycle which gets it.
+ *
+ * What needs memory, files or time is not done by the audio thread. At the end
+ * of a cycle, it sends this work to the host, which gives it back to `work` in
+ * another thread.
  */
 class Core {
 public:
@@ -346,6 +244,8 @@ private:
     void measureLevels(float* const* outputs, uint32_t frames);
     void clearPeaks();
     void defer(const DeferredEvent& event);
+    void sendDeferredLocked();
+    void schedulePendingWork(uint32_t frames);
 
     // Non real-time threads
     void log(LogLevel level, const char* format, ...);

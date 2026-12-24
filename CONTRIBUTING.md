@@ -31,6 +31,7 @@ We provide a somewhat simple C and C++ API that covers our use cases within plug
 The API is documented over at the [api] page.
 You can find example of using the C API in the `plugins/puredata` directory which contains sfizz's Pure Data external.
 You can find example of using the C++ API in the `plugins/core` directory, which the CLAP and LV2 plugins use.
+The code of the plugins is described in [plugins/README.md](plugins/README.md).
 In both cases sfizz is built in the plugins as a static library.
 The project [sfizz-render] illustrates how one might use sfizz as a shared library through a `make`- and `pkg-config`-based process.
 Other projects that bundle or use sfizz are:

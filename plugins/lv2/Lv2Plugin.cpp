@@ -172,6 +172,17 @@ namespace {
         void log(LogLevel level, const char* text) override;
         void sendMessage(const void* data, uint32_t size) override;
 
+        /// What the host connected to the ports for a cycle, null if nothing
+        struct Buffers {
+            const LV2_Atom_Sequence* in = nullptr;
+            LV2_Atom_Sequence* out = nullptr;
+            float* audio[kMaxChannels] {};
+        };
+        /// Also applies the values of the control ports
+        Buffers readPorts();
+        void renderCycle(const Buffers& buffers, uint32_t frames);
+        void writeStatusPorts();
+
         // Input events
         void handleEvent(const LV2_Atom_Event& event, int delay);
         void handleSet(const LV2_Atom_Object& object, int delay);
@@ -284,34 +295,56 @@ namespace {
             ports_[port] = data;
     }
 
-    void Plugin::run(uint32_t frames)
+    Plugin::Buffers Plugin::readPorts()
     {
-        const LV2_Atom_Sequence* in = nullptr;
-        LV2_Atom_Sequence* out = nullptr;
-        float* channels[kMaxChannels] {};
+        Buffers buffers;
         for (size_t i = 0; i < ports_.size(); ++i) {
             const Port& port = variant_.ports[i];
             if (port.role == Port::EventsIn)
-                in = static_cast<const LV2_Atom_Sequence*>(ports_[i]);
+                buffers.in = static_cast<const LV2_Atom_Sequence*>(ports_[i]);
             else if (port.role == Port::EventsOut)
-                out = static_cast<LV2_Atom_Sequence*>(ports_[i]);
+                buffers.out = static_cast<LV2_Atom_Sequence*>(ports_[i]);
             else if (port.role == Port::Audio)
-                channels[port.number] = static_cast<float*>(ports_[i]);
+                buffers.audio[port.number] = static_cast<float*>(ports_[i]);
             else if (port.role == Port::ControlIn && ports_[i]) {
                 const float value = *static_cast<const float*>(ports_[i]);
                 core_->setControl(port.control, std::isfinite(value) ? port.decode(value) : value);
             }
         }
+        return buffers;
+    }
 
+    void Plugin::run(uint32_t frames)
+    {
+        const Buffers buffers = readPorts();
         LV2_Atom_Forge_Frame outFrame;
-        lv2_atom_forge_set_buffer(&forge_, reinterpret_cast<uint8_t*>(out), out ? out->atom.size : 0);
-        const bool outOpen = out && lv2_atom_forge_sequence_head(&forge_, &outFrame, 0);
+        lv2_atom_forge_set_buffer(&forge_, reinterpret_cast<uint8_t*>(buffers.out), buffers.out ? buffers.out->atom.size : 0);
+        const bool outOpen = buffers.out && lv2_atom_forge_sequence_head(&forge_, &outFrame, 0);
 
         // An export must not go on while an instrument loads
         core_->beginCycle(core_->control(Control::Freewheeling) != 0.0f);
+        renderCycle(buffers, frames);
+        core_->endCycle(frames);
+
+        writeChanges();
+        if (core_->uiActive())
+            writeUiStatus(frames);
+        if (outOpen)
+            lv2_atom_forge_pop(&forge_, &outFrame);
+
+        writeStatusPorts();
+        if (features_.midnam && core_->takeNoteNamesChanged())
+            features_.midnam->update(features_.midnam->handle);
+        updateDisplays(frames);
+    }
+
+    // Renders in blocks which the core accepts, each after its events
+    void Plugin::renderCycle(const Buffers& buffers, uint32_t frames)
+    {
+        const LV2_Atom_Sequence* in = buffers.in;
         const LV2_Atom_Event* event = in ? lv2_atom_sequence_begin(&in->body) : nullptr;
         uint32_t offset = 0;
-        do {
+        do { // once at least, for the events
             const uint32_t block = std::min(frames - offset, core_->maxBlockSize());
             const uint32_t end = offset + block;
             for (; event && !lv2_atom_sequence_is_end(&in->body, in->atom.size, event); event = lv2_atom_sequence_next(event)) {
@@ -323,18 +356,14 @@ namespace {
 
             float* outputs[kMaxChannels];
             for (int c = 0; c < variant_.channels; ++c)
-                outputs[c] = channels[c] ? channels[c] + offset : &unconnected_[static_cast<size_t>(c) * sfz::config::maxBlockSize];
+                outputs[c] = buffers.audio[c] ? buffers.audio[c] + offset : &unconnected_[static_cast<size_t>(c) * sfz::config::maxBlockSize];
             core_->render(outputs, block);
             offset = end;
         } while (offset < frames);
-        core_->endCycle(frames);
+    }
 
-        writeChanges();
-        if (core_->uiActive())
-            writeUiStatus(frames);
-        if (outOpen)
-            lv2_atom_forge_pop(&forge_, &outFrame);
-
+    void Plugin::writeStatusPorts()
+    {
         const Core::Counts& counts = core_->counts();
         for (size_t i = 0; i < ports_.size(); ++i) {
             const auto set = [&](int value) {
@@ -364,10 +393,6 @@ namespace {
                 break;
             }
         }
-
-        if (features_.midnam && core_->takeNoteNamesChanged())
-            features_.midnam->update(features_.midnam->handle);
-        updateDisplays(frames);
     }
 
     // --- Input events

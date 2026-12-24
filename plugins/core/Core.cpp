@@ -28,24 +28,6 @@ namespace {
                                           "100.0\n200.0\n300.0\n400.0\n500.0\n600.0\n"
                                           "700.0\n800.0\n900.0\n1000.0\n1100.0\n1200.0\n";
 
-    // In the order of `Control`
-    constexpr ControlSpec kControlSpecs[kNumControls] = {
-        { 0.0f, -80.0f, 6.0f, false }, // volume
-        { 64.0f, 1.0f, 256.0f, true }, // polyphony
-        { 0.0f, 0.0f, 1.0f, true }, // sustain cancels release
-        { 8192.0f, 1024.0f, 65536.0f, true }, // preload size
-        { 2.0f, 0.0f, 10.0f, true }, // sample quality
-        { 1.0f, 0.0f, 3.0f, true }, // oscillator quality
-        { 10.0f, 0.0f, 10.0f, true }, // freewheeling sample quality
-        { 3.0f, 0.0f, 3.0f, true }, // freewheeling oscillator quality
-        { 440.0f, 300.0f, 500.0f, false }, // tuning frequency
-        { 60.0f, 0.0f, 127.0f, true }, // Scala root key
-        { 0.0f, 0.0f, 1.0f, false }, // stretched tuning
-        { 0.0f, 0.0f, 1.0f, true }, // freewheeling
-        { 0.0f, 0.0f, 1.0f, true }, // legacy levels
-        { 1.0f, 0.0f, 1.0f, true }, // enabled
-    };
-
     // The synth reallocates, or the instrument is reloaded, when these change.
     bool isWorkerControl(Control control)
     {
@@ -61,13 +43,6 @@ namespace {
         }
     }
 
-    float validValue(Control control, float value)
-    {
-        const ControlSpec& spec = controlSpec(control);
-        value = std::isfinite(value) ? std::clamp(value, spec.min, spec.max) : spec.fallback;
-        return spec.integer ? std::round(value) : value;
-    }
-
     // A note on without velocity is a note off.
     bool isNoteOn(const uint8_t* data, uint32_t size)
     {
@@ -80,28 +55,13 @@ namespace {
 
 } // namespace
 
-const char* fileKindName(FileKind kind)
-{
-    static constexpr const char* names[kNumFiles] = { "SFZ file", "Scala file", "KBM file" };
-    return names[enumIndex(kind)];
-}
-
-Settings::Settings()
-{
-    for (uint32_t i = 0; i < kNumControls; ++i)
-        controls[i] = kControlSpecs[i].fallback;
-}
-
-const ControlSpec& controlSpec(Control control)
-{
-    return kControlSpecs[enumIndex(control)];
-}
-
 struct Core::WorkHeader {
-    enum Type : uint32_t { LoadFile, // followed by the path
+    enum Type : uint32_t {
+        LoadFile, // followed by the path
         ApplyControl,
         CheckFiles,
-        NumTypes } type;
+        NumTypes,
+    } type;
     uint32_t target; // the file or the control
 };
 
@@ -152,7 +112,7 @@ Core::Core(Host& host, const Options& options)
 
     for (uint32_t i = 0; i < kNumControls; ++i) {
         const Control control = static_cast<Control>(i);
-        float value = kControlSpecs[i].fallback;
+        float value = controlSpec(control).fallback;
         if (control == Control::LegacyLevels)
             value = options.legacyLevels ? 1.0f : 0.0f;
         wanted_[i] = value;
@@ -227,28 +187,7 @@ void Core::beginCycle(bool wait)
     if (resetPending_)
         sfizz_all_sound_off(synth_);
     resetPending_ = false;
-    for (const DeferredEvent& event : deferredEvents_) {
-        switch (event.type) {
-        case DeferredEvent::Midi:
-            midiLocked(0, event.data, event.size);
-            break;
-        case DeferredEvent::Controller:
-            controller(0, event.number, event.value);
-            break;
-        case DeferredEvent::PolyAftertouch:
-            polyAftertouch(0, event.number, event.value);
-            break;
-        case DeferredEvent::ChannelAftertouch:
-            channelAftertouch(0, event.value);
-            break;
-        case DeferredEvent::PitchBend:
-            pitchBend(0, event.value);
-            break;
-        }
-    }
-    deferredEvents_.clear();
-    transportLocked(0, deferredTransport_);
-    deferredTransport_ = 0;
+    sendDeferredLocked();
     applyControlsLocked();
 }
 
@@ -401,6 +340,33 @@ void Core::defer(const DeferredEvent& event)
 {
     if (deferredEvents_.size() < kMaxDeferredEvents)
         deferredEvents_.push_back(event);
+}
+
+// The functions called here send the events to the synth, since it is available.
+void Core::sendDeferredLocked()
+{
+    for (const DeferredEvent& event : deferredEvents_) {
+        switch (event.type) {
+        case DeferredEvent::Midi:
+            midiLocked(0, event.data, event.size);
+            break;
+        case DeferredEvent::Controller:
+            controller(0, event.number, event.value);
+            break;
+        case DeferredEvent::PolyAftertouch:
+            polyAftertouch(0, event.number, event.value);
+            break;
+        case DeferredEvent::ChannelAftertouch:
+            channelAftertouch(0, event.value);
+            break;
+        case DeferredEvent::PitchBend:
+            pitchBend(0, event.value);
+            break;
+        }
+    }
+    deferredEvents_.clear();
+    transportLocked(0, deferredTransport_);
+    deferredTransport_ = 0;
 }
 
 void Core::transport(int delay, const Transport& transport)
@@ -560,6 +526,12 @@ void Core::endCycle(uint32_t frames)
 
     // The synth is released first, since the host can run the work right away:
     // Ardour and REAPER do when they export.
+    schedulePendingWork(frames);
+}
+
+// What the host can't take now is sent again at the end of the next cycle.
+void Core::schedulePendingWork(uint32_t frames)
+{
     for (uint32_t i = 0; i < kNumControls; ++i) {
         const float value = wanted_[i];
         if (value == applied_[i] || !isWorkerControl(static_cast<Control>(i)))
