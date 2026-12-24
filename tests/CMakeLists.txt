@@ -55,6 +55,14 @@ if(PLUGIN_LV2 AND NOT WIN32)
     endforeach()
 endif()
 
+# --- Core --- #
+if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2)
+    add_executable(key_map_test key_map_test.cpp)
+    target_include_directories(key_map_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(key_map_test PRIVATE sfizz2::core sfizz2::platform)
+    add_test(NAME key_map COMMAND key_map_test)
+endif()
+
 # --- CLAP --- #
 if(SFIZZ_UI_BUILD_CLAP)
     add_executable(clap_plugin_test clap_plugin_test.cpp)

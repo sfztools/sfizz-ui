@@ -5,10 +5,12 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "DescriptionBlob.h"
+#include "KeyMap.h"
 #include <absl/strings/str_cat.h>
 #include <sfizz.hpp>
 #include <sfizz/Config.h>
 #include <sfizz/utility/bit_array/BitArray.h>
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -18,6 +20,20 @@ static void bufferedStrCat(std::string* buffer, const Args&... args)
 {
     buffer->clear();
     absl::StrAppend(buffer, args...);
+}
+
+/// Add a message of our own, with integers
+template <size_t N>
+static void appendIntegers(std::string& blob, const char* path, const int (&values)[N])
+{
+    sfizz_arg_t args[N];
+    for (size_t i = 0; i < N; ++i)
+        args[i].i = values[i];
+    const std::string sig(N, 'i');
+    char buffer[128];
+    const uint32_t size = sfizz_prepare_message(buffer, sizeof(buffer), path, sig.c_str(), args);
+    if (size <= sizeof(buffer))
+        blob.append(buffer, size);
 }
 
 std::string getDescriptionBlob(sfizz_synth_t* handle)
@@ -103,6 +119,12 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
     synth.sendMessage(*client, 0, "/sw/last/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
+
+    const KeyMap keyMap = getKeyMap(synth, static_cast<unsigned>(std::max(0, synth.getNumRegions())));
+    for (const KeySpan& span : keyMap.spans)
+        appendIntegers(blob, "/key_span", { span.low, span.high, span.root, span.keyswitchLow, span.keyswitchHigh });
+    for (const KeyLayers& layers : keyMap.layers)
+        appendIntegers(blob, "/key_layers", { layers.keyswitch, layers.low, layers.high, layers.velocityLayers, layers.roundRobins });
 
     blob.shrink_to_fit();
     return blob;

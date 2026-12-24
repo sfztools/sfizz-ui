@@ -108,6 +108,23 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
             desc.ccDefault[indices[0]] = args[0].f;
         else if (matchOSC("/cc&/value", path, indices) && !strcmp(sig, "f"))
             desc.ccValue[indices[0]] = args[0].f;
+        else if (matchOSC("/key_span", path, indices) && !strcmp(sig, "iiiii")) {
+            KeySpan span;
+            span.low = args[0].i;
+            span.high = args[1].i;
+            span.root = args[2].i;
+            span.keyswitchLow = args[3].i;
+            span.keyswitchHigh = args[4].i;
+            desc.keySpans.push_back(span);
+        } else if (matchOSC("/key_layers", path, indices) && !strcmp(sig, "iiiii")) {
+            KeyLayers layers;
+            layers.keyswitch = args[0].i;
+            layers.low = args[1].i;
+            layers.high = args[2].i;
+            layers.velocityLayers = args[3].i;
+            layers.roundRobins = args[4].i;
+            desc.keyLayers.push_back(layers);
+        }
 
         src += byteCount;
         srcSize -= byteCount;
@@ -157,6 +174,24 @@ std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc)
             if (!desc.keyswitchLabel[i].empty())
                 os << "    label: " << desc.keyswitchLabel[i].c_str() << "\n";
         }
+    }
+
+    os << "  key_spans:\n";
+    for (const KeySpan& span : desc.keySpans) {
+        os << "  - range: " << span.low << " " << span.high << "\n";
+        if (span.root >= 0)
+            os << "    root: " << span.root << "\n";
+        if (span.keyswitchLow >= 0)
+            os << "    keyswitches: " << span.keyswitchLow << " " << span.keyswitchHigh << "\n";
+    }
+
+    os << "  key_layers:\n";
+    for (const KeyLayers& layers : desc.keyLayers) {
+        os << "  - range: " << layers.low << " " << layers.high << "\n";
+        if (layers.keyswitch >= 0)
+            os << "    keyswitch: " << layers.keyswitch << "\n";
+        os << "    velocity_layers: " << layers.velocityLayers << "\n";
+        os << "    round_robins: " << layers.roundRobins << "\n";
     }
 
     os << "  cc:\n";

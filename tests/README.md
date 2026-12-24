@@ -15,6 +15,9 @@ meant to be run with `-fsanitize=thread` and `-fsanitize=address`.
 `clap_plugin_test` does both for the CLAP plugin, from which the VST3 and AU
 plugins are made.
 
+`key_map` checks what the core tells the UI about the samples on the keyboard: their
+keys, velocity layers and round robins.
+
 ## Saved sessions
 
 These tests check that projects saved with released plugins still open. They

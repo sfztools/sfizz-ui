@@ -7,6 +7,7 @@
 #include "Panels.h"
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace sfizz2 {
 
@@ -361,6 +362,11 @@ void KeyswitchStrip::hoverMoved(Point point)
 namespace {
 
     constexpr float kKeysTop = 4.0f;
+    // Lines above the keys, for the ranges of the samples
+    constexpr int kMaxRows = 3;
+    constexpr float kRowPitch = 3.0f;
+    constexpr float kRowHeight = 2.0f;
+    constexpr float kKeysTopWithRanges = 12.0f;
     constexpr int kWhitesBefore[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 };
 
     bool isBlack(int key)
@@ -369,6 +375,11 @@ namespace {
         return note == 1 || note == 3 || note == 6 || note == 8 || note == 10;
     }
     int whitesBelow(int key) { return key / 12 * 7 + kWhitesBefore[key % 12]; }
+
+    std::string counted(int count, const char* name)
+    {
+        return count > 1 ? ", " + std::to_string(count) + " " + name : std::string();
+    }
 
 } // namespace
 
@@ -395,17 +406,50 @@ void Keyboard::refresh()
         };
         firstKey_ = used(0, 12) ? 0 : 12;
         endKey_ = used(120, 128) ? 128 : 120;
+        current_ = context_.host.keyswitch();
+        updateRanges();
         redraw();
     }
 
     std::bitset<128> down;
     for (int key = 0; key < 128; ++key)
         down.set(static_cast<size_t>(key), context_.host.keyDown(key));
-    if (down != down_ || current_ != context_.host.keyswitch()) {
+    if (down != down_) {
         down_ = down;
-        current_ = context_.host.keyswitch();
         redraw();
     }
+    if (current_ != context_.host.keyswitch()) {
+        current_ = context_.host.keyswitch();
+        updateRanges();
+        redraw();
+    }
+}
+
+void Keyboard::updateRanges()
+{
+    ranges_.clear();
+    for (const KeySpan& span : instrument_->keySpans) {
+        if (span.selectedBy(current_))
+            ranges_.push_back({ span, 0 });
+    }
+    // The same samples can be both in all the articulations and in this one
+    const auto values = [](const Range& range) { return std::make_tuple(range.span.low, -range.span.high, range.span.root); };
+    std::sort(ranges_.begin(), ranges_.end(), [&values](const Range& a, const Range& b) { return values(a) < values(b); });
+    ranges_.erase(std::unique(ranges_.begin(), ranges_.end(), [&values](const Range& a, const Range& b) { return values(a) == values(b); }), ranges_.end());
+
+    // Those which overlap go in other rows, as long as there are
+    int ends[kMaxRows] = { -1, -1, -1 };
+    for (Range& range : ranges_) {
+        while (range.row < kMaxRows - 1 && ends[range.row] >= range.span.low)
+            ++range.row;
+        ends[range.row] = std::max(ends[range.row], range.span.high);
+    }
+}
+
+float Keyboard::keysTop() const
+{
+    // The same for all the key switches, so that the keys don't move
+    return instrument_ && !instrument_->keySpans.empty() ? kKeysTopWithRanges : kKeysTop;
 }
 
 std::string Keyboard::tooltip()
@@ -415,7 +459,15 @@ std::string Keyboard::tooltip()
         return {};
     const auto index = static_cast<size_t>(key);
     const std::string& name = instrument_->keyswitchUsed.test(index) ? instrument_->keyswitchLabel[index] : instrument_->keyLabel[index];
-    return name.empty() ? noteName(key) : name + " (" + noteName(key) + ")";
+    std::string text = name.empty() ? noteName(key) : name + " (" + noteName(key) + ")";
+    const auto& layers = instrument_->keyLayers;
+    // Another key than those of the instrument can be the current one
+    const bool known = std::any_of(layers.begin(), layers.end(), [this](const KeyLayers& l) { return l.keyswitch == current_; });
+    for (const KeyLayers& l : layers) {
+        if (l.keyswitch == (known ? current_ : -1) && key >= l.low && key <= l.high)
+            text += counted(l.velocityLayers, "velocity layers") + counted(l.roundRobins, "round robins");
+    }
+    return text;
 }
 
 visage::Bounds Keyboard::tooltipArea() const
@@ -434,10 +486,16 @@ float Keyboard::keyLeft(int key) const
     return static_cast<float>(whitesBelow(key) - whitesBelow(firstKey_)) * whiteWidth() - (isBlack(key) ? 0.3f * whiteWidth() : 0.0f);
 }
 
+/// Where a key starts at the top of the keyboard, between the black ones
+float Keyboard::slotLeft(int key) const
+{
+    return !isBlack(key) && key > 0 && isBlack(key - 1) ? keyLeft(key - 1) + 0.6f * whiteWidth() : keyLeft(key);
+}
+
 int Keyboard::keyAt(Point point) const
 {
     for (const bool black : { true, false }) {
-        if (black && point.y > kKeysTop + (h() - kKeysTop) * 44.0f / 72.0f)
+        if (black && point.y > keysTop() + (h() - keysTop()) * 44.0f / 72.0f)
             continue;
         for (int key = firstKey_; key < endKey_; ++key) {
             const float left = keyLeft(key);
@@ -464,7 +522,9 @@ void Keyboard::paint(Canvas& canvas)
         return instrument_->keyUsed.test(index) ? KeyRole::Playable : KeyRole::Unused;
     };
     const float white = whiteWidth();
-    const float height = h() - kKeysTop;
+    const float top = keysTop();
+    const float height = h() - top;
+    paintRanges(canvas);
     for (int key = firstKey_; key < endKey_; ++key) {
         if (isBlack(key))
             continue;
@@ -472,12 +532,12 @@ void Keyboard::paint(Canvas& canvas)
         const Theme& t = theme();
         const uint32_t colors[] = { t.whiteKeyUnused, t.whiteKey, t.whiteKeyswitch, t.activeKeyswitch, t.pressedKey };
         canvas.setColor(colors[static_cast<int>(role)]);
-        canvas.fill(keyLeft(key) + 0.5f, kKeysTop, white - 1, height);
+        canvas.fill(keyLeft(key) + 0.5f, top, white - 1, height);
         if (key % 12 == 0 && key >= 12) {
             const uint32_t texts[] = { t.octaveTextUnused, t.octaveText, t.octaveTextKeyswitch, t.octaveTextActive, t.octaveText };
             canvas.setColor(texts[static_cast<int>(role)]);
             // In the part which the black key leaves visible
-            drawText(canvas, std::to_string(key / 12 - 1), Weight::Regular, 9, Align::kCenter, keyLeft(key) - 1, kKeysTop + 6, white * 0.7f + 2, 12);
+            drawText(canvas, std::to_string(key / 12 - 1), Weight::Regular, 9, Align::kCenter, keyLeft(key) - 1, top + 6, white * 0.7f + 2, 12);
         }
     }
     for (int key = firstKey_; key < endKey_; ++key) {
@@ -486,7 +546,22 @@ void Keyboard::paint(Canvas& canvas)
         const Theme& t = theme();
         const uint32_t colors[] = { t.blackKeyUnused, t.blackKey, t.blackKeyswitch, t.activeKeyswitch, t.pressedKey };
         canvas.setColor(colors[static_cast<int>(roleOf(key))]);
-        canvas.fill(keyLeft(key), kKeysTop, white * 0.6f, height * 44.0f / 72.0f);
+        canvas.fill(keyLeft(key), top, white * 0.6f, height * 44.0f / 72.0f);
+    }
+}
+
+void Keyboard::paintRanges(Canvas& canvas)
+{
+    const auto paintLine = [&](int low, int high, int row, uint32_t color) {
+        const float left = slotLeft(low) + 0.5f;
+        canvas.setColor(color);
+        canvas.fill(left, 2.0f + static_cast<float>(row) * kRowPitch, slotLeft(high + 1) - 0.5f - left, kRowHeight);
+    };
+    for (const Range& range : ranges_)
+        paintLine(range.span.low, range.span.high, range.row, theme().keyRange);
+    for (const Range& range : ranges_) {
+        if (range.span.root >= 0)
+            paintLine(range.span.root, range.span.root, range.row, theme().keyRoot);
     }
 }
 
@@ -514,9 +589,9 @@ void Keyboard::press(Point point)
     if (key == pressed_ || key < 0)
         return;
     release();
-    const float height = (h() - kKeysTop) * (isBlack(key) ? 44.0f / 72.0f : 1.0f);
+    const float height = (h() - keysTop()) * (isBlack(key) ? 44.0f / 72.0f : 1.0f);
     pressed_ = key;
-    context_.host.note(key, std::clamp((point.y - kKeysTop) / height, 0.05f, 1.0f)); // louder at the bottom
+    context_.host.note(key, std::clamp((point.y - keysTop()) / height, 0.05f, 1.0f)); // louder at the bottom
     redraw();
 }
 

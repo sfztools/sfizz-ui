@@ -183,7 +183,11 @@ protected:
 private:
     float whiteWidth() const;
     float keyLeft(int key) const;
+    float slotLeft(int key) const;
     int keyAt(Point point) const;
+    float keysTop() const;
+    void updateRanges();
+    void paintRanges(Canvas& canvas);
     void press(Point point);
     void release();
 
@@ -191,6 +195,12 @@ private:
     int firstKey_ = 12;
     int endKey_ = 120;
     int current_ = -1; // key switch
+    /// Of the samples which play with the current key switch
+    struct Range {
+        KeySpan span;
+        int row;
+    };
+    std::vector<Range> ranges_;
     std::bitset<128> down_;
     int pressed_ = -1; // by the mouse
     Point pointer_;
