@@ -18,6 +18,11 @@ plugins are made.
 `load_problems` checks what the core tells the UI about an instrument with missing
 samples, mistakes or unsupported opcodes.
 
+`standalone_test` runs the standalone application without its window, on an audio
+device which makes no sound. `midi_test` sends messages to it from a virtual MIDI
+device, so it is skipped on Windows, and where there is no MIDI.
+`scripts/check-standalone.sh` opens the window.
+
 ## Saved sessions
 
 These tests check that projects saved with released plugins still open. They

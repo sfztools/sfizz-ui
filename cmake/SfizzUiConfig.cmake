@@ -117,6 +117,7 @@ Build LV2 plug-in:             ${PLUGIN_LV2} (for MOD devices: ${PLUGIN_LV2_MOD}
 Build LV2 user interface:      ${SFIZZ_UI_BUILD_LV2_UI}
 Build Pure Data plug-in:       ${PLUGIN_PUREDATA}
 Build VST3 plug-in:            ${PLUGIN_VST3}
+Build standalone application:  ${SFIZZ_UI_STANDALONE}
 Build the tests:               ${SFIZZ_UI_TESTS}
 
 Use system lv2:                ${SFIZZ_USE_SYSTEM_LV2}

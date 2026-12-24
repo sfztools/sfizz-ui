@@ -45,7 +45,7 @@ private:
     std::unique_ptr<NameButton> name_;
     std::unique_ptr<InfoButton> info_;
     std::unique_ptr<ProblemsButton> problems_;
-    std::unique_ptr<Tab> tabs_[2];
+    std::vector<std::unique_ptr<Tab>> tabs_;
 };
 
 /// Counts of the instrument, shown while hovering the info icon
@@ -72,12 +72,14 @@ protected:
 
 private:
     class HdButton;
+    class VoiceCounter;
 
     std::unique_ptr<HdButton> hd_;
+    std::unique_ptr<VoiceCounter> voices_;
     Slider volume_;
     Slider pan_;
     std::shared_ptr<const InstrumentDescription> instrument_;
-    std::string status_;
+    std::string memory_;
     std::vector<float> levels_;
     std::vector<float> newLevels_;
     std::vector<long long> clippingUntil_; // time of each channel, or 0
@@ -110,9 +112,10 @@ private:
     Scroller scroller_;
 };
 
+/// The settings of the plugin, or the devices of the standalone application
 class SettingsPanel : public Widget {
 public:
-    explicit SettingsPanel(Context& context);
+    SettingsPanel(Context& context, Page page);
     ~SettingsPanel() override;
     void refresh() override;
 
@@ -123,6 +126,10 @@ protected:
 private:
     struct Row;
     struct Group;
+    void addSettings();
+    void addDevices();
+
+    float fieldWidth_;
     std::vector<Group> groups_;
     float rowHeight_ = 0.0f;
 };

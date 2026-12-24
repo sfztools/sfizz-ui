@@ -111,13 +111,14 @@ namespace {
     /// Everything in the window
     class Root final : public visage::Frame, private visage::EventTimer {
     public:
-        Root(EditorHost& host, EditorState& state)
-            : context_(host, state)
+        Root(EditorHost& host, EditorState& state, DeviceSettings* devices)
+            : context_(host, state, devices)
             , overlay_(prepare(context_))
             , title_(context_)
             , output_(context_)
             , controls_(context_)
-            , settings_(context_)
+            , settings_(context_, Page::Settings)
+            , devices_(devices ? std::make_unique<SettingsPanel>(context_, Page::Devices) : nullptr)
             , strip_(context_)
             , keyboard_(context_)
             , info_(context_)
@@ -128,7 +129,7 @@ namespace {
             context_.chooseFile = [this](FileKind kind) { chooseFile(kind); };
             context_.createInstrument = [this] { createInstrument(); };
             context_.chooseUserFolder = [this] { chooseUserFolder(); };
-            context_.showSettings = [this](bool settings) { showSettings(settings); };
+            context_.showPage = [this](Page page) { showPage(page); };
             context_.showInfo = [this](bool visible) { info_.setVisible(visible); };
             context_.setZoom = [this](int zoom) { setZoom(zoom); };
             context_.saveZoom = [this] { saveZoom(); };
@@ -136,8 +137,10 @@ namespace {
 
             addChild(title_);
             addChild(output_);
-            addChild(controls_, !state.settings);
-            addChild(settings_, state.settings);
+            addChild(controls_, state.page == Page::Controls);
+            addChild(settings_, state.page == Page::Settings);
+            if (devices_)
+                addChild(*devices_, state.page == Page::Devices);
             addChild(strip_);
             addChild(keyboard_);
             addChild(overlay_, false);
@@ -151,6 +154,7 @@ namespace {
         }
 
         std::function<bool(int)> onZoom; // false if the host refuses the size
+        std::function<void()> onTimer;
         std::function<void*()> nativeWindow;
 
         void draw(Canvas& canvas) override
@@ -210,6 +214,8 @@ namespace {
                     dialog_.reset();
                 }
             }
+            if (onTimer)
+                onTimer();
             refresh();
         }
 
@@ -218,7 +224,7 @@ namespace {
             context_.instrument = context_.host.description();
             overlay_.refresh();
             const bool hadStrip = strip_.isVisible();
-            for (Widget* widget : std::initializer_list<Widget*> { &title_, &output_, page(), &strip_, &keyboard_ })
+            for (Widget* widget : std::initializer_list<Widget*> { &title_, &output_, shownPage(), &strip_, &keyboard_ })
                 widget->refresh();
             if (strip_.empty() == hadStrip)
                 layout();
@@ -240,7 +246,20 @@ namespace {
                 width() / context_.zoom, height() / context_.zoom);
         }
 
-        Widget* page() { return context_.state.settings ? static_cast<Widget*>(&settings_) : &controls_; }
+        Widget* shownPage()
+        {
+            switch (context_.state.page) {
+            case Page::Settings:
+                return &settings_;
+            case Page::Devices:
+                if (devices_)
+                    return devices_.get();
+                break;
+            case Page::Controls:
+                break;
+            }
+            return &controls_;
+        }
 
         void layout()
         {
@@ -254,6 +273,8 @@ namespace {
             output_.place(0, kTitleHeight, w, kOutputHeight);
             controls_.place(0, top, w, h - top - strip - kKeyboardHeight);
             settings_.place(0, top, w, h - top - strip - kKeyboardHeight);
+            if (devices_)
+                devices_->place(0, top, w, h - top - strip - kKeyboardHeight);
             strip_.place(0, h - kKeyboardHeight - strip, w, kStripHeight);
             keyboard_.place(0, h - kKeyboardHeight, w, kKeyboardHeight);
             overlay_.place(0, 0, w, h);
@@ -283,14 +304,16 @@ namespace {
 
         // --- Actions
 
-        void showSettings(bool settings)
+        void showPage(Page page)
         {
-            context_.state.settings = settings;
-            controls_.setVisible(!settings);
-            settings_.setVisible(settings);
-            if (settings)
+            context_.state.page = page;
+            controls_.setVisible(page == Page::Controls);
+            settings_.setVisible(page == Page::Settings);
+            if (devices_)
+                devices_->setVisible(page == Page::Devices);
+            if (page == Page::Settings)
                 context_.preferences.load(); // another plugin can have changed them
-            page()->refresh();
+            shownPage()->refresh();
             redrawAll();
         }
 
@@ -371,6 +394,7 @@ namespace {
         OutputRow output_;
         ControlsPanel controls_;
         SettingsPanel settings_;
+        std::unique_ptr<SettingsPanel> devices_; // or null
         KeyswitchStrip strip_;
         Keyboard keyboard_;
         InfoPanel info_;
@@ -389,9 +413,9 @@ void Preferences::load()
 }
 
 struct Editor::Impl {
-    Impl(EditorHost& host, EditorState& state)
+    Impl(EditorHost& host, EditorState& state, DeviceSettings* devices)
         : state(state)
-        , root(host, state)
+        , root(host, state, devices)
     {
     }
 
@@ -436,8 +460,8 @@ bool Editor::supported()
 #endif
 }
 
-Editor::Editor(EditorHost& host, EditorState& state)
-    : impl_(std::make_unique<Impl>(host, state))
+Editor::Editor(EditorHost& host, EditorState& state, DeviceSettings* devices)
+    : impl_(std::make_unique<Impl>(host, state, devices))
 {
     visage::ApplicationWindow& window = impl_->window;
     window.addChild(impl_->root);
@@ -450,6 +474,10 @@ Editor::Editor(EditorHost& host, EditorState& state)
         impl_->refused = onResizeRequest && !onResizeRequest() && !impl_->sizedByHost;
     };
     impl_->root.onZoom = [this](int zoom) { return impl_->setZoom(zoom); };
+    impl_->root.onTimer = [this] {
+        if (onTimer)
+            onTimer();
+    };
     impl_->root.nativeWindow = [this] { return nativeWindow(); };
 }
 
@@ -462,6 +490,18 @@ bool Editor::attach(void* parent)
 {
     impl_->window.show(parent);
     return impl_->window.window() != nullptr;
+}
+
+bool Editor::open(const std::string& title)
+{
+    impl_->window.setTitle(title);
+    impl_->window.show();
+    return impl_->window.window() != nullptr;
+}
+
+void Editor::run()
+{
+    impl_->window.runEventLoop();
 }
 
 void Editor::setSize(uint32_t width, uint32_t height)

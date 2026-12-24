@@ -159,11 +159,11 @@ private:
 
 class TitleBar::Tab final : public Widget {
 public:
-    Tab(Context& context, const Icon& icon, const char* name, bool settings)
+    Tab(Context& context, const Icon& icon, const char* name, Page page)
         : Widget(context)
         , icon_(icon)
         , name_(name)
-        , settings_(settings)
+        , page_(page)
     {
     }
     std::string tooltip() override { return name_; }
@@ -171,7 +171,7 @@ public:
 private:
     void paint(Canvas& canvas) override
     {
-        const bool current = context_.state.settings == settings_;
+        const bool current = context_.state.page == page_;
         canvas.setColor(current || hovered() ? theme().text : theme().secondaryText);
         drawIcon(canvas, icon_, w() * 0.5f, h() * 0.5f, 1.4f);
         if (current) {
@@ -182,17 +182,19 @@ private:
     void mouseDown(const MouseEvent& event) override
     {
         if (event.isLeftButton())
-            context_.showSettings(settings_);
+            context_.showPage(page_);
     }
 
     const Icon icon_;
     const char* const name_;
-    const bool settings_;
+    const Page page_;
 };
 
 namespace {
 
-    constexpr float kCountsRight = 144.0f; // from the right side of the window
+    float tabsWidth(size_t numTabs) { return 40.0f * static_cast<float>(numTabs) - 8.0f; }
+    /// Of the counts, from the right side of the window
+    float countsRight(size_t numTabs) { return tabsWidth(numTabs) + 72.0f; }
     constexpr int kClippingTime = 2000; // milliseconds shown after the last sample over 0 dB
 
     std::string count(unsigned number, const char* noun)
@@ -227,7 +229,7 @@ namespace {
             canvas.setColor(theme().text);
             drawText(canvas, std::string("sfizz ") + PluginVersion, Weight::SemiBold, 15, Align::kLeft, 112, 18, 180, 20);
             canvas.setColor(theme().secondaryText);
-            drawText(canvas, std::string("SFZ sampler, ") + context_.host.formatName() + " plugin", Weight::Regular, 12,
+            drawText(canvas, std::string("SFZ sampler, ") + context_.host.formatName(), Weight::Regular, 12,
                 Align::kLeft, 112, 38, 170, 18);
             drawText(canvas, "By the SFZTools contributors.", Weight::Regular, 12, Align::kLeft, 20, 74, 260, 18);
             drawText(canvas, "Free software, under the BSD 2-Clause license.", Weight::Regular, 12, Align::kLeft, 20, 92, 270, 18);
@@ -272,8 +274,10 @@ TitleBar::TitleBar(Context& context)
     , info_(new InfoButton(context))
     , problems_(new ProblemsButton(context, [this] { openProblems(); }))
 {
-    tabs_[0].reset(new Tab(context, kIconControls, "Controls", false));
-    tabs_[1].reset(new Tab(context, kIconSettings, "Settings", true));
+    tabs_.emplace_back(new Tab(context, kIconControls, "Controls", Page::Controls));
+    tabs_.emplace_back(new Tab(context, kIconSettings, "Settings", Page::Settings));
+    if (context.devices)
+        tabs_.emplace_back(new Tab(context, kIconDevices, "Audio and MIDI", Page::Devices));
     addChild(previous_);
     addChild(next_);
     addChild(fileMenu_);
@@ -281,8 +285,8 @@ TitleBar::TitleBar(Context& context)
     addChild(name_.get());
     addChild(info_.get());
     addChild(problems_.get(), false);
-    addChild(tabs_[0].get());
-    addChild(tabs_[1].get());
+    for (auto& tab : tabs_)
+        addChild(tab.get());
 }
 
 TitleBar::~TitleBar() = default;
@@ -313,8 +317,12 @@ void TitleBar::layout()
     logo_->place(20, 11, 53, 26);
     previous_.place(94, 10, 26, 28);
     next_.place(120, 10, 26, 28);
+    const float tabs = w() - 20 - tabsWidth(tabs_.size());
+    info_->place(tabs - 14 - 28, 10, 28, 28);
+    for (size_t i = 0; i < tabs_.size(); ++i)
+        tabs_[i]->place(tabs + 40 * static_cast<float>(i), 0, 32, h() - 1);
     // The name has the room which the counts and the problems leave
-    float counts = w() - kCountsRight - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
+    float counts = w() - countsRight(tabs_.size()) - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
     if (instrument_) {
         const float problems = problems_->fit();
         if (problems > 0.0f) {
@@ -325,15 +333,12 @@ void TitleBar::layout()
     const float name = name_->fit(std::clamp(counts - 152 - 32 - 4 - 28 - 16, 80.0f, 400.0f));
     name_->place(152, 10, name, 28);
     fileMenu_.place(152 + name + 4, 10, 28, 28);
-    info_->place(w() - 20 - 72 - 14 - 28, 10, 28, 28);
-    tabs_[0]->place(w() - 20 - 72, 0, 32, h() - 1);
-    tabs_[1]->place(w() - 20 - 32, 0, 32, h() - 1);
 }
 
 void TitleBar::paint(Canvas& canvas)
 {
     canvas.setColor(theme().secondaryText);
-    drawText(canvas, counts_, Weight::Regular, 12, Align::kRight, w() - kCountsRight - 300, 0, 300, h() - 1);
+    drawText(canvas, counts_, Weight::Regular, 12, Align::kRight, w() - countsRight(tabs_.size()) - 300, 0, 300, h() - 1);
     canvas.setColor(theme().separator);
     canvas.fill(0, h() - 1, w(), 1);
 }
@@ -431,6 +436,10 @@ void InfoPanel::paint(Canvas& canvas)
 
 // --- OutputRow
 
+namespace {
+    constexpr float kMemoryRight = 20 + 90 + 22; // from the right side of the window
+}
+
 class OutputRow::HdButton final : public Widget {
 public:
     using Widget::Widget;
@@ -481,9 +490,50 @@ private:
     int state_ = 0; // none of them, some, all
 };
 
+/// Voices which play. In the standalone application, a click stops them: the hosts
+/// of the plugins have a button for it.
+class OutputRow::VoiceCounter final : public Widget {
+public:
+    explicit VoiceCounter(Context& context)
+        : Widget(context)
+    {
+        if (!context.devices)
+            setIgnoresMouseEvents(true, false);
+    }
+    std::string tooltip() override { return "Stop all the notes"; }
+
+    /// Returns true if the text changed
+    bool update()
+    {
+        const std::string text = std::to_string(context_.host.voices()) + " / "
+            + std::to_string(std::lround(context_.host.value(paramOf(Control::Polyphony)))) + " voices";
+        if (text == text_)
+            return false;
+        text_ = text;
+        redraw();
+        return true;
+    }
+    float preferredWidth() const { return std::ceil(textWidth(text_, font(Weight::Regular, 12, 2.0f))) + 2; }
+
+private:
+    void paint(Canvas& canvas) override
+    {
+        canvas.setColor(hovered() ? theme().text : theme().secondaryText);
+        drawText(canvas, text_, Weight::Regular, 12, Align::kRight, 0, 0, w(), h());
+    }
+    void mouseDown(const MouseEvent& event) override
+    {
+        if (event.isLeftButton())
+            context_.devices->stopNotes();
+    }
+
+    std::string text_;
+};
+
 OutputRow::OutputRow(Context& context)
     : Widget(context)
     , hd_(new HdButton(context))
+    , voices_(new VoiceCounter(context))
     , volume_(context, { SliderSpec::Kind::Volume, paramOfController(7), "Volume", "MIDI volume of the instrument (CC 7), double-click to reset", 60, 64, 100.0f / 127.0f })
     , pan_(context, { SliderSpec::Kind::Pan, paramOfController(10), "Pan", "MIDI pan of the instrument (CC 10), double-click to reset", 38, 58, 0.5f })
     , levels_(static_cast<size_t>(context.host.channels()))
@@ -491,6 +541,7 @@ OutputRow::OutputRow(Context& context)
     , clippingUntil_(levels_.size())
 {
     addChild(hd_.get());
+    addChild(voices_.get());
     addChild(volume_);
     addChild(pan_);
 }
@@ -515,9 +566,13 @@ void OutputRow::refresh()
     pan_.refresh();
 
     const double megabytes = static_cast<double>(context_.host.memory()) / 1e6;
-    const std::string status = std::to_string(context_.host.voices()) + " / "
-        + std::to_string(std::lround(context_.host.value(paramOf(Control::Polyphony)))) + " voices   "
-        + (megabytes < 999.5 ? decimal(megabytes, 0) + " MB" : decimal(megabytes / 1000.0, 1) + " GB");
+    const std::string memory = megabytes < 999.5 ? decimal(megabytes, 0) + " MB" : decimal(megabytes / 1000.0, 1) + " GB";
+    const bool voicesChanged = voices_->update();
+    if (voicesChanged || memory != memory_) {
+        memory_ = memory;
+        layout();
+        redraw();
+    }
     bool changed = false;
     const long long now = visage::time::milliseconds();
     context_.host.takePeaks(newLevels_.data());
@@ -530,8 +585,7 @@ void OutputRow::refresh()
         changed = changed || clipping != (clippingUntil_[c] != 0);
     }
     context_.host.levels(newLevels_.data());
-    if (changed || status != status_ || newLevels_ != levels_) {
-        status_ = status;
+    if (changed || newLevels_ != levels_) {
         levels_.swap(newLevels_);
         redraw();
     }
@@ -542,6 +596,8 @@ void OutputRow::layout()
     hd_->place(20, 7, 34, 24);
     volume_.place(79, 4, 213, 30);
     pan_.place(volume_.isVisible() ? 310 : 79, 4, 176, 30);
+    const float voicesWidth = voices_->preferredWidth();
+    voices_->place(w() - kMemoryRight - textWidth(memory_, font(Weight::Regular, 12, 2.0f)) - 10 - voicesWidth, 7, voicesWidth, 24);
 }
 
 void OutputRow::paint(Canvas& canvas)
@@ -553,7 +609,7 @@ void OutputRow::paint(Canvas& canvas)
     canvas.fill(0, h() - 1, w(), 1);
 
     canvas.setColor(theme().secondaryText);
-    drawText(canvas, status_, Weight::Regular, 12, Align::kRight, 486, 0, w() - 20 - 90 - 22 - 486, h() - 1);
+    drawText(canvas, memory_, Weight::Regular, 12, Align::kRight, w() - kMemoryRight - 100, 0, 100, h() - 1);
 
     const float count = static_cast<float>(levels_.size());
     const float pitch = std::min(7.0f, 32.0f / count);

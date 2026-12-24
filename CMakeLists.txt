@@ -6,7 +6,7 @@ if(NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
 endif()
 
 project(sfizz
-    DESCRIPTION  "SFZ sampler, providing CLAP, VST3, AU, LV2 and Pure Data plugins."
+    DESCRIPTION  "SFZ sampler, providing CLAP, VST3, AU, LV2 and Pure Data plugins and a standalone application."
     HOMEPAGE_URL "https://sfztools.github.io/sfizz/"
     LANGUAGES    CXX C
     VERSION      2.0.0
@@ -33,6 +33,7 @@ option(PLUGIN_LV2_UI         "Enable the user interface of the LV2 plug-in" ON)
 option(PLUGIN_LV2_MOD        "Build the LV2 plug-in for MOD devices, without its user interface" OFF)
 option(PLUGIN_PUREDATA       "Enable the Pure Data external build" OFF)
 option(PLUGIN_VST3           "Enable the VST3 plug-in build" ON)
+cmake_dependent_option(SFIZZ_UI_STANDALONE "Enable the standalone application build" ON "NOT PLUGIN_LV2_MOD" OFF)
 option(SFIZZ_USE_SYSTEM_LV2  "Use LV2 headers preinstalled on system" OFF)
 option(SFIZZ_USE_SYSTEM_DEPS "Prefer system packages for CPM dependencies" OFF)
 option(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY "Only download dependencies into CPM cache, skip build configuration" OFF)
@@ -45,10 +46,12 @@ if(PLUGIN_VST3 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc).*")
 endif()
 
 # What the options need. Everything else tests these, rather than the options.
-set(SFIZZ_UI_BUILD_CLAP OFF) # also for the VST3 and AU plug-ins, which are wrappers around it
+# The VST3 and AU plug-ins are wrappers around the CLAP one, and the standalone
+# application is a host for it
+set(SFIZZ_UI_BUILD_CLAP OFF)
 set(SFIZZ_UI_BUILD_LV2_UI OFF)
 set(SFIZZ_UI_BUILD_EDITOR OFF) # and so Visage
-if(PLUGIN_CLAP OR PLUGIN_VST3 OR PLUGIN_AU)
+if(PLUGIN_CLAP OR PLUGIN_VST3 OR PLUGIN_AU OR SFIZZ_UI_STANDALONE)
     set(SFIZZ_UI_BUILD_CLAP ON)
 endif()
 if(PLUGIN_LV2 AND PLUGIN_LV2_UI AND NOT PLUGIN_LV2_MOD)

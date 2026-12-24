@@ -49,7 +49,6 @@ public:
         int channels = 2;
         bool legacyLevels = false; // default value of the control
         bool log = false;
-        std::string midnamModel; // no note names are exported if empty
     };
 
     Core(Host& host, const Options& options);
@@ -118,7 +117,6 @@ public:
     /// Changes to notify to the host. Reading them also resets them.
     bool takeFileChanged(FileKind kind) { return take(files_[enumIndex(kind)].changed); }
     bool takeStateChanged() { return take(stateChanged_); }
-    bool takeNoteNamesChanged() { return take(noteNamesChanged_); }
     bool takeDescriptionChanged() { return take(descriptionChanged_); }
     /// Next controller whose value changed otherwise than by an event, or -1.
     int takeControllerChanged() { return controllers_.takeChanged(); }
@@ -206,7 +204,6 @@ public:
     std::array<FileStatus, kNumFiles> files() const;
     FileStatus file(FileKind kind) const;
 
-    std::string noteNames() const;
     std::shared_ptr<const InstrumentDescription> description() const;
 
 private:
@@ -309,7 +306,6 @@ private:
     std::shared_ptr<const InstrumentDescription> description_;
     std::string descriptionBlob_;
     uint32_t descriptionSerial_ = 0;
-    std::string noteNames_;
     // Those of a session whose instrument could not be loaded, to save them again
     std::vector<std::pair<int, float>> missingControllers_;
 
@@ -320,7 +316,6 @@ private:
     std::atomic<uint32_t> loadSerial_ { 0 };
     std::atomic<uint32_t> failedFiles_ { 0 };
     std::atomic<bool> stateChanged_ { false };
-    std::atomic<bool> noteNamesChanged_ { false };
     std::atomic<bool> descriptionChanged_ { false };
     std::atomic<bool> filesCheckPending_ { false };
 
