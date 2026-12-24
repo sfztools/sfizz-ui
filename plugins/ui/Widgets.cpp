@@ -87,32 +87,6 @@ std::string decimal(double number, int decimals)
     return number < 0.0 && rounded != 0 ? '-' + text : text;
 }
 
-std::optional<float> parseNumber(const std::string& text)
-{
-    size_t i = 0;
-    while (i < text.size() && (text[i] == ' ' || text[i] == '\t'))
-        ++i;
-    const bool negative = i < text.size() && text[i] == '-';
-    if (i < text.size() && (text[i] == '-' || text[i] == '+'))
-        ++i;
-    double number = 0.0;
-    double unit = 1.0;
-    bool digits = false, fraction = false;
-    for (; i < text.size(); ++i) {
-        if (text[i] >= '0' && text[i] <= '9') {
-            digits = true;
-            number = 10.0 * number + (text[i] - '0');
-            unit *= fraction ? 10.0 : 1.0;
-        } else if (!fraction && (text[i] == '.' || text[i] == ',')) {
-            fraction = true;
-        } else {
-            break;
-        }
-    }
-    const float result = static_cast<float>(negative ? -number / unit : number / unit);
-    return digits && std::isfinite(result) ? std::optional<float>(result) : std::nullopt;
-}
-
 std::string grouped(unsigned number)
 {
     std::string text = std::to_string(number);
@@ -686,12 +660,8 @@ std::string Slider::valueText(bool withUnit) const
         return std::to_string(std::lround(value_ * 100.0f)) + (withUnit ? "%" : "");
     case Kind::Decibels:
         return decimal(value_, 1) + (withUnit ? " dB" : "");
-    case Kind::VelocityCurve: {
-        const long curve = std::lround(value_ * 100.0f);
-        if (!withUnit)
-            return std::to_string(curve);
-        return curve == 0 ? "Linear" : (curve < 0 ? "Soft " : "Hard ") + std::to_string(std::abs(curve));
-    }
+    case Kind::VelocityCurve:
+        return withUnit ? velocityCurveText(value_) : std::to_string(std::lround(value_ * 100.0f));
     default:
         return highResolution() ? decimal(value_, 3) : std::to_string(std::lround(value_ * 127.0f));
     }
@@ -700,7 +670,8 @@ std::string Slider::valueText(bool withUnit) const
 void Slider::commit(const std::string& text)
 {
     if (spec_.kind == Kind::VelocityCurve) {
-        commitVelocityCurve(text);
+        if (const std::optional<float> curve = parseVelocityCurve(text))
+            commitValue(*curve);
         return;
     }
     const std::optional<float> parsed = parseNumber(text);
@@ -725,24 +696,6 @@ void Slider::commit(const std::string& text)
         commitValue(editedInHighResolution_ ? number : number / 127.0f);
         break;
     }
-}
-
-/// A number, with a side as it is shown, such as "Soft 50", or "Linear"
-void Slider::commitVelocityCurve(const std::string& text)
-{
-    if (text.find_first_of("lL") != std::string::npos) {
-        commitValue(0.0f);
-        return;
-    }
-    const size_t start = text.find_first_of("+-.,0123456789");
-    const std::optional<float> number = start != std::string::npos ? parseNumber(text.substr(start)) : std::nullopt;
-    if (!number)
-        return;
-    const bool soft = text.find_first_of("sS") != std::string::npos;
-    const bool hard = text.find_first_of("hH") != std::string::npos;
-    commitValue((soft ? -std::abs(*number) : hard ? std::abs(*number)
-                                                  : *number)
-        / 100.0f);
 }
 
 void Slider::paint(Canvas& canvas)
@@ -856,9 +809,12 @@ bool Slider::mouseWheel(const MouseEvent& event)
     if (spec_.kind == Kind::Decibels) {
         step = 0.5f;
         fineStep = 0.1f;
-    } else if (spec_.kind == Kind::Percent || spec_.kind == Kind::VelocityCurve) {
+    } else if (spec_.kind == Kind::Percent) {
         step = 0.01f;
         fineStep = 0.001f;
+    } else if (spec_.kind == Kind::VelocityCurve) { // shown without decimals
+        step = 0.05f;
+        fineStep = 0.01f;
     }
     commitValue(value_ + delta * (fine ? fineStep : step));
     return true;

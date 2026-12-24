@@ -10,6 +10,7 @@
 #include "sfizz/Config.h"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,6 +68,12 @@ struct ControlSpec {
 const ControlSpec& controlSpec(Control control);
 /// The nearest value which the control accepts
 float validValue(Control control, float value);
+/// Number at the beginning of a text, with a point or a comma, whatever the language of the host
+std::optional<float> parseNumber(const std::string& text);
+/// As it is shown to the user: "Soft 50", "Linear" or "Hard 50"
+std::string velocityCurveText(float value);
+/// The same in the other direction, or a number from -100 to 100
+std::optional<float> parseVelocityCurve(const std::string& text);
 
 /**
  * @brief Default value of a controller which the instrument does not use.

@@ -83,8 +83,6 @@ const char* pitchClassName(int key); // such as C#
 std::string noteName(int key); // such as C#4
 /// Number as text, always with a point, whatever the language of the host
 std::string decimal(double number, int decimals);
-/// Number at the beginning of a text, with a point or a comma
-std::optional<float> parseNumber(const std::string& text);
 std::string grouped(unsigned number); // such as 1,760
 
 /// Icon made of lines, in a square of the given size
@@ -340,7 +338,6 @@ private:
     std::string valueText(bool withUnit) const;
     /// Set the value from what the user typed
     void commit(const std::string& text);
-    void commitVelocityCurve(const std::string& text);
     void stopEditing(bool cancelled);
 
     /// Whether the label has an ellipsis

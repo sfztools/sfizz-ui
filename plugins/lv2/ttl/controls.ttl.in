@@ -165,3 +165,6 @@
         lv2:default 0.0 ;
         lv2:minimum -1.0 ;
         lv2:maximum 1.0 ;
+        lv2:scalePoint [ rdfs:label "Soft" ;   rdf:value -1.0 ] ;
+        lv2:scalePoint [ rdfs:label "Linear" ; rdf:value 0.0 ] ;
+        lv2:scalePoint [ rdfs:label "Hard" ;   rdf:value 1.0 ] ;

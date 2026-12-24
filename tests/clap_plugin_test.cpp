@@ -489,6 +489,19 @@ bool testVelocityCurve()
     CHECK(std::abs(level(1.0 / 127.0) / lowest - 1.0) < 0.001);
     CHECK(level(1.00001 / 127.0) / full < 0.05);
 
+    // As in the window
+    CHECK(host.text(kVelocityCurve, 0.0) == "Linear");
+    CHECK(host.text(kVelocityCurve, -0.5) == "Soft 50");
+    CHECK(host.text(kVelocityCurve, 1.0) == "Hard 100");
+    for (const double curve : { -1.0, -0.5, 0.0, 0.25, 1.0 }) {
+        double parsed = 2.0;
+        CHECK(host.params->text_to_value(host.plugin, kVelocityCurve, host.text(kVelocityCurve, curve).c_str(), &parsed));
+        CHECK(std::abs(parsed - curve) < 1e-6);
+    }
+    double parsed = 2.0;
+    CHECK(host.params->text_to_value(host.plugin, kVelocityCurve, "-30", &parsed) && std::abs(parsed + 0.3) < 1e-6);
+    CHECK(!host.params->text_to_value(host.plugin, kVelocityCurve, "", &parsed));
+
     // Only the sessions which use it need this version of the plugin
     CHECK(without[0] == 6 && hard[0] == 7);
     CHECK(host.restore(hard));
