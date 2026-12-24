@@ -1,0 +1,30 @@
+# Start the nightly build, which build.yml publishes as the release `nightly`,
+# unless this release has the last commit of develop already
+name: Nightly
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  start:
+    if: github.ref_name == 'develop'
+    name: Start the build
+    runs-on: ubuntu-latest
+    steps:
+    - name: Start the build if develop has changed
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        # There is no tag before the first nightly build
+        published=$(gh api "repos/$GH_REPO/commits/tags/nightly" --jq .sha || true)
+        if [ "$published" = "$GITHUB_SHA" ]; then
+          echo "The nightly release has $GITHUB_SHA already"
+        else
+          gh workflow run build.yml --ref develop -f nightly=true
+        fi
