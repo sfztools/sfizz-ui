@@ -28,10 +28,12 @@ if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 # Abseil ignores the variable above, and has its own option
-if(CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
-    set(ABSL_MSVC_STATIC_RUNTIME OFF CACHE BOOL "" FORCE)
-else()
-    set(ABSL_MSVC_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
+if(MSVC)
+    if(CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+        set(ABSL_MSVC_STATIC_RUNTIME OFF CACHE BOOL "" FORCE)
+    else()
+        set(ABSL_MSVC_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
+    endif()
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -99,11 +101,9 @@ function(sfizz_ui_set_link_options TARGET)
     if(MINGW)
         target_link_options("${TARGET}" PRIVATE -static)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # The host may have loaded another version of the library
-        target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc)
-        # Without the X11 libraries which CMake adds and nothing uses. This is the
-        # default of some distributions only.
-        target_link_options("${TARGET}" PRIVATE -Wl,--as-needed)
+        # Static, as the host may have loaded another version of the library, and
+        # without the X11 libraries which CMake adds and nothing uses
+        target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
         if(ARGC GREATER 1)
             target_link_options("${TARGET}" PRIVATE "-Wl,--version-script=${ARGV1}")
             set_property(TARGET "${TARGET}" APPEND PROPERTY LINK_DEPENDS "${ARGV1}")
