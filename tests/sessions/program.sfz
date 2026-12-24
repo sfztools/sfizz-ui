@@ -1,0 +1,2 @@
+// Only sounds after a program change, and follows CC 20
+<region> loprog=5 hiprog=5 sample=*sine amplitude_oncc20=100
