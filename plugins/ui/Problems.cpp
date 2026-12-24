@@ -39,7 +39,8 @@ void ProblemsPopup::refresh()
         context_.overlay->close(true);
         return;
     }
-    layout();
+    context_.overlay->resizePopup(preferredHeight());
+    layout(); // the height can be the same
     redraw();
 }
 
@@ -60,8 +61,11 @@ void ProblemsPopup::update()
     }
 
     std::string opcodes;
-    for (const std::string& opcode : instrument_->unsupportedOpcodes)
-        opcodes += (opcodes.empty() ? "" : ", ") + opcode;
+    for (const std::string& opcode : instrument_->unsupportedOpcodes) {
+        if (!opcodes.empty())
+            opcodes += ", ";
+        opcodes += opcode;
+    }
     if (!opcodes.empty()) {
         add("Unsupported opcodes, which are ignored", true);
         add(opcodes);
@@ -96,15 +100,15 @@ void ProblemsPopup::paint(Canvas& canvas)
         if (y + kLineHeight < 0.0f || y > h())
             continue;
         canvas.setColor(line.heading ? theme().text : theme().popupLabel);
-        drawText(canvas, line.text, line.heading ? Weight::Medium : Weight::Regular, 12, Align::kLeft, kMargin, y, w() - kMargin, kLineHeight);
+        drawText(canvas, line.text, line.heading ? Weight::Medium : Weight::Regular, 12, Align::kLeft, kMargin, y, w() - 2 * kMargin, kLineHeight);
     }
-    canvas.restoreState();
     scroller_.paint(canvas, theme(), w());
+    canvas.restoreState();
 }
 
 void ProblemsPopup::mouseDown(const MouseEvent& event)
 {
-    if (scroller_.press(at(event), w()))
+    if (event.isLeftButton() && scroller_.press(at(event), w()))
         redraw();
 }
 

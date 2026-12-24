@@ -67,17 +67,13 @@ std::vector<std::string> wrap(const std::string& text, const Font& font, float w
     const std::u32string characters = visage::String(text).toUtf32();
     size_t start = 0;
     while (start < characters.size()) {
-        size_t end = start + 1; // at least one character
-        size_t space = 0; // where the last word which fits ends
-        while (end < characters.size() && font.stringWidth(characters.substr(start, end + 1 - start)) <= width) {
-            if (characters[end] == U' ')
-                space = end;
-            ++end;
+        const int fit = font.widthOverflowIndex(characters.data() + start, static_cast<int>(characters.size() - start), width);
+        size_t end = start + static_cast<size_t>(std::max(1, fit)); // at least one character
+        if (end < characters.size() && characters[end] != U' ') {
+            const size_t space = characters.rfind(U' ', end - 1); // where the last word which fits ends
+            if (space != std::u32string::npos && space > start)
+                end = space;
         }
-        if (end < characters.size() && characters[end] == U' ')
-            space = end;
-        if (end < characters.size() && space > start)
-            end = space;
         lines.push_back(visage::String(characters.substr(start, end - start)).toUtf8());
         start = end;
         while (start < characters.size() && characters[start] == U' ')
@@ -361,6 +357,15 @@ void Overlay::openAt(std::unique_ptr<Popup> popup, const Widget& anchor, float w
         above = false;
     open(std::move(popup), alignRight ? origin.x + anchor.w() - width : origin.x,
         above ? origin.y - gap - height : below, width, height);
+}
+
+void Overlay::resizePopup(float height)
+{
+    if (!popup_)
+        return;
+    height = std::min(height, h());
+    popup_->place(popup_->origin().x, std::min(popup_->origin().y, h() - height), popup_->w(), height);
+    redraw(); // the shadow
 }
 
 void Overlay::close(bool cancelled)

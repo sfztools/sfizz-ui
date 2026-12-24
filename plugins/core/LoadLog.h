@@ -36,7 +36,8 @@ public:
 
     LoadLog();
 
-    // The synth must not render between these two.
+    // The synth must not render between these two. It waits for the threads
+    // which read samples when it loads an instrument, so none is left at the end.
     void begin(sfizz_synth_t* synth);
     void end(sfizz_synth_t* synth);
 
@@ -53,7 +54,7 @@ private:
     std::unique_ptr<sfizz_client_t, Deleter> client_;
     std::mutex mutex_; // the threads which read the samples can log too
     std::vector<Problem> problems_;
-    std::unordered_set<std::string> known_;
+    std::unordered_set<std::string> known_; // only while loading
     uint32_t count_ = 0;
 };
 

@@ -120,17 +120,15 @@ public:
     {
     }
 
-    /// @return the width of the button, or 0 if it is hidden
-    float fit()
+    void setInstrument(const InstrumentDescription& instrument)
     {
-        const InstrumentDescription& instrument = *context_.instrument;
         const size_t total = instrument.numProblems + instrument.unsupportedOpcodes.size();
         serious_ = instrument.numProblems > 0;
         count_ = grouped(static_cast<unsigned>(total));
         setVisible(total > 0);
         redraw();
-        return total > 0 ? kTextLeft + textWidth(count_, font(Weight::Medium, 12, 2.0f)) + 7.0f : 0.0f;
     }
+    float preferredWidth() const { return kTextLeft + textWidth(count_, font(Weight::Medium, 12, 2.0f)) + 7.0f; }
     std::string tooltip() override { return serious_ ? "Problems in this instrument" : "Opcodes which sfizz does not support"; }
 
 private:
@@ -307,6 +305,7 @@ void TitleBar::refresh()
         instrument_ = context_.instrument;
         counts_ = count(instrument_->numRegions, "region") + "   " + count(instrument_->numSamples, "sample");
         name_->setFile(file, failed);
+        problems_->setInstrument(*instrument_);
         layout();
         redraw();
     }
@@ -323,12 +322,10 @@ void TitleBar::layout()
         tabs_[i]->place(tabs + 40 * static_cast<float>(i), 0, 32, h() - 1);
     // The name has the room which the counts and the problems leave
     float counts = w() - countsRight(tabs_.size()) - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
-    if (instrument_) {
-        const float problems = problems_->fit();
-        if (problems > 0.0f) {
-            counts -= problems + 10;
-            problems_->place(counts, 10, problems, 28);
-        }
+    if (problems_->isVisible()) {
+        const float problems = problems_->preferredWidth();
+        counts -= problems + 10;
+        problems_->place(counts, 10, problems, 28);
     }
     const float name = name_->fit(std::clamp(counts - 152 - 32 - 4 - 28 - 16, 80.0f, 400.0f));
     name_->place(152, 10, name, 28);

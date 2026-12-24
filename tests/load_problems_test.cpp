@@ -111,7 +111,7 @@ bool testManyProblems()
     return true;
 }
 
-// Messages which are cut, and opcodes longer than what the UI reads at once
+// Messages which the synth cuts, and a long opcode
 bool testLongTexts()
 {
     const Folder folder;
@@ -129,6 +129,7 @@ bool testLongTexts()
         const size_t first = problem.find('\xc3');
         CHECK(first != std::string::npos && (problem.size() - first) % 2 == 0);
         CHECK(description->unsupportedOpcodes.size() == 2);
+        CHECK(description->unsupportedOpcodes[0] == std::string(3000, 'o'));
         CHECK(description->unsupportedOpcodes[1] == "z_last");
     }
     return true;

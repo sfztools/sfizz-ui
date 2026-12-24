@@ -59,7 +59,7 @@ endif()
 if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2)
     add_executable(load_problems_test load_problems_test.cpp)
     target_include_directories(load_problems_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
-    target_link_libraries(load_problems_test PRIVATE sfizz2::core sfizz2::platform)
+    target_link_libraries(load_problems_test PRIVATE sfizz2::core)
     add_test(NAME load_problems COMMAND load_problems_test)
 endif()
 

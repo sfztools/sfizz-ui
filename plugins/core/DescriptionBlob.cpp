@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "DescriptionBlob.h"
+#include "LoadLog.h"
 #include <absl/strings/str_cat.h>
 #include <sfizz.hpp>
 #include <sfizz/Config.h>
@@ -13,9 +14,6 @@
 #include <cstring>
 #include <string>
 #include <vector>
-
-// `parseDescriptionBlob` only reads messages up to 1024 bytes
-static constexpr size_t kMaxOpcodeSize = 200;
 
 template <class... Args>
 static void bufferedStrCat(std::string* buffer, const Args&... args)
@@ -125,7 +123,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle, const sfizz2::LoadLog& loa
     for (const sfizz2::LoadLog::Problem& problem : loadLog.problems())
         appendText(blob, msgbuf, "/problem", problem.text);
     for (const std::string& opcode : synth.getUnknownOpcodes())
-        appendText(blob, msgbuf, "/unsupported_opcode", opcode.substr(0, kMaxOpcodeSize));
+        appendText(blob, msgbuf, "/unsupported_opcode", opcode);
 
     blob.shrink_to_fit();
     return blob;

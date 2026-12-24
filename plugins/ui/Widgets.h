@@ -229,6 +229,8 @@ public:
     /// Under the anchor, or above it if there is not enough room or if asked
     void openAt(std::unique_ptr<Popup> popup, const Widget& anchor, float width, float height,
         bool alignRight = false, bool above = false);
+    /// Change the height of the open popup, as far as the window allows
+    void resizePopup(float height);
     void close(bool cancelled = false);
     bool isOpen() const { return popup_ != nullptr; }
     void refresh() override;

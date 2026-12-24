@@ -17,7 +17,7 @@ namespace {
     void removePartialCharacter(std::string& text)
     {
         size_t start = text.size();
-        while (start > 0 && text.size() - start < 3 && (text[start - 1] & 0xc0) == 0x80)
+        while (start > 0 && text.size() - start < 3 && (static_cast<unsigned char>(text[start - 1]) & 0xc0) == 0x80)
             --start;
         if (start == 0)
             return;
@@ -56,6 +56,8 @@ void LoadLog::end(sfizz_synth_t* synth)
 {
     sfizz_unsubscribe(synth, SFIZZ_PATH_LOG_WARNING);
     sfizz_unsubscribe(synth, SFIZZ_PATH_LOG_ERROR);
+    std::lock_guard<std::mutex> lock(mutex_);
+    known_ = {}; // frees the memory
 }
 
 void LoadLog::add(LogLevel level, std::string text)
