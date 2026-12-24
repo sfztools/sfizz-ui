@@ -205,7 +205,7 @@ private:
     /// Of the samples which play with the current key switch
     struct Range {
         KeySpan span;
-        int row;
+        size_t row;
     };
     std::vector<Range> ranges_;
     std::bitset<128> down_;

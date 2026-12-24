@@ -123,6 +123,25 @@ bool testLayers()
     return true;
 }
 
+// The ends of the range of velocities
+bool testVelocityBounds()
+{
+    const auto description = describe(
+        // From 1 or from 0 is the same
+        "<region> key=40 lovel=1 hivel=63\n<region> key=40 lovel=64\n<region> key=40\n"
+        "<region> key=42 lovel=1\n<region> key=42\n"
+        // Only the highest one
+        "<region> key=44 hivel=126\n<region> key=44 lovel=127 hivel=127\n"
+        "<region> key=46 lovel=127 hivel=127 seq_length=2 seq_position=1\n"
+        "<region> key=46 lovel=127 hivel=127 seq_length=2 seq_position=2\n");
+    const auto& layers = description->keyLayers;
+    CHECK(layers.size() == 3);
+    CHECK(isLayers(layers[0], -1, 40, 40, 2, 1));
+    CHECK(isLayers(layers[1], -1, 44, 44, 2, 1));
+    CHECK(isLayers(layers[2], -1, 46, 46, 1, 2));
+    return true;
+}
+
 bool testKeyswitches()
 {
     const auto description = describe(
@@ -130,7 +149,8 @@ bool testKeyswitches()
         "<region> sw_last=24 lokey=60 hikey=64 pitch_keycenter=62\n"
         "<region> sw_last=25 lokey=60 hikey=72 pitch_keycenter=62 hivel=63\n"
         "<region> sw_last=25 lokey=60 hikey=72 pitch_keycenter=62 lovel=64\n"
-        "<region> sw_lolast=24 sw_hilast=25 key=80\n");
+        "<region> sw_lolast=24 sw_hilast=25 key=80\n"
+        "<region> sw_lolast=26 sw_hilast=25 key=81\n"); // never plays
     const auto& spans = description->keySpans;
     CHECK(spans.size() == 3);
     CHECK(isSpan(spans[0], 60, 64, 62, 24, 24));
@@ -152,6 +172,7 @@ int main()
     } tests[] = {
         { "spans", testSpans },
         { "layers", testLayers },
+        { "velocity bounds", testVelocityBounds },
         { "key switches", testKeyswitches },
     };
     bool success = true;

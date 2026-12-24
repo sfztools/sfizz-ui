@@ -20,4 +20,4 @@ struct KeyMap {
  * It only looks at those which play when a key is pressed. It reads all the
  * regions, and is not for the audio thread.
  */
-KeyMap getKeyMap(sfz::Sfizz& synth, unsigned numRegions);
+KeyMap getKeyMap(sfz::Sfizz& synth);

@@ -8,7 +8,6 @@
 #include <absl/strings/str_cat.h>
 #include <algorithm>
 #include <array>
-#include <iterator>
 #include <set>
 #include <string>
 #include <tuple>
@@ -31,14 +30,16 @@ public:
 
     void select(unsigned region) { prefix_ = absl::StrCat("/region", region, "/"); }
 
-    /// Ask for a value, and tell if it has these types
-    bool ask(const char* name, const char* sig)
+    /// Ask for a value, whose types are returned
+    const std::string& ask(const char* name)
     {
         path_.assign(prefix_).append(name);
         sig_.clear();
         synth_.sendMessage(*client_, 0, path_.c_str(), "", nullptr);
-        return sig_ == sig;
+        return sig_;
     }
+    /// Ask for a value, and tell if it has these types
+    bool ask(const char* name, const char* sig) { return ask(name) == sig; }
 
     // Values of the last reply
     int integer(size_t index) const { return args_[index].i; }
@@ -95,10 +96,13 @@ bool readRegion(RegionReader& reader, Region& region)
     if (reader.ask("pitch_keycenter", "i") && reader.integer(0) >= span.low && reader.integer(0) <= span.high)
         span.root = reader.integer(0);
 
-    if (reader.ask("sw_last", "ii")) {
+    const std::string& keyswitchTypes = reader.ask("sw_last");
+    if (keyswitchTypes == "ii") {
         span.keyswitchLow = reader.integer(0);
         span.keyswitchHigh = reader.integer(1);
-    } else if (reader.ask("sw_last", "i")) {
+        if (span.keyswitchLow > span.keyswitchHigh) // never plays
+            return false;
+    } else if (keyswitchTypes == "i") {
         span.keyswitchLow = span.keyswitchHigh = reader.integer(0);
     }
 
@@ -111,6 +115,12 @@ bool readRegion(RegionReader& reader, Region& region)
         region.velocityLow = std::max(region.velocityLow, 0.5f * (reader.real(0) + reader.real(1)));
     if (reader.ask("xfout_vel_range", "ff"))
         region.velocityHigh = std::min(region.velocityHigh, 0.5f * (reader.real(0) + reader.real(1)));
+
+    // No note has the velocity 0, so a region from 0 is the same as one from 1.
+    // The end of the others is just before the next velocity: do so for 127.
+    region.velocityLow = std::max(region.velocityLow, 1.0f / 127.0f);
+    if (region.velocityHigh >= 1.0f)
+        region.velocityHigh = 128.0f / 127.0f;
 
     if (reader.ask("seq_length", "i") && reader.integer(0) > 1) {
         region.alternates = true;
@@ -128,24 +138,30 @@ bool readRegion(RegionReader& reader, Region& region)
 /// Velocity layers and round robins of the regions of a key
 std::pair<int, int> countLayers(const std::vector<const Region*>& regions)
 {
+    if (regions.size() <= 1)
+        return { 1, 1 };
+
     // The layers change where a region starts or ends. This way a sample of all
     // the velocities, such as a noise, is not another layer.
-    std::set<float> bounds;
+    std::vector<float> bounds;
+    bounds.reserve(2 * regions.size());
     for (const Region* region : regions) {
-        bounds.insert(region->velocityLow);
-        bounds.insert(region->velocityHigh);
+        bounds.push_back(region->velocityLow);
+        bounds.push_back(region->velocityHigh);
     }
+    std::sort(bounds.begin(), bounds.end());
 
     int layers = 0;
     int roundRobins = 1;
     std::vector<const Region*> previous;
     std::vector<const Region*> current;
     std::set<Alternative> alternatives;
-    for (auto low = bounds.begin(); low != bounds.end() && std::next(low) != bounds.end(); ++low) {
-        const float high = *std::next(low);
-        if (high - *low < 0.5f / 127.0f) // the end of a layer and the start of the next
+    for (size_t i = 0; i + 1 < bounds.size(); ++i) {
+        const float low = bounds[i];
+        const float high = bounds[i + 1];
+        if (high - low < 0.5f / 127.0f) // the same, or the end of a layer and the start of the next
             continue;
-        const float velocity = 0.5f * (*low + high);
+        const float velocity = 0.5f * (low + high);
         current.clear();
         alternatives.clear();
         for (const Region* region : regions) {
@@ -165,12 +181,14 @@ std::pair<int, int> countLayers(const std::vector<const Region*>& regions)
 
 } // namespace
 
-KeyMap getKeyMap(sfz::Sfizz& synth, unsigned numRegions)
+KeyMap getKeyMap(sfz::Sfizz& synth)
 {
     std::vector<Region> regions;
+    const int numRegions = synth.getNumRegions();
+    regions.reserve(static_cast<size_t>(std::max(0, numRegions)));
     RegionReader reader(synth);
-    for (unsigned i = 0; i < numRegions; ++i) {
-        reader.select(i);
+    for (int i = 0; i < numRegions; ++i) {
+        reader.select(static_cast<unsigned>(i));
         Region region;
         if (readRegion(reader, region))
             regions.push_back(region);
@@ -180,6 +198,7 @@ KeyMap getKeyMap(sfz::Sfizz& synth, unsigned numRegions)
     const auto values = [](const KeySpan& span) {
         return std::make_tuple(span.keyswitchLow, span.keyswitchHigh, span.low, span.high, span.root);
     };
+    map.spans.reserve(regions.size());
     for (const Region& region : regions)
         map.spans.push_back(region.span);
     std::sort(map.spans.begin(), map.spans.end(),

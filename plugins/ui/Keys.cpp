@@ -6,6 +6,7 @@
 
 #include "Panels.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <tuple>
 
@@ -363,7 +364,7 @@ namespace {
 
     constexpr float kKeysTop = 4.0f;
     // Lines above the keys, for the ranges of the samples
-    constexpr int kMaxRows = 3;
+    constexpr size_t kMaxRows = 3;
     constexpr float kRowPitch = 3.0f;
     constexpr float kRowHeight = 2.0f;
     constexpr float kKeysTopWithRanges = 12.0f;
@@ -395,7 +396,8 @@ Keyboard::~Keyboard()
 
 void Keyboard::refresh()
 {
-    if (instrument_ != context_.instrument) {
+    const bool loaded = instrument_ != context_.instrument;
+    if (loaded) {
         instrument_ = context_.instrument;
         const auto used = [this](int from, int to) {
             for (int key = from; key < to; ++key) {
@@ -406,23 +408,19 @@ void Keyboard::refresh()
         };
         firstKey_ = used(0, 12) ? 0 : 12;
         endKey_ = used(120, 128) ? 128 : 120;
-        current_ = context_.host.keyswitch();
-        updateRanges();
-        redraw();
     }
+    const int current = context_.host.keyswitch();
+    const bool switched = current != current_;
+    current_ = current;
+    if (loaded || switched)
+        updateRanges();
 
     std::bitset<128> down;
     for (int key = 0; key < 128; ++key)
         down.set(static_cast<size_t>(key), context_.host.keyDown(key));
-    if (down != down_) {
-        down_ = down;
+    if (loaded || switched || down != down_)
         redraw();
-    }
-    if (current_ != context_.host.keyswitch()) {
-        current_ = context_.host.keyswitch();
-        updateRanges();
-        redraw();
-    }
+    down_ = down;
 }
 
 void Keyboard::updateRanges()
@@ -438,9 +436,10 @@ void Keyboard::updateRanges()
     ranges_.erase(std::unique(ranges_.begin(), ranges_.end(), [&values](const Range& a, const Range& b) { return values(a) == values(b); }), ranges_.end());
 
     // Those which overlap go in other rows, as long as there are
-    int ends[kMaxRows] = { -1, -1, -1 };
+    std::array<int, kMaxRows> ends;
+    ends.fill(-1);
     for (Range& range : ranges_) {
-        while (range.row < kMaxRows - 1 && ends[range.row] >= range.span.low)
+        while (range.row + 1 < ends.size() && ends[range.row] >= range.span.low)
             ++range.row;
         ends[range.row] = std::max(ends[range.row], range.span.high);
     }
@@ -463,10 +462,11 @@ std::string Keyboard::tooltip()
     const auto& layers = instrument_->keyLayers;
     // Another key than those of the instrument can be the current one
     const bool known = std::any_of(layers.begin(), layers.end(), [this](const KeyLayers& l) { return l.keyswitch == current_; });
-    for (const KeyLayers& l : layers) {
-        if (l.keyswitch == (known ? current_ : -1) && key >= l.low && key <= l.high)
-            text += counted(l.velocityLayers, "velocity layers") + counted(l.roundRobins, "round robins");
-    }
+    const int keyswitch = known ? current_ : -1;
+    const auto it = std::find_if(layers.begin(), layers.end(),
+        [key, keyswitch](const KeyLayers& l) { return l.keyswitch == keyswitch && key >= l.low && key <= l.high; });
+    if (it != layers.end())
+        text += counted(it->velocityLayers, "velocity layers") + counted(it->roundRobins, "round robins");
     return text;
 }
 
@@ -486,9 +486,12 @@ float Keyboard::keyLeft(int key) const
     return static_cast<float>(whitesBelow(key) - whitesBelow(firstKey_)) * whiteWidth() - (isBlack(key) ? 0.3f * whiteWidth() : 0.0f);
 }
 
-/// Where a key starts at the top of the keyboard, between the black ones
+/// Where a key starts at the top of the keyboard, between the black ones. It can
+/// be the one after the last.
 float Keyboard::slotLeft(int key) const
 {
+    if (key >= endKey_)
+        return w();
     return !isBlack(key) && key > 0 && isBlack(key - 1) ? keyLeft(key - 1) + 0.6f * whiteWidth() : keyLeft(key);
 }
 
@@ -552,7 +555,7 @@ void Keyboard::paint(Canvas& canvas)
 
 void Keyboard::paintRanges(Canvas& canvas)
 {
-    const auto paintLine = [&](int low, int high, int row, uint32_t color) {
+    const auto paintLine = [&](int low, int high, size_t row, uint32_t color) {
         const float left = slotLeft(low) + 0.5f;
         canvas.setColor(color);
         canvas.fill(left, 2.0f + static_cast<float>(row) * kRowPitch, slotLeft(high + 1) - 0.5f - left, kRowHeight);

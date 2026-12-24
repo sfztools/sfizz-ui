@@ -10,7 +10,6 @@
 #include <sfizz.hpp>
 #include <sfizz/Config.h>
 #include <sfizz/utility/bit_array/BitArray.h>
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -120,7 +119,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
     synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
 
-    const KeyMap keyMap = getKeyMap(synth, static_cast<unsigned>(std::max(0, synth.getNumRegions())));
+    const KeyMap keyMap = getKeyMap(synth);
     for (const KeySpan& span : keyMap.spans)
         appendIntegers(blob, "/key_span", { span.low, span.high, span.root, span.keyswitchLow, span.keyswitchHigh });
     for (const KeyLayers& layers : keyMap.layers)
