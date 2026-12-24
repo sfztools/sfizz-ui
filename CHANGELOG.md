@@ -18,10 +18,14 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - The keyboard shows the keys of each sample and its root key, for the current key
   switch. The tooltips give the number of velocity layers and round robins.
 - File dialogs of the desktop portal on Linux.
+- The window shows what went wrong while loading the instrument: missing samples,
+  mistakes with their line, and unsupported opcodes (#20).
 - Releases have an archive for Linux, and there is a nightly release.
 - Standalone application, with the same user interface. It plays from MIDI devices
   and opens again with the last session. A click on the count of voices stops all
   the notes.
+- Velocity curve, from soft to hard, in the settings and as a parameter. The plugins
+  with the previous LV2 URIs don't have it, since their ports can't change.
 
 ### Changed
 

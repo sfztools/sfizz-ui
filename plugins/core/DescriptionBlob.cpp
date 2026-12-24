@@ -6,27 +6,15 @@
 
 #include "DescriptionBlob.h"
 #include "KeyMap.h"
+#include "LoadLog.h"
 #include <absl/strings/str_cat.h>
 #include <sfizz.hpp>
 #include <sfizz/Config.h>
 #include <sfizz/utility/bit_array/BitArray.h>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
-
-/// Add a message of our own, with integers
-template <size_t N>
-static void appendIntegers(std::string& blob, const char* path, const int (&values)[N])
-{
-    sfizz_arg_t args[N];
-    for (size_t i = 0; i < N; ++i)
-        args[i].i = values[i];
-    const std::string sig(N, 'i');
-    char buffer[128];
-    const uint32_t size = sfizz_prepare_message(buffer, sizeof(buffer), path, sig.c_str(), args);
-    if (size <= sizeof(buffer))
-        blob.append(buffer, size);
-}
 
 template <class... Args>
 static void bufferedStrCat(std::string* buffer, const Args&... args)
@@ -35,7 +23,33 @@ static void bufferedStrCat(std::string* buffer, const Args&... args)
     absl::StrAppend(buffer, args...);
 }
 
-std::string getDescriptionBlob(sfizz_synth_t* handle)
+static void appendMessage(std::string& blob, std::vector<char>& buffer, const char* path, const char* sig, const sfizz_arg_t* args)
+{
+    const uint32_t size = sfizz_prepare_message(buffer.data(), static_cast<uint32_t>(buffer.size()), path, sig, args);
+    if (size > buffer.size()) {
+        buffer.resize(size);
+        sfizz_prepare_message(buffer.data(), size, path, sig, args);
+    }
+    blob.append(buffer.data(), size);
+}
+
+static void appendText(std::string& blob, std::vector<char>& buffer, const char* path, const std::string& text)
+{
+    sfizz_arg_t arg;
+    arg.s = text.c_str();
+    appendMessage(blob, buffer, path, "s", &arg);
+}
+
+template <size_t N>
+static void appendIntegers(std::string& blob, std::vector<char>& buffer, const char* path, const int (&values)[N])
+{
+    sfizz_arg_t args[N];
+    for (size_t i = 0; i < N; ++i)
+        args[i].i = values[i];
+    appendMessage(blob, buffer, path, std::string(N, 'i').c_str(), args);
+}
+
+std::string getDescriptionBlob(sfizz_synth_t* handle, const sfizz2::LoadLog& loadLog)
 {
     std::string blob;
     blob.reserve(128 * 1024);
@@ -66,13 +80,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
     synth.setReceiveCallback(*client, [](void* data, int, const char* path, const char* sig, const sfizz_arg_t* args) {
         ClientData& cdata = *reinterpret_cast<ClientData*>(data);
 
-        ///
-        uint32_t msglen = sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        if (msglen > cdata.msgbuf->size()) {
-            cdata.msgbuf->resize(msglen);
-            sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        }
-        cdata.blob->append(cdata.msgbuf->data(), msglen);
+        appendMessage(*cdata.blob, *cdata.msgbuf, path, sig, args);
 
         ///
         if (!strcmp(path, "/key/slots") && !strcmp(sig, "b")) {
@@ -106,14 +114,6 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
         }
     });
 
-    const KeyMap keyMap = getKeyMap(synth);
-    for (const KeySpan& span : keyMap.spans)
-        appendIntegers(blob, "/key_span", { span.low, span.high, span.root, span.keyswitchLow, span.keyswitchHigh });
-    for (const KeySpan& span : keyMap.played)
-        appendIntegers(blob, "/played_keys", { span.low, span.high, span.keyswitchLow, span.keyswitchHigh });
-    for (const KeyLayers& layers : keyMap.layers)
-        appendIntegers(blob, "/key_layers", { layers.keyswitch, layers.low, layers.high, layers.velocityLayers, layers.roundRobins });
-
     synth.sendMessage(*client, 0, "/num_regions", "", nullptr);
     synth.sendMessage(*client, 0, "/num_groups", "", nullptr);
     synth.sendMessage(*client, 0, "/num_masters", "", nullptr);
@@ -126,6 +126,22 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
     synth.sendMessage(*client, 0, "/sw/last/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
+
+    const KeyMap keyMap = getKeyMap(synth);
+    for (const KeySpan& span : keyMap.spans)
+        appendIntegers(blob, msgbuf, "/key_span", { span.low, span.high, span.root, span.keyswitchLow, span.keyswitchHigh });
+    for (const KeySpan& span : keyMap.played)
+        appendIntegers(blob, msgbuf, "/played_keys", { span.low, span.high, span.keyswitchLow, span.keyswitchHigh });
+    for (const KeyLayers& layers : keyMap.layers)
+        appendIntegers(blob, msgbuf, "/key_layers", { layers.keyswitch, layers.low, layers.high, layers.velocityLayers, layers.roundRobins });
+
+    sfizz_arg_t numProblems;
+    numProblems.i = static_cast<int32_t>(loadLog.count());
+    appendMessage(blob, msgbuf, "/num_problems", "i", &numProblems);
+    for (const sfizz2::LoadLog::Problem& problem : loadLog.problems())
+        appendText(blob, msgbuf, "/problem", problem.text);
+    for (const std::string& opcode : synth.getUnknownOpcodes())
+        appendText(blob, msgbuf, "/unsupported_opcode", opcode);
 
     blob.shrink_to_fit();
     return blob;

@@ -8,6 +8,7 @@
 #include "../platform/Desktop.h"
 #include "Files.h"
 #include "Panels.h"
+#include "Problems.h"
 #include "embedded/sfizz2_resources.h"
 #include <algorithm>
 #include <cmath>
@@ -110,6 +111,55 @@ private:
     void hoverChanged() override { context_.showInfo(hovered()); }
 };
 
+/// Only shown when the instrument has some
+class TitleBar::ProblemsButton final : public Widget {
+public:
+    ProblemsButton(Context& context, std::function<void()> action)
+        : Widget(context)
+        , action_(std::move(action))
+    {
+    }
+
+    void setInstrument(const InstrumentDescription& instrument)
+    {
+        const auto opcodes = static_cast<unsigned>(instrument.unsupportedOpcodes.size());
+        const unsigned total = instrument.numProblems + opcodes;
+        serious_ = instrument.numProblems > 0;
+        count_ = grouped(total);
+        tooltip_ = serious_ ? count(instrument.numProblems, "problem") : "";
+        if (opcodes > 0)
+            tooltip_ += (serious_ ? ", " : "") + count(opcodes, "unsupported opcode");
+        setVisible(total > 0);
+        redraw();
+    }
+    float preferredWidth() const { return kTextLeft + textWidth(count_, font(Weight::Medium, 12, 2.0f)) + 7.0f; }
+    std::string tooltip() override { return tooltip_; }
+
+private:
+    static constexpr float kTextLeft = 25.0f;
+
+    void paint(Canvas& canvas) override
+    {
+        if (hovered()) {
+            canvas.setColor(theme().iconHovered);
+            canvas.fill(0, 0, w(), h());
+        }
+        canvas.setColor(serious_ ? theme().warning : theme().icon);
+        drawIcon(canvas, kIconWarning, 13, h() * 0.5f - 0.5f);
+        drawText(canvas, count_, Weight::Medium, 12, Align::kLeft, kTextLeft, 0, w() - kTextLeft, h());
+    }
+    void mouseDown(const MouseEvent& event) override
+    {
+        if (event.isLeftButton())
+            action_();
+    }
+
+    const std::function<void()> action_;
+    std::string count_;
+    std::string tooltip_;
+    bool serious_ = false; // more than unsupported opcodes
+};
+
 class TitleBar::Tab final : public Widget {
 public:
     Tab(Context& context, const Icon& icon, const char* name, Page page)
@@ -149,11 +199,6 @@ namespace {
     /// Of the counts, from the right side of the window
     float countsRight(size_t numTabs) { return tabsWidth(numTabs) + 72.0f; }
     constexpr int kClippingTime = 2000; // milliseconds shown after the last sample over 0 dB
-
-    std::string count(unsigned number, const char* noun)
-    {
-        return grouped(number) + " " + noun + (number == 1 ? "" : "s");
-    }
 
     class About final : public Popup {
     public:
@@ -225,6 +270,7 @@ TitleBar::TitleBar(Context& context)
     , logo_(new Logo(context, [this] { openAbout(); }))
     , name_(new NameButton(context, [this] { openFiles(); }))
     , info_(new InfoButton(context))
+    , problems_(new ProblemsButton(context, [this] { openProblems(); }))
 {
     tabs_.emplace_back(new Tab(context, kIconControls, "Controls", Page::Controls));
     tabs_.emplace_back(new Tab(context, kIconSettings, "Settings", Page::Settings));
@@ -236,6 +282,7 @@ TitleBar::TitleBar(Context& context)
     addChild(logo_.get());
     addChild(name_.get());
     addChild(info_.get());
+    addChild(problems_.get(), false);
     for (auto& tab : tabs_)
         addChild(tab.get());
 }
@@ -258,6 +305,7 @@ void TitleBar::refresh()
         instrument_ = context_.instrument;
         counts_ = count(instrument_->numRegions, "region") + "   " + count(instrument_->numSamples, "sample");
         name_->setFile(file, failed);
+        problems_->setInstrument(*instrument_);
         layout();
         redraw();
     }
@@ -272,8 +320,13 @@ void TitleBar::layout()
     info_->place(tabs - 14 - 28, 10, 28, 28);
     for (size_t i = 0; i < tabs_.size(); ++i)
         tabs_[i]->place(tabs + 40 * static_cast<float>(i), 0, 32, h() - 1);
-    // The name has the room which the counts leave
-    const float counts = w() - countsRight(tabs_.size()) - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
+    // The name has the room which the counts and the problems leave
+    float counts = w() - countsRight(tabs_.size()) - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
+    if (problems_->isVisible()) {
+        const float problems = problems_->preferredWidth();
+        counts -= problems + 10;
+        problems_->place(counts, 10, problems, 28);
+    }
     const float name = name_->fit(std::clamp(counts - 152 - 32 - 4 - 28 - 16, 80.0f, 400.0f));
     name_->place(152, 10, name, 28);
     fileMenu_.place(152 + name + 4, 10, 28, 28);
@@ -338,6 +391,13 @@ void TitleBar::openFileMenu()
 void TitleBar::openAbout()
 {
     context_.overlay->openAt(std::make_unique<About>(context_), *logo_, About::kWidth, About::kHeight);
+}
+
+void TitleBar::openProblems()
+{
+    auto popup = std::make_unique<ProblemsPopup>(context_);
+    const float height = popup->preferredHeight();
+    context_.overlay->openAt(std::move(popup), *problems_, ProblemsPopup::kWidth, height, true);
 }
 
 // --- InfoPanel
