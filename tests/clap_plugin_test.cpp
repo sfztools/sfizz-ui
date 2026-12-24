@@ -475,6 +475,38 @@ bool testPedal()
     return true;
 }
 
+bool testOtherSession()
+{
+    // What is not in a session must not come from the one which was open before
+    const std::string a = writeFile("session-a.sfz", "<control> set_hdcc21=0.25\n<region> sample=*sine volume_oncc20=-40 volume_oncc21=-10\n");
+    const std::string b = writeFile("session-b.sfz", "<region> sample=*sine volume_oncc20=-40 volume_oncc21=-10\n");
+    std::string clean[2];
+    double level[2];
+    for (int i = 0; i < 2; ++i) {
+        Host host(sfizz2::kClapFormat, kStereo);
+        CHECK(host.load(i == 0 ? a : b));
+        clean[i] = host.save();
+        host.note(0, 60, 1.0);
+        host.process(4096);
+        level[i] = host.process(4096);
+    }
+
+    Host host(sfizz2::kClapFormat, kStereo);
+    for (const int i : { 0, 1, 1, 0, 0 }) {
+        CHECK(host.restore(clean[i]));
+        CHECK(host.value(kCC0 + 20) == 0.0 && host.value(kCC0 + 21) == (i == 0 ? 0.25 : 0.0));
+        CHECK(host.save() == clean[i]);
+        host.note(0, 60, 1.0);
+        host.process(4096);
+        CHECK(std::abs(host.process(4096) / level[i] - 1.0) < 0.01);
+        host.param(0, kCC0 + 20, 1.0); // for the next one
+        host.param(0, kCC0 + 21, 1.0);
+        host.process(4096);
+        CHECK(host.process(4096) < 0.1 * level[i]);
+    }
+    return true;
+}
+
 bool testMissingFile()
 {
     Host host(sfizz2::kClapFormat, kStereo);
@@ -989,6 +1021,7 @@ int main()
         { "reset", testReset },
         { "idle", testIdle },
         { "transport", testTransport },
+        { "session after another", testOtherSession },
         { "missing file", testMissingFile },
         { "parameters without processing", testFlushWithoutProcessing },
         { "offline rendering", testOffline },

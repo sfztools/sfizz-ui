@@ -106,8 +106,6 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
             desc.ccLabel[indices[0]] = args[0].s;
         else if (matchOSC("/cc&/default", path, indices) && !strcmp(sig, "f"))
             desc.ccDefault[indices[0]] = args[0].f;
-        else if (matchOSC("/cc&/value", path, indices) && !strcmp(sig, "f"))
-            desc.ccValue[indices[0]] = args[0].f;
 
         src += byteCount;
         srcSize -= byteCount;

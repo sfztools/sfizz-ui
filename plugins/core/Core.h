@@ -31,10 +31,11 @@ namespace sfizz2 {
  * Functions are grouped by the threads which may call them. Those of the audio
  * thread are in Core.cpp, and those which load files in CoreLoading.cpp.
  *
- * The synth is used by the audio thread, and by other threads which load files
- * or change settings. `synthMutex_` protects it. The audio thread never waits
- * for it, except offline: while another thread has it, the output is silent, and
- * the events which must not be lost are deferred to the next cycle which gets it.
+ * An instrument is loaded while the audio thread plays the previous one, whose
+ * notes then end by themselves. Other changes of the synth, such as the tuning
+ * or a session, need `synthMutex_`. The audio thread never waits for it, except
+ * offline: while another thread has it, the output is silent, and the events
+ * which must not be lost are deferred to the next cycle which gets it.
  *
  * What needs memory, files or time is not done by the audio thread. At the end
  * of a cycle, it sends this work to the host, which gives it back to `work` in
@@ -80,8 +81,8 @@ public:
      * Then alternate between sending the events of a block, with their delay in
      * this block, and rendering it. Blocks are limited to `maxBlockSize()`.
      *
-     * If `wait` is set, wait for the synth instead of rendering silence while a
-     * file is loading. This is for offline rendering.
+     * If `wait` is set, wait for the files which are loading, and for the synth
+     * instead of rendering silence. This is for offline rendering.
      */
     void beginCycle(bool wait = false);
     void noteOn(int delay, int key, float velocity); // normalized velocities
@@ -252,6 +253,7 @@ private:
     void clearPeaks();
     void defer(const DeferredEvent& event);
     void sendDeferredLocked();
+    void restoreKeyswitchLocked(int key); // from any thread which has the synth
     void schedulePendingWork(uint32_t frames);
 
     // Non real-time threads
@@ -261,10 +263,10 @@ private:
     void applyWorkerControl(Control control);
     void setControlLocked(Control control, float value);
     void applyMappingControls();
+    bool loadInstrument(const char* path);
     bool loadContents(FileKind kind, const char* path, bool sameFile);
     void loadFile(FileKind kind, const std::string& path);
     void instrumentLoaded(bool ok, bool sameFile);
-    void restoreKeyswitch(int key);
     void reloadModifiedFiles();
     std::string path(FileKind kind) const;
 
@@ -308,6 +310,7 @@ private:
 
     ControllerValues controllers_;
     std::atomic<int> lastKeyswitch_ { -1 };
+    std::atomic<int> keyswitchToRestore_ { -1 }; // by the audio thread, once a file is loaded again
     std::atomic<uint64_t> keysDown_[2] {};
     Counts counts_;
     std::atomic<uint32_t> loadSerial_ { 0 };

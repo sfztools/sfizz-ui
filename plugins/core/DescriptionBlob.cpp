@@ -6,104 +6,119 @@
 
 #include "DescriptionBlob.h"
 #include <absl/strings/str_cat.h>
-#include <sfizz.hpp>
-#include <sfizz/Config.h>
-#include <sfizz/utility/bit_array/BitArray.h>
-#include <cstdint>
-#include <cstring>
-#include <vector>
+#include <sfizz/Instrument.h>
+#include <sfizz/Layer.h>
+#include <sfizz/Region.h>
+#include <sfizz_message.h>
 
-template <class... Args>
-static void bufferedStrCat(std::string* buffer, const Args&... args)
+InstrumentDescription describeInstrument(const sfz::Instrument& instrument)
 {
-    buffer->clear();
-    absl::StrAppend(buffer, args...);
+    InstrumentDescription desc;
+    desc.numRegions = static_cast<uint32_t>(instrument.layers.size());
+    desc.numGroups = static_cast<uint32_t>(instrument.numGroups);
+    desc.numMasters = static_cast<uint32_t>(instrument.numMasters);
+    desc.numCurves = static_cast<uint32_t>(instrument.curves.getNumCurves());
+    desc.numSamples = static_cast<uint32_t>(instrument.numPreloadedSamples);
+    desc.rootPath = instrument.rootPath;
+    desc.image = instrument.image;
+    desc.image_controls = instrument.imageControls;
+
+    for (const auto& layer : instrument.layers) {
+        const sfz::Region& region = layer->getRegion();
+        for (unsigned key = region.keyRange.getStart(); key <= region.keyRange.getEnd(); ++key)
+            desc.keyUsed.set(key);
+        if (region.lastKeyswitch) {
+            desc.keyswitchUsed.set(*region.lastKeyswitch);
+        } else if (region.lastKeyswitchRange) {
+            for (unsigned key = region.lastKeyswitchRange->getStart(); key <= region.lastKeyswitchRange->getEnd(); ++key)
+                desc.keyswitchUsed.set(key);
+        }
+    }
+    for (const auto& label : instrument.keyLabels.entries())
+        desc.keyLabel[label.first] = label.second;
+    for (const auto& label : instrument.keyswitchLabels.entries())
+        desc.keyswitchLabel[label.first] = label.second;
+
+    desc.sustainOrSostenuto = instrument.sustainOrSostenuto;
+    desc.ccUsed = instrument.usedCCs;
+    desc.ccDefault = instrument.defaultCCValues;
+    for (const auto& label : instrument.ccLabels.entries())
+        desc.ccLabel[label.first] = label.second;
+    return desc;
 }
 
-std::string getDescriptionBlob(sfizz_synth_t* handle)
-{
+namespace {
+
+class BlobWriter {
+public:
+    void write(const std::string& path, const char* sig, sfizz_arg_t arg)
+    {
+        const size_t start = blob.size();
+        const uint32_t size = sfizz_prepare_message(nullptr, 0, path.c_str(), sig, &arg);
+        blob.resize(start + size);
+        sfizz_prepare_message(&blob[start], size, path.c_str(), sig, &arg);
+    }
+    void write(const std::string& path, uint32_t value)
+    {
+        sfizz_arg_t arg;
+        arg.i = static_cast<int32_t>(value);
+        write(path, "i", arg);
+    }
+    void write(const std::string& path, float value)
+    {
+        sfizz_arg_t arg;
+        arg.f = value;
+        write(path, "f", arg);
+    }
+    void write(const std::string& path, const std::string& value)
+    {
+        sfizz_arg_t arg;
+        arg.s = value.c_str();
+        write(path, "s", arg);
+    }
+    template <size_t N>
+    void write(const std::string& path, const BitArray<N>& bits)
+    {
+        const sfizz_blob_t data { bits.data(), static_cast<uint32_t>(bits.byte_size()) };
+        sfizz_arg_t arg;
+        arg.b = &data;
+        write(path, "b", arg);
+    }
+
     std::string blob;
-    blob.reserve(128 * 1024);
+};
 
-    std::vector<char> msgbuf;
-    msgbuf.resize(1024);
+} // namespace
 
-    std::string pathbuf;
-    pathbuf.reserve(256);
+std::string makeDescriptionBlob(const InstrumentDescription& desc)
+{
+    BlobWriter writer;
+    writer.blob.reserve(32 * 1024);
+    writer.write("/num_regions", desc.numRegions);
+    writer.write("/num_groups", desc.numGroups);
+    writer.write("/num_masters", desc.numMasters);
+    writer.write("/num_curves", desc.numCurves);
+    writer.write("/num_samples", desc.numSamples);
+    writer.write("/root_path", desc.rootPath);
+    writer.write("/image", desc.image);
+    writer.write("/image_controls", desc.image_controls);
+    writer.write("/key/slots", desc.keyUsed);
+    writer.write("/sw/last/slots", desc.keyswitchUsed);
+    writer.write("/cc/slots", desc.ccUsed);
+    writer.write("/sustain_or_sostenuto/slots", desc.sustainOrSostenuto);
 
-    struct ClientData {
-        sfz::Sfizz* synth = nullptr;
-        sfz::Client* client = nullptr;
-        std::string* blob = nullptr;
-        std::vector<char>* msgbuf = nullptr;
-        std::string* pathbuf = nullptr;
-    };
-
-    sfz::Sfizz synth(handle);
-    ClientData cdata;
-    sfz::ClientPtr client = synth.createClient(&cdata);
-    cdata.synth = &synth;
-    cdata.client = client.get();
-    cdata.blob = &blob;
-    cdata.msgbuf = &msgbuf;
-    cdata.pathbuf = &pathbuf;
-
-    synth.setReceiveCallback(*client, [](void* data, int, const char* path, const char* sig, const sfizz_arg_t* args) {
-        ClientData& cdata = *reinterpret_cast<ClientData*>(data);
-
-        ///
-        uint32_t msglen = sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        if (msglen > cdata.msgbuf->size()) {
-            cdata.msgbuf->resize(msglen);
-            sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        }
-        cdata.blob->append(cdata.msgbuf->data(), msglen);
-
-        ///
-        if (!strcmp(path, "/key/slots") && !strcmp(sig, "b")) {
-            ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
-            for (unsigned key = 0; key < 128 && key < bits.bit_size(); ++key) {
-                if (bits.test(key)) {
-                    bufferedStrCat(cdata.pathbuf, "/key", key, "/label");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                }
-            }
-        } else if (!strcmp(path, "/sw/last/slots") && !strcmp(sig, "b")) {
-            ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
-            for (unsigned key = 0; key < 128 && key < bits.bit_size(); ++key) {
-                if (bits.test(key)) {
-                    bufferedStrCat(cdata.pathbuf, "/sw/last/", key, "/label");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                }
-            }
-        } else if (!strcmp(path, "/cc/slots") && !strcmp(sig, "b")) {
-            ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
-            for (unsigned cc = 0; cc < sfz::config::numCCs && cc < bits.bit_size(); ++cc) {
-                if (bits.test(cc)) {
-                    bufferedStrCat(cdata.pathbuf, "/cc", cc, "/label");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                    bufferedStrCat(cdata.pathbuf, "/cc", cc, "/default");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                    bufferedStrCat(cdata.pathbuf, "/cc", cc, "/value");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                }
-            }
-        }
-    });
-
-    synth.sendMessage(*client, 0, "/num_regions", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_groups", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_masters", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_curves", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_samples", "", nullptr);
-    synth.sendMessage(*client, 0, "/root_path", "", nullptr);
-    synth.sendMessage(*client, 0, "/image", "", nullptr);
-    synth.sendMessage(*client, 0, "/image_controls", "", nullptr);
-    synth.sendMessage(*client, 0, "/key/slots", "", nullptr);
-    synth.sendMessage(*client, 0, "/sw/last/slots", "", nullptr);
-    synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
-    synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
-
-    blob.shrink_to_fit();
-    return blob;
+    for (size_t key = 0; key < desc.keyLabel.size(); ++key) {
+        if (!desc.keyLabel[key].empty())
+            writer.write(absl::StrCat("/key", key, "/label"), desc.keyLabel[key]);
+        if (!desc.keyswitchLabel[key].empty())
+            writer.write(absl::StrCat("/sw/last/", key, "/label"), desc.keyswitchLabel[key]);
+    }
+    for (size_t cc = 0; cc < desc.ccLabel.size(); ++cc) {
+        if (!desc.ccUsed.test(cc))
+            continue;
+        if (!desc.ccLabel[cc].empty())
+            writer.write(absl::StrCat("/cc", cc, "/label"), desc.ccLabel[cc]);
+        writer.write(absl::StrCat("/cc", cc, "/default"), desc.ccDefault[cc]);
+    }
+    return std::move(writer.blob);
 }

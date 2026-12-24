@@ -10,7 +10,11 @@
 #include "Core.h"
 #include "DescriptionBlob.h"
 #include "sfizz/Buffer.h"
+#include "sfizz/Instrument.h"
+#include "sfizz/Layer.h"
+#include "sfizz/Region.h"
 #include "sfizz/import/sfizz_import.h"
+#include "sfizz/sfizz_private.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
@@ -143,18 +147,20 @@ void Core::work(const void* data, uint32_t size)
 void Core::applyWorkerControl(Control control)
 {
     std::lock_guard<std::mutex> loadLock(loadMutex_);
-    std::lock_guard<SpinMutex> lock(synthMutex_);
-    // It may have changed since the request
-    const float value = wanted_[enumIndex(control)];
     // The connection of CC 11 only changes with the next file: load it again,
     // so that a session with legacy levels sounds as it did.
-    const bool reload = control == Control::LegacyLevels && sfizz_get_legacy_levels(synth_) != (value != 0.0f);
-    setControlLocked(control, value);
+    bool reload;
+    {
+        std::lock_guard<SpinMutex> lock(synthMutex_);
+        // It may have changed since the request
+        const float value = wanted_[enumIndex(control)];
+        reload = control == Control::LegacyLevels && sfizz_get_legacy_levels(synth_) != (value != 0.0f);
+        setControlLocked(control, value);
+    }
     if (reload)
         loadFile(FileKind::Sfz, path(FileKind::Sfz));
 }
 
-// The caller must hold both `loadMutex_` and `synthMutex_`.
 void Core::setControlLocked(Control control, float value)
 {
     if (control == Control::TuningFrequency || control == Control::ScalaRootKey) {
@@ -173,16 +179,40 @@ void Core::applyMappingControls()
     setSynthControl(Control::TuningFrequency, tuningFrequency_);
 }
 
+// The audio thread keeps playing meanwhile. It switches to the new instrument
+// when it next calls the synth, and lets the notes of the previous one end.
+bool Core::loadInstrument(const char* path)
+{
+    const auto load = [&] {
+        return path[0] == '\0' ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
+                               : sfizz_load_or_import_file(synth_, path, nullptr);
+    };
+    const sfz::Instrument* const previous = &synth_->synth.getInstrument();
+    if (load())
+        return true;
+    if (&synth_->synth.getInstrument() != previous)
+        return false;
+
+    // The synth refuses to load while too many of the previous instruments
+    // still play: stop them.
+    {
+        std::lock_guard<SpinMutex> lock(synthMutex_);
+        sfizz_all_sound_off(synth_);
+    }
+    return load();
+}
+
 bool Core::loadContents(FileKind kind, const char* path, bool sameFile)
 {
-    const bool isDefault = path[0] == '\0';
-    switch (kind) {
-    case FileKind::Sfz: {
-        const bool ok = isDefault ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
-                                  : sfizz_load_or_import_file(synth_, path, nullptr);
+    if (kind == FileKind::Sfz) {
+        const bool ok = loadInstrument(path);
         instrumentLoaded(ok, sameFile);
         return ok;
     }
+
+    const bool isDefault = path[0] == '\0';
+    std::lock_guard<SpinMutex> lock(synthMutex_);
+    switch (kind) {
     case FileKind::Scala:
         return isDefault ? sfizz_load_scala_string(synth_, kDefaultScala)
                          : sfizz_load_scala_file(synth_, path);
@@ -192,11 +222,12 @@ bool Core::loadContents(FileKind kind, const char* path, bool sameFile)
         if (!kbmLoaded_)
             applyMappingControls();
         return isDefault || kbmLoaded_;
+    default:
+        return false;
     }
-    return false;
 }
 
-// The caller must hold both `loadMutex_` and `synthMutex_`.
+// The caller must hold `loadMutex_`, but not `synthMutex_`.
 void Core::loadFile(FileKind kind, const std::string& path)
 {
     // A file which fails to load is kept, since it may only be missing for now:
@@ -241,7 +272,6 @@ void Core::loadFile(FileKind kind, const std::string& path)
 void Core::setFile(FileKind kind, const std::string& path)
 {
     std::lock_guard<std::mutex> loadLock(loadMutex_);
-    std::lock_guard<SpinMutex> lock(synthMutex_);
     loadFile(kind, path);
     files_[enumIndex(kind)].changed = true;
     stateChanged_ = true;
@@ -249,22 +279,32 @@ void Core::setFile(FileKind kind, const std::string& path)
 
 // The same file is loaded again if it is modified, or if a control requires it.
 // The musician must then find what was set before, even if the file is missing.
+// The synth can't be asked, since the audio thread uses it, but it doesn't
+// change the instrument.
 void Core::instrumentLoaded(bool ok, bool sameFile)
 {
-    std::string blob = getDescriptionBlob(synth_);
-    auto description = std::make_shared<InstrumentDescription>(parseDescriptionBlob(blob));
-    controllers_.instrumentLoaded(*description, sameFile);
-    counts_.curves = sfizz_get_num_curves(synth_);
-    counts_.masters = sfizz_get_num_masters(synth_);
-    counts_.groups = sfizz_get_num_groups(synth_);
-    counts_.regions = sfizz_get_num_regions(synth_);
-    counts_.samples = static_cast<int>(sfizz_get_num_preloaded_samples(synth_));
+    const sfz::Instrument& instrument = synth_->synth.getInstrument();
+    auto description = std::make_shared<InstrumentDescription>(describeInstrument(instrument));
+    std::string blob = makeDescriptionBlob(*description);
+    controllers_.instrumentLoaded(*description, instrument.getCCsWithDefault());
+    counts_.curves = static_cast<int>(description->numCurves);
+    counts_.masters = static_cast<int>(description->numMasters);
+    counts_.groups = static_cast<int>(description->numGroups);
+    counts_.regions = static_cast<int>(description->numRegions);
+    counts_.samples = static_cast<int>(description->numSamples);
 
     const int previousKeyswitch = sameFile ? lastKeyswitch_.load() : -1;
-    lastKeyswitch_ = -1;
-    sfizz_send_message(synth_, client_, 0, "/sw/last/current", "", nullptr);
-    if (previousKeyswitch >= 0 && (!ok || description->keyswitchUsed.test(previousKeyswitch)))
-        restoreKeyswitch(previousKeyswitch);
+    if (previousKeyswitch >= 0 && (!ok || description->keyswitchUsed.test(previousKeyswitch))) {
+        keyswitchToRestore_ = previousKeyswitch;
+    } else {
+        int defaultKeyswitch = -1;
+        for (const auto& layer : instrument.layers) {
+            if (layer->getRegion().defaultSwitch)
+                defaultKeyswitch = *layer->getRegion().defaultSwitch;
+        }
+        keyswitchToRestore_ = -1;
+        lastKeyswitch_ = defaultKeyswitch;
+    }
 
     {
         std::lock_guard<std::mutex> lock(descriptionMutex_);
@@ -276,8 +316,6 @@ void Core::instrumentLoaded(bool ok, bool sameFile)
     }
 }
 
-// The checks don't need the synth, which stays available to the audio thread
-// unless a file must be loaded again.
 void Core::reloadModifiedFiles()
 {
     std::lock_guard<std::mutex> loadLock(loadMutex_);
@@ -293,13 +331,13 @@ void Core::reloadModifiedFiles()
             continue;
         const std::string modifiedPath = path(kind);
         log(LogLevel::Info, "Reloading modified file: %s", modifiedPath.c_str());
-        std::lock_guard<SpinMutex> lock(synthMutex_);
         loadFile(kind, modifiedPath);
     }
 }
 
 void Core::setSampleRate(double sampleRate)
 {
+    std::lock_guard<std::mutex> loadLock(loadMutex_);
     std::lock_guard<SpinMutex> lock(synthMutex_);
     sampleRate_ = static_cast<float>(sampleRate);
     sfizz_set_sample_rate(synth_, sampleRate_);
@@ -308,6 +346,7 @@ void Core::setSampleRate(double sampleRate)
 
 void Core::setMaxBlockSize(uint32_t maxBlockSize)
 {
+    std::lock_guard<std::mutex> loadLock(loadMutex_);
     std::lock_guard<SpinMutex> lock(synthMutex_);
     if (maxBlockSize > 0)
         maxBlockSize_ = std::min<uint32_t>(maxBlockSize, sfz::config::maxBlockSize);
@@ -348,7 +387,7 @@ State Core::state(bool unusedControllers) const
     return state;
 }
 
-void Core::restoreKeyswitch(int key)
+void Core::restoreKeyswitchLocked(int key)
 {
     sfizz_send_hd_note_on(synth_, 0, key, 1.0f);
     sfizz_send_hd_note_off(synth_, 1, key, 0.0f);
@@ -358,22 +397,20 @@ void Core::restoreKeyswitch(int key)
 void Core::setState(const State& state, const Settings* settings)
 {
     std::lock_guard<std::mutex> loadLock(loadMutex_);
-    std::lock_guard<SpinMutex> lock(synthMutex_);
-
-    for (uint32_t i = 0; settings && i < kNumControls; ++i) {
-        const Control control = static_cast<Control>(i);
-        if (control == Control::Freewheeling) // not a setting
-            continue;
-        const float value = validValue(control, settings->controls[i]);
-        setControlLocked(control, value);
-        wanted_[i] = value;
-        applied_[i] = value;
+    {
+        std::lock_guard<SpinMutex> lock(synthMutex_);
+        sfizz_all_sound_off(synth_);
+        for (uint32_t i = 0; settings && i < kNumControls; ++i) {
+            const Control control = static_cast<Control>(i);
+            if (control == Control::Freewheeling) // not a setting
+                continue;
+            const float value = validValue(control, settings->controls[i]);
+            setControlLocked(control, value);
+            wanted_[i] = value;
+            applied_[i] = value;
+        }
     }
 
-    // Values set by the host stay when a file is loaded again: load another one
-    // first, so that the controllers missing in the state get their default.
-    sfizz_load_string(synth_, "empty.sfz", "<region> sample=*silence");
-    controllers_.clear();
     lastKeyswitch_ = -1;
     {
         std::lock_guard<std::mutex> descriptionLock(descriptionMutex_);
@@ -384,6 +421,11 @@ void Core::setState(const State& state, const Settings* settings)
         files_[enumIndex(kind)].changed = true;
     }
 
+    std::lock_guard<SpinMutex> lock(synthMutex_);
+    // The values set by the host stay when a file is loaded: reset them, so that
+    // the controllers missing in the state get their default.
+    sfizz_send_cc(synth_, 0, 121, 0);
+    controllers_.reset();
     for (const auto& [cc, value] : state.controllers) {
         if (cc < 0 || cc >= kNumCCs || !std::isfinite(value))
             continue;
@@ -392,7 +434,7 @@ void Core::setState(const State& state, const Settings* settings)
         notifyController(cc);
     }
     if (state.lastKeyswitch >= 0 && state.lastKeyswitch < 128)
-        restoreKeyswitch(state.lastKeyswitch);
+        restoreKeyswitchLocked(state.lastKeyswitch);
     if (settings) {
         if (std::isfinite(settings->aftertouch))
             sfizz_send_hd_channel_aftertouch(synth_, 0, std::clamp(settings->aftertouch, 0.0f, 1.0f));

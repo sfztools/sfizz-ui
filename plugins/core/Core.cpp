@@ -140,15 +140,19 @@ void Core::setControl(Control control, float value)
 
 void Core::beginCycle(bool wait)
 {
-    if (wait)
+    if (wait) {
+        std::lock_guard<std::mutex> loadLock(loadMutex_); // until the file is loaded
         synthMutex_.lock();
-    else if (!synthMutex_.try_lock())
+    } else if (!synthMutex_.try_lock())
         return;
     synthAvailable_ = true;
 
     if (resetPending_)
         sfizz_all_sound_off(synth_);
     resetPending_ = false;
+    const int keyswitch = keyswitchToRestore_.exchange(-1);
+    if (keyswitch >= 0)
+        restoreKeyswitchLocked(keyswitch);
     sendDeferredLocked();
     applyControlsLocked();
 }
@@ -373,8 +377,8 @@ void Core::message(int delay, const void* data, uint32_t size)
         sfizz_send_message(synth_, client_, delay, path, sig, args);
 }
 
-// Called in the audio thread by the replies to `message` and by keyswitches, or
-// in another one which holds the synth, by the replies to `instrumentLoaded`.
+// Called by the replies to `message` and by keyswitches, in the thread which has
+// the synth
 void Core::receive(void* data, int, const char* path, const char* sig, const sfizz_arg_t* args)
 {
     Core& self = *static_cast<Core*>(data);

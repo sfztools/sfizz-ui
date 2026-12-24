@@ -32,11 +32,10 @@ struct InstrumentDescription {
     std::array<std::string, 128> keyswitchLabel {};
     std::array<std::string, sfz::config::numCCs> ccLabel {};
     std::array<float, sfz::config::numCCs> ccDefault {};
-    std::array<float, sfz::config::numCCs> ccValue {};
 };
 
 /**
- * @brief Extract the information from the OSC messages of `getDescriptionBlob`
+ * @brief Extract the information from the OSC messages of `makeDescriptionBlob`
  *        and rearrange it in a structured form.
  */
 InstrumentDescription parseDescriptionBlob(absl::string_view blob);

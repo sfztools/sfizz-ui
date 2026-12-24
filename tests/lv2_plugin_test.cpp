@@ -354,15 +354,14 @@ int test_small_output_buffer(const Library& lib, const TempDir& dir)
     return 0;
 }
 
-int test_events_while_synth_busy(const Library& lib, const TempDir& dir)
+int test_load_while_playing(const Library& lib, const TempDir& dir)
 {
-    // A large instrument keeps the worker loading, with the synth locked, for a while.
-    // On key 60, it only sounds once CC 20 is at least 64.
+    // A large instrument keeps the worker loading for a while. On key 60, it only
+    // sounds once CC 20 is at least 64.
     std::string heavy = "<region> key=60 sample=*sine locc20=64\n";
     for (int i = 0; i < 40000; ++i)
         heavy += "<region> key=" + std::to_string(i % 12) + " lovel=" + std::to_string(1 + i % 127) + " hivel=" + std::to_string(1 + i % 127) + " sample=*saw\n";
     const std::string heavy_sfz = dir.write("heavy.sfz", heavy);
-    const std::string scl = dir.write("busy.scl", "Pythagorean\n1\n3/2\n");
 
     InstanceConfig config;
     config.threaded_worker = true;
@@ -386,26 +385,45 @@ int test_events_while_synth_busy(const Library& lib, const TempDir& dir)
     CHECK(state.save(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
     CHECK(host.worker.busy());
 
-    // A block while the synth is loading: silent, but its events are not lost.
+    // The previous instrument plays meanwhile, and gets the events.
     host.midi(0, 0xB0, 20, 127);
-    host.note_on(0, 60);
     host.patch_get(host.urid(SFIZZ2__sfzFile));
-    host.set_scala(scl);
     host.run(128);
     CHECK(host.worker.busy()); // otherwise the load was too fast for this test
-    CHECK(host.rms(128) == 0.0);
+    CHECK(host.rms(128) > 0.01);
     CHECK(host.reported(SFIZZ2__sfzFile, heavy_sfz));
-
+    while (host.worker.busy()) {
+        host.run(128);
+        CHECK(host.rms(128) > 0.01);
+    }
     CHECK(host.worker.wait_idle());
     host.worker.deliver_responses();
 
-    // The controller was replayed, the late note on was dropped, the Scala file was loaded.
+    // Its note plays on after the switch, until it is released. The new instrument
+    // has the controller.
     host.run(128);
-    CHECK(host.rms(128) == 0.0);
-    CHECK(host.reported(SFIZZ2__scalaFile, scl));
+    CHECK(host.rms(128) > 0.01);
+    host.midi(0, 0x80, 72, 0);
+    for (int b = 0; b < 400; ++b)
+        host.run(128);
+    CHECK(host.rms(128) < 1e-4);
     host.note_on(0, 60);
     host.run(128);
     CHECK(host.rms(128) > 0.01);
+
+    // Loads are not refused, however many instruments have notes
+    for (int i = 0; i < 10; ++i) {
+        const std::string path = dir.write("held" + std::to_string(i) + ".sfz", "<region> sample=*sine\n");
+        host.set_sfz(path);
+        host.run(128);
+        CHECK(host.worker.wait_idle());
+        host.worker.deliver_responses();
+        host.note_on(0, 60 + i);
+        host.run(128);
+        CHECK(host.output_atom(SFIZZ2__FilesFailed) == nullptr);
+        CHECK(host.rms(128) > 0.01);
+        CHECK(!host.log.contains({ "Failed to load" }));
+    }
     return 0;
 }
 
@@ -1373,6 +1391,7 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
         host.atom(0, SFIZZ2__ControllerValue, &data, sizeof(data));
     };
     const std::string silent = dir.write("ui_silent.sfz", "<region> sample=*sine volume=-144 volume_oncc21=144\n");
+    host.midi(0, 0x80, 60, 0); // or its note plays on
     host.patch_set_path(host.urid(SFIZZ2__sfzFile), silent);
     for (int b = 0; b < 5; ++b)
         host.run_and_settle(128);
@@ -1511,7 +1530,7 @@ int main(int argc, char** argv)
         { "failed load keeps the requested path", &test_failed_load_keeps_requested_path },
         { "restore of a missing file", &test_restore_missing_file },
         { "small output buffer", &test_small_output_buffer },
-        { "events while the synth is busy", &test_events_while_synth_busy },
+        { "load while playing", &test_load_while_playing },
         { "reload of a modified file", &test_reload_modified_file },
         { "KBM file", &test_kbm },
         { "failed KBM load", &test_kbm_failed_load },

@@ -29,33 +29,34 @@ public:
     }
 
     float get(int cc) const { return values_[cc].load(std::memory_order_relaxed); }
-    void set(int cc, float value) { values_[cc].store(value, std::memory_order_relaxed); }
+    /// As the synth when the host sends a controller
+    void set(int cc, float value)
+    {
+        setByHost_[cc / 64].fetch_or(bitOf(cc), std::memory_order_seq_cst);
+        values_[cc].store(value, std::memory_order_seq_cst);
+    }
 
     /// As the synth does with the MIDI event which resets all the controllers
     void reset()
     {
         for (int cc = 0; cc < kNumCCs; ++cc)
-            set(cc, defaults_[cc].load(std::memory_order_relaxed));
-    }
-
-    /// Forget the instrument and what was set
-    void clear()
-    {
-        for (int cc = 0; cc < kNumCCs; ++cc)
-            set(cc, unusedControllerDefault(cc));
+            values_[cc].store(defaults_[cc].load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
 
     /**
      * @brief Take the values of an instrument which was loaded, and notify them
-     * @param sameFile whether it is the same file as before. The synth then
-     *        keeps what the host set.
+     *
+     * As in the synth, those which the host has set stay.
+     * @param withDefault Those which the instrument sets
      */
-    void instrumentLoaded(const InstrumentDescription& instrument, bool sameFile)
+    void instrumentLoaded(const InstrumentDescription& instrument, const BitArray<sfz::config::numCCs>& withDefault)
     {
         for (int cc = 0; cc < kNumCCs; ++cc) {
             const bool used = instrument.ccUsed.test(cc);
-            if (used || !sameFile)
-                set(cc, used ? instrument.ccValue[cc] : unusedControllerDefault(cc));
+            // The audio thread can set it meanwhile: its value must then win
+            float value = values_[cc].load(std::memory_order_seq_cst);
+            if (withDefault.test(cc) && !(setByHost_[cc / 64].load(std::memory_order_seq_cst) & bitOf(cc)))
+                values_[cc].compare_exchange_strong(value, instrument.ccDefault[cc], std::memory_order_seq_cst);
             defaults_[cc].store(used ? instrument.ccDefault[cc] : unusedControllerDefault(cc), std::memory_order_relaxed);
             if (used)
                 used_[cc / 64].fetch_or(bitOf(cc), std::memory_order_acq_rel);
@@ -94,6 +95,7 @@ private:
     std::atomic<float> values_[kNumCCs];
     std::atomic<float> defaults_[kNumCCs];
     // One bit for each controller
+    std::atomic<uint64_t> setByHost_[(kNumCCs + 63) / 64] {};
     std::atomic<uint64_t> used_[(kNumCCs + 63) / 64] {};
     std::atomic<uint64_t> changed_[(kNumCCs + 63) / 64] {};
 };
