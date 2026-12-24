@@ -37,6 +37,12 @@ add_library(sfizz2_lv2 MODULE
 )
 target_include_directories(sfizz2_lv2 PRIVATE external/ardour external/mod)
 target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::core plugins::lv2)
+if(SFIZZ_UI_BUILD_EDITOR AND NOT PLUGIN_LV2_MOD)
+    # Look for the missing files of the sessions. The library is compiled in C++20, so it
+    # is only there with a UI. The plugin itself stays in C++17.
+    target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::files)
+    target_compile_definitions(sfizz2_lv2 PRIVATE SFIZZ2_LOCATE_FILES)
+endif()
 set_target_properties(sfizz2_lv2 PROPERTIES
     CXX_STANDARD ${SFIZZ2_LV2_CXX_STANDARD}
     PREFIX ""

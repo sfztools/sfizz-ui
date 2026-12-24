@@ -293,7 +293,7 @@ int test_restore_missing_file(const Library& lib, const TempDir& dir)
 {
     // A session whose instrument is not available on this machine is restored, then saved
     // again: the file and the controllers must remain in the session.
-    const std::string missing = dir.file("unmounted/instrument.sfz");
+    const std::string missing = dir.file("unmounted/sfizz test missing instrument.sfz");
 
     Instance host;
     CHECK(host.init(lib));
@@ -313,6 +313,79 @@ int test_restore_missing_file(const Library& lib, const TempDir& dir)
     CHECK(resaved.get(host.urid(SFIZZ2_URI "#cc020")) != nullptr);
     return 0;
 }
+
+#if defined(SFIZZ2_LOCATE_FILES)
+/// Sets an environment variable until the end of the scope
+class ScopedVariable {
+public:
+    ScopedVariable(const char* name, const std::string& value)
+        : name_(name)
+    {
+        if (const char* previous = std::getenv(name)) {
+            wasSet_ = true;
+            previous_ = previous;
+        }
+        setenv(name, value.c_str(), 1);
+    }
+    ~ScopedVariable()
+    {
+        if (wasSet_)
+            setenv(name_, previous_.c_str(), 1);
+        else
+            unsetenv(name_);
+    }
+    ScopedVariable(const ScopedVariable&) = delete;
+    ScopedVariable& operator=(const ScopedVariable&) = delete;
+
+private:
+    const char* name_;
+    bool wasSet_ = false;
+    std::string previous_;
+};
+
+int test_restore_moved_file(const Library& lib, const TempDir& dir)
+{
+    // Two instruments with the same name have moved to the SFZ folders
+    const std::string name = "sfizz test sustain.sfz";
+    for (const char* folder : { "library/Violins", "library/Cellos", "session" })
+        std::filesystem::create_directories(dir.file(folder));
+    const std::string violins = dir.write("library/Violins/" + name, "<region> key=64 sample=*saw\n");
+    const std::string cellos = dir.write("library/Cellos/" + name, "<region> key=64 sample=*saw\n");
+    const ScopedVariable folders("SFZ_PATH", dir.file("library"));
+
+    // Hosts save links to the files in the folder of the session, with other names
+    // if there are several with the same one. They are now broken.
+    std::filesystem::create_symlink(dir.file("old/Violins/" + name), dir.file("session/sfizz test sustain.sfz"));
+    std::filesystem::create_symlink("../old/Cellos/" + name, dir.file("session/sfizz test sustain-2.sfz"));
+
+    const struct {
+        std::string saved, found;
+    } files[] = {
+        { dir.file("old/Violins/" + name), violins },
+        { dir.file("old/Cellos/" + name), cellos },
+        { dir.file("session/sfizz test sustain.sfz"), violins },
+        { dir.file("session/sfizz test sustain-2.sfz"), cellos },
+    };
+    for (const auto& file : files) {
+        Instance host;
+        CHECK(host.init(lib));
+        StateStore session;
+        session.set_path(host.urid(SFIZZ2__sfzFile), host.urid(LV2_ATOM__Path), file.saved);
+        CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+
+        host.note_on(0, 64);
+        host.run(128);
+        CHECK(host.rms(128) > 0.05);
+        CHECK(host.reported(SFIZZ2__sfzFile, file.found));
+
+        StateStore resaved;
+        CHECK(resaved.save(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+        std::string saved;
+        CHECK(resaved.get_path(host.urid(SFIZZ2__sfzFile), &saved) && saved == file.found);
+    }
+    return 0;
+}
+#endif
 
 int test_small_output_buffer(const Library& lib, const TempDir& dir)
 {
@@ -1534,6 +1607,10 @@ int main(int argc, char** argv)
         { "block size limits", &test_block_size_limits },
         { "small worker ring", &test_small_worker_ring },
         { "failed load keeps the requested path", &test_failed_load_keeps_requested_path },
+#if defined(SFIZZ2_LOCATE_FILES)
+        // Before any other missing file, since the list of the folders is kept for 10 seconds
+        { "restore of a file which has moved", &test_restore_moved_file },
+#endif
         { "restore of a missing file", &test_restore_missing_file },
         { "small output buffer", &test_small_output_buffer },
         { "events while the synth is busy", &test_events_while_synth_busy },
