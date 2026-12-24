@@ -17,6 +17,7 @@ const Icon kIconPrevious { "M10 3.5L5.5 8l4.5 4.5", 16 };
 const Icon kIconNext { "M6 3.5L10.5 8 6 12.5", 16 };
 const Icon kIconFolder { "M1.5 11.5v-9h4l1.5 2h5.5v7z", 14 };
 const Icon kIconInfo { "M8 1.7a6.3 6.3 0 1 0 0 12.6a6.3 6.3 0 1 0 0-12.6M8 7.2v4M8 4.6v0.3", 16 };
+const Icon kIconWarning { "M8 2L14.5 13.5H1.5ZM8 6.2v3.6M8 11.6v0.3", 16 };
 const Icon kIconControls { "M1.5 5.5h7.2M13.3 5.5h3.2M11 2.7v5.6M1.5 12.5h3.2M9.3 12.5h7.2M7 9.7v5.6", 18 };
 const Icon kIconSettings { "M7.76 3.85L7.86 1.79L10.14 1.79L10.24 3.85L11.77 4.48L13.29 3.09L14.91 4.71L13.52 6.23L14.15 7.76L16.21 7.86L16.21 10.14L14.15 10.24L13.52 11.77L14.91 13.29L13.29 14.91L11.77 13.52L10.24 14.15L10.14 16.21L7.86 16.21L7.76 14.15L6.23 13.52L4.71 14.91L3.09 13.29L4.48 11.77L3.85 10.24L1.79 10.14L1.79 7.86L3.85 7.76L4.48 6.23L3.09 4.71L4.71 3.09L6.23 4.48ZM11.4 9a2.4 2.4 0 1 1-4.8 0a2.4 2.4 0 1 1 4.8 0Z", 18 };
 const Icon kIconCheck { "M2 6.3l2.6 2.6L10 3.4", 12 };
@@ -57,6 +58,31 @@ std::string elide(const std::string& text, const Font& font, float width)
         (font.stringWidth(beginning(middle)) <= width ? fitting : tooMany) = middle;
     }
     return visage::String(beginning(fitting)).toUtf8();
+}
+
+std::vector<std::string> wrap(const std::string& text, const Font& font, float width)
+{
+    std::vector<std::string> lines;
+    const std::u32string characters = visage::String(text).toUtf32();
+    size_t start = 0;
+    while (start < characters.size()) {
+        size_t end = start + 1; // at least one character
+        size_t space = 0; // where the last word which fits ends
+        while (end < characters.size() && font.stringWidth(characters.substr(start, end + 1 - start)) <= width) {
+            if (characters[end] == U' ')
+                space = end;
+            ++end;
+        }
+        if (end < characters.size() && characters[end] == U' ')
+            space = end;
+        if (end < characters.size() && space > start)
+            end = space;
+        lines.push_back(visage::String(characters.substr(start, end - start)).toUtf8());
+        start = end;
+        while (start < characters.size() && characters[start] == U' ')
+            ++start;
+    }
+    return lines;
 }
 
 const char* pitchClassName(int key)

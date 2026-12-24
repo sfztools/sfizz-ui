@@ -8,6 +8,7 @@
 #include "../platform/Desktop.h"
 #include "Files.h"
 #include "Panels.h"
+#include "Problems.h"
 #include "embedded/sfizz2_resources.h"
 #include <algorithm>
 #include <cmath>
@@ -108,6 +109,52 @@ private:
         drawIcon(canvas, kIconInfo, w() * 0.5f, h() * 0.5f);
     }
     void hoverChanged() override { context_.showInfo(hovered()); }
+};
+
+/// Only shown when the instrument has some
+class TitleBar::ProblemsButton final : public Widget {
+public:
+    ProblemsButton(Context& context, std::function<void()> action)
+        : Widget(context)
+        , action_(std::move(action))
+    {
+    }
+
+    /// @return the width of the button, or 0 if it is hidden
+    float fit()
+    {
+        const InstrumentDescription& instrument = *context_.instrument;
+        const size_t total = instrument.numProblems + instrument.unsupportedOpcodes.size();
+        serious_ = instrument.numProblems > 0;
+        count_ = grouped(static_cast<unsigned>(total));
+        setVisible(total > 0);
+        redraw();
+        return total > 0 ? kTextLeft + textWidth(count_, font(Weight::Medium, 12, 2.0f)) + 7.0f : 0.0f;
+    }
+    std::string tooltip() override { return serious_ ? "Problems in this instrument" : "Opcodes which sfizz does not support"; }
+
+private:
+    static constexpr float kTextLeft = 25.0f;
+
+    void paint(Canvas& canvas) override
+    {
+        if (hovered()) {
+            canvas.setColor(theme().iconHovered);
+            canvas.fill(0, 0, w(), h());
+        }
+        canvas.setColor(serious_ ? theme().warning : theme().icon);
+        drawIcon(canvas, kIconWarning, 13, h() * 0.5f - 0.5f);
+        drawText(canvas, count_, Weight::Medium, 12, Align::kLeft, kTextLeft, 0, w() - kTextLeft, h());
+    }
+    void mouseDown(const MouseEvent& event) override
+    {
+        if (event.isLeftButton())
+            action_();
+    }
+
+    const std::function<void()> action_;
+    std::string count_;
+    bool serious_ = false; // more than unsupported opcodes
 };
 
 class TitleBar::Tab final : public Widget {
@@ -223,6 +270,7 @@ TitleBar::TitleBar(Context& context)
     , logo_(new Logo(context, [this] { openAbout(); }))
     , name_(new NameButton(context, [this] { openFiles(); }))
     , info_(new InfoButton(context))
+    , problems_(new ProblemsButton(context, [this] { openProblems(); }))
 {
     tabs_[0].reset(new Tab(context, kIconControls, "Controls", false));
     tabs_[1].reset(new Tab(context, kIconSettings, "Settings", true));
@@ -232,6 +280,7 @@ TitleBar::TitleBar(Context& context)
     addChild(logo_.get());
     addChild(name_.get());
     addChild(info_.get());
+    addChild(problems_.get(), false);
     addChild(tabs_[0].get());
     addChild(tabs_[1].get());
 }
@@ -264,8 +313,15 @@ void TitleBar::layout()
     logo_->place(20, 11, 53, 26);
     previous_.place(94, 10, 26, 28);
     next_.place(120, 10, 26, 28);
-    // The name has the room which the counts leave
-    const float counts = w() - kCountsRight - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
+    // The name has the room which the counts and the problems leave
+    float counts = w() - kCountsRight - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
+    if (instrument_) {
+        const float problems = problems_->fit();
+        if (problems > 0.0f) {
+            counts -= problems + 10;
+            problems_->place(counts, 10, problems, 28);
+        }
+    }
     const float name = name_->fit(std::clamp(counts - 152 - 32 - 4 - 28 - 16, 80.0f, 400.0f));
     name_->place(152, 10, name, 28);
     fileMenu_.place(152 + name + 4, 10, 28, 28);
@@ -333,6 +389,13 @@ void TitleBar::openFileMenu()
 void TitleBar::openAbout()
 {
     context_.overlay->openAt(std::make_unique<About>(context_), *logo_, About::kWidth, About::kHeight);
+}
+
+void TitleBar::openProblems()
+{
+    auto popup = std::make_unique<ProblemsPopup>(context_);
+    const float height = popup->preferredHeight();
+    context_.overlay->openAt(std::move(popup), *problems_, ProblemsPopup::kWidth, height, true);
 }
 
 // --- InfoPanel

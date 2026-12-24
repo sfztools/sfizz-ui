@@ -24,6 +24,7 @@ private:
     class NameButton;
     class Tab;
     class InfoButton;
+    class ProblemsButton;
     class Logo;
 
     std::string folder() const;
@@ -31,6 +32,7 @@ private:
     void openFiles();
     void openFileMenu();
     void openAbout();
+    void openProblems();
 
     std::string file_;
     bool failed_ = false;
@@ -42,6 +44,7 @@ private:
     std::unique_ptr<Logo> logo_;
     std::unique_ptr<NameButton> name_;
     std::unique_ptr<InfoButton> info_;
+    std::unique_ptr<ProblemsButton> problems_;
     std::unique_ptr<Tab> tabs_[2];
 };
 

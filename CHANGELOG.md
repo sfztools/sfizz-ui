@@ -16,6 +16,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   `sfizz-lv2` plugin. The previous URIs still work, for existing projects.
 - New user interface, the same in all the plugins, which can be resized.
 - File dialogs of the desktop portal on Linux.
+- The window shows what went wrong while loading the instrument: missing samples,
+  mistakes with their line, and unsupported opcodes (#20).
 
 ### Changed
 

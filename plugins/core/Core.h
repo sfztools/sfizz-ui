@@ -8,6 +8,7 @@
 #include "ControllerValues.h"
 #include "Host.h"
 #include "InstrumentDescription.h"
+#include "LoadLog.h"
 #include "RMSFollower.h"
 #include "SpinMutex.h"
 #include "Types.h"
@@ -282,6 +283,8 @@ private:
     sfizz_synth_t* synth_ = nullptr;
     sfizz_client_t* client_ = nullptr;
     SpinMutex synthMutex_;
+
+    LoadLog loadLog_; // of the instrument. Protected by `synthMutex_`.
 
     // Serializes the threads which load files, and the checks for modified
     // files. Taken before `synthMutex_`.

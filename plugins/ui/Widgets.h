@@ -76,6 +76,9 @@ float textWidth(const std::string& text, const visage::Font& font);
 /// The text itself, or its beginning with an ellipsis
 std::string elide(const std::string& text, const visage::Font& font, float width);
 
+/// Lines not wider than this. A word which is too long, such as a path, is cut.
+std::vector<std::string> wrap(const std::string& text, const visage::Font& font, float width);
+
 const char* pitchClassName(int key); // such as C#
 std::string noteName(int key); // such as C#4
 /// Number as text, always with a point, whatever the language of the host
@@ -89,7 +92,7 @@ struct Icon {
     const char* path;
     float size;
 };
-extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconControls, kIconSettings,
+extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconWarning, kIconControls, kIconSettings,
     kIconCheck, kIconDown, kIconUp, kIconReset;
 
 /**

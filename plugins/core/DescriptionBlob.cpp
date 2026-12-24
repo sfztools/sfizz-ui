@@ -11,7 +11,11 @@
 #include <sfizz/utility/bit_array/BitArray.h>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
+
+// `parseDescriptionBlob` only reads messages up to 1024 bytes
+static constexpr size_t kMaxOpcodeSize = 200;
 
 template <class... Args>
 static void bufferedStrCat(std::string* buffer, const Args&... args)
@@ -20,7 +24,24 @@ static void bufferedStrCat(std::string* buffer, const Args&... args)
     absl::StrAppend(buffer, args...);
 }
 
-std::string getDescriptionBlob(sfizz_synth_t* handle)
+static void appendMessage(std::string& blob, std::vector<char>& buffer, const char* path, const char* sig, const sfizz_arg_t* args)
+{
+    const uint32_t size = sfizz_prepare_message(buffer.data(), static_cast<uint32_t>(buffer.size()), path, sig, args);
+    if (size > buffer.size()) {
+        buffer.resize(size);
+        sfizz_prepare_message(buffer.data(), size, path, sig, args);
+    }
+    blob.append(buffer.data(), size);
+}
+
+static void appendText(std::string& blob, std::vector<char>& buffer, const char* path, const std::string& text)
+{
+    sfizz_arg_t arg;
+    arg.s = text.c_str();
+    appendMessage(blob, buffer, path, "s", &arg);
+}
+
+std::string getDescriptionBlob(sfizz_synth_t* handle, const sfizz2::LoadLog& loadLog)
 {
     std::string blob;
     blob.reserve(128 * 1024);
@@ -51,13 +72,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
     synth.setReceiveCallback(*client, [](void* data, int, const char* path, const char* sig, const sfizz_arg_t* args) {
         ClientData& cdata = *reinterpret_cast<ClientData*>(data);
 
-        ///
-        uint32_t msglen = sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        if (msglen > cdata.msgbuf->size()) {
-            cdata.msgbuf->resize(msglen);
-            sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        }
-        cdata.blob->append(cdata.msgbuf->data(), msglen);
+        appendMessage(*cdata.blob, *cdata.msgbuf, path, sig, args);
 
         ///
         if (!strcmp(path, "/key/slots") && !strcmp(sig, "b")) {
@@ -103,6 +118,14 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
     synth.sendMessage(*client, 0, "/sw/last/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
+
+    sfizz_arg_t numProblems;
+    numProblems.i = static_cast<int32_t>(loadLog.count());
+    appendMessage(blob, msgbuf, "/num_problems", "i", &numProblems);
+    for (const sfizz2::LoadLog::Problem& problem : loadLog.problems())
+        appendText(blob, msgbuf, "/problem", problem.text);
+    for (const std::string& opcode : synth.getUnknownOpcodes())
+        appendText(blob, msgbuf, "/unsupported_opcode", opcode.substr(0, kMaxOpcodeSize));
 
     blob.shrink_to_fit();
     return blob;

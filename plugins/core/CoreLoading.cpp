@@ -178,8 +178,12 @@ bool Core::loadContents(FileKind kind, const char* path, bool sameFile)
     const bool isDefault = path[0] == '\0';
     switch (kind) {
     case FileKind::Sfz: {
+        loadLog_.begin(synth_);
         const bool ok = isDefault ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
                                   : sfizz_load_or_import_file(synth_, path, nullptr);
+        loadLog_.end(synth_);
+        for (const LoadLog::Problem& problem : loadLog_.problems())
+            log(problem.level, "%s", problem.text.c_str());
         instrumentLoaded(ok, sameFile);
         return ok;
     }
@@ -251,7 +255,7 @@ void Core::setFile(FileKind kind, const std::string& path)
 // The musician must then find what was set before, even if the file is missing.
 void Core::instrumentLoaded(bool ok, bool sameFile)
 {
-    std::string blob = getDescriptionBlob(synth_);
+    std::string blob = getDescriptionBlob(synth_, loadLog_);
     auto description = std::make_shared<InstrumentDescription>(parseDescriptionBlob(blob));
     controllers_.instrumentLoaded(*description, sameFile);
     counts_.curves = sfizz_get_num_curves(synth_);
