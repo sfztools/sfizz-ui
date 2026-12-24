@@ -7,6 +7,7 @@
 #pragma once
 #include "InstrumentDescription.h"
 #include "Types.h"
+#include "sfizz/SfzHelpers.h"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,7 @@ public:
     /// As the synth does with the MIDI event which resets all the controllers
     void reset()
     {
+        forgetHost();
         for (int cc = 0; cc < kNumCCs; ++cc)
             values_[cc].store(defaults_[cc].load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
@@ -46,18 +48,24 @@ public:
     /**
      * @brief Take the values of an instrument which was loaded, and notify them
      *
-     * As in the synth, those which the host has set stay.
-     * @param withDefault Those which the instrument sets
+     * As in the synth, those which the host has set stay if the same file is
+     * loaded again. The extended controllers, such as the velocity, don't have
+     * a default value unless the instrument sets it.
+     * @param setByFile Those which the instrument sets
      */
-    void instrumentLoaded(const InstrumentDescription& instrument, const BitArray<sfz::config::numCCs>& withDefault)
+    void instrumentLoaded(const InstrumentDescription& instrument, const BitArray<sfz::config::numCCs>& setByFile, bool sameFile)
     {
+        if (!sameFile)
+            forgetHost();
         for (int cc = 0; cc < kNumCCs; ++cc) {
             const bool used = instrument.ccUsed.test(cc);
             // The audio thread can set it meanwhile: its value must then win
             float value = values_[cc].load(std::memory_order_seq_cst);
-            if (withDefault.test(cc) && !(setByHost_[cc / 64].load(std::memory_order_seq_cst) & bitOf(cc)))
-                values_[cc].compare_exchange_strong(value, instrument.ccDefault[cc], std::memory_order_seq_cst);
-            defaults_[cc].store(used ? instrument.ccDefault[cc] : unusedControllerDefault(cc), std::memory_order_relaxed);
+            const float fallback = used ? instrument.ccDefault[cc] : unusedControllerDefault(cc);
+            const bool hasDefault = setByFile.test(cc) || !sfz::isExtendedCC(cc);
+            if (hasDefault && !(setByHost_[cc / 64].load(std::memory_order_seq_cst) & bitOf(cc)))
+                values_[cc].compare_exchange_strong(value, fallback, std::memory_order_seq_cst);
+            defaults_[cc].store(fallback, std::memory_order_relaxed);
             if (used)
                 used_[cc / 64].fetch_or(bitOf(cc), std::memory_order_acq_rel);
             else
@@ -90,6 +98,12 @@ public:
     }
 
 private:
+    void forgetHost()
+    {
+        for (std::atomic<uint64_t>& bits : setByHost_)
+            bits.store(0, std::memory_order_seq_cst);
+    }
+
     static constexpr uint64_t bitOf(int cc) { return uint64_t(1) << (cc % 64); }
 
     std::atomic<float> values_[kNumCCs];

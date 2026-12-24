@@ -24,7 +24,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 
 - The UI needs Vulkan on Linux.
 - Loading another instrument no longer cuts the sound. The notes which play go on
-  with the previous instrument until they end.
+  with the previous instrument until they end, and the new one starts with its own
+  controller values.
 - Development versions show their commit, such as `2.0.0-dev-1a2b3c4`.
 - Avoid duplicated LV2 State Extension path mapping features (#124 by @rncbc).
 - The LV2 plugin is under the BSD 2-Clause license, as its source files and the

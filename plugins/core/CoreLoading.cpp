@@ -286,7 +286,7 @@ void Core::instrumentLoaded(bool ok, bool sameFile)
     const sfz::Instrument& instrument = synth_->synth.getInstrument();
     auto description = std::make_shared<InstrumentDescription>(describeInstrument(instrument));
     std::string blob = makeDescriptionBlob(*description);
-    controllers_.instrumentLoaded(*description, instrument.getCCsWithDefault());
+    controllers_.instrumentLoaded(*description, instrument.ccDefinedInFile, sameFile);
     counts_.curves = static_cast<int>(description->numCurves);
     counts_.masters = static_cast<int>(description->numMasters);
     counts_.groups = static_cast<int>(description->numGroups);

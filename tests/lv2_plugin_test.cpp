@@ -400,7 +400,7 @@ int test_load_while_playing(const Library& lib, const TempDir& dir)
     host.worker.deliver_responses();
 
     // Its note plays on after the switch, until it is released. The new instrument
-    // has the controller.
+    // starts with its own controllers.
     host.run(128);
     CHECK(host.rms(128) > 0.01);
     host.midi(0, 0x80, 72, 0);
@@ -408,6 +408,10 @@ int test_load_while_playing(const Library& lib, const TempDir& dir)
         host.run(128);
     CHECK(host.rms(128) < 1e-4);
     host.note_on(0, 60);
+    host.run(128);
+    CHECK(host.rms(128) < 1e-4);
+    host.midi(0, 0xB0, 20, 127);
+    host.note_on(1, 60);
     host.run(128);
     CHECK(host.rms(128) > 0.01);
 
