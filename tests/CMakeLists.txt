@@ -6,9 +6,12 @@ if(PLUGIN_VST3)
     set(_hosting_dir "${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/hosting")
     add_executable(vst3_sessions_test
         vst3_sessions_test.cpp
+        "${_hosting_dir}/eventlist.cpp"
         "${_hosting_dir}/hostclasses.cpp"
         "${_hosting_dir}/module.cpp"
-        "${_hosting_dir}/pluginterfacesupport.cpp")
+        "${_hosting_dir}/parameterchanges.cpp"
+        "${_hosting_dir}/pluginterfacesupport.cpp"
+        "${_hosting_dir}/processdata.cpp")
     if(WIN32)
         target_sources(vst3_sessions_test PRIVATE "${_hosting_dir}/module_win32.cpp")
         target_link_libraries(vst3_sessions_test PRIVATE ole32 shell32)

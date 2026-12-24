@@ -9,11 +9,17 @@
 
 #include "public.sdk/source/common/memorystream.h"
 #include "public.sdk/source/vst/hosting/hostclasses.h"
+#include "public.sdk/source/vst/hosting/eventlist.h"
 #include "public.sdk/source/vst/hosting/module.h"
+#include "public.sdk/source/vst/hosting/parameterchanges.h"
+#include "public.sdk/source/vst/hosting/processdata.h"
 #include "public.sdk/source/vst/utility/stringconvert.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "pluginterfaces/vst/ivstmidicontrollers.h"
 #include "pluginterfaces/vst/ivstnoteexpression.h"
+#include "pluginterfaces/vst/ivstunits.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -243,6 +249,118 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
     return nullptr;
 }
 
+// VST3 has no MIDI events for the controllers and the program changes: the host
+// changes parameters which the plugin gives for them. Return what is wrong, if anything.
+static const char* checkMidi(const VST3::Hosting::PluginFactory& factory, const FUID& cid, std::string session)
+{
+    Vst::HostApplication host;
+    TUID tuid;
+    cid.toTUID(tuid);
+    auto component = factory.createInstance<Vst::IComponent>(VST3::UID::fromTUID(tuid));
+    if (!component || component->initialize(&host) != kResultOk)
+        return "cannot create the plugin";
+    struct Terminate {
+        Vst::IComponent& component;
+        ~Terminate()
+        {
+            component.setActive(false);
+            component.terminate();
+        }
+    } terminate { *component };
+
+    FUnknownPtr<Vst::IEditController> controller(component);
+    FUnknownPtr<Vst::IAudioProcessor> processor(component);
+    FUnknownPtr<Vst::IMidiMapping> mapping(component);
+    FUnknownPtr<Vst::IUnitInfo> units(component);
+    if (!controller || !processor || !mapping || !units)
+        return "an interface is missing";
+
+    const std::string name = "session.sfz";
+    const size_t position = session.find(name);
+    if (position == std::string::npos)
+        return "the session has no instrument";
+    session.replace(position, name.size(), "program.sfz");
+    MemoryStream input(session.data(), TSize(session.size()));
+    if (component->setState(&input) != kResultOk)
+        return "the session was rejected";
+
+    constexpr int32 kFrames = 512;
+    Vst::ProcessSetup setup { Vst::kRealtime, Vst::kSample32, kFrames, 48000.0 };
+    component->activateBus(Vst::kEvent, Vst::kInput, 0, true);
+    component->activateBus(Vst::kAudio, Vst::kOutput, 0, true);
+    if (processor->setupProcessing(setup) != kResultOk || component->setActive(true) != kResultOk)
+        return "cannot activate the plugin";
+    processor->setProcessing(true);
+
+    Vst::HostProcessData data;
+    data.prepare(*component, kFrames, Vst::kSample32);
+    // Peak of a block, at the beginning of which a parameter changes or the key 60 is pressed
+    const auto process = [&](Vst::ParamID parameter, Vst::ParamValue value, bool note) {
+        Vst::ParameterChanges changes, outputChanges;
+        Vst::EventList events, outputEvents;
+        if (parameter != Vst::kNoParamId) {
+            int32 index = 0;
+            changes.addParameterData(parameter, index)->addPoint(0, value, index);
+        }
+        if (note) {
+            Vst::Event event {};
+            event.type = Vst::Event::kNoteOnEvent;
+            event.noteOn = { 0, 60, 0.0f, 1.0f, 0, -1 };
+            events.addEvent(event);
+        }
+        data.numSamples = kFrames;
+        data.inputParameterChanges = &changes;
+        data.outputParameterChanges = &outputChanges;
+        data.inputEvents = &events;
+        data.outputEvents = &outputEvents;
+        processor->process(data);
+        float peak = 0.0f;
+        for (int32 i = 0; i < kFrames; ++i)
+            peak = std::max(peak, std::fabs(data.outputs[0].channelBuffers32[0][i]));
+        return peak;
+    };
+    // The controllers are smoothed
+    const auto settle = [&] {
+        for (int i = 0; i < 20; ++i)
+            process(Vst::kNoParamId, 0.0, false);
+        return process(Vst::kNoParamId, 0.0, false);
+    };
+
+    Vst::ParamID cc20 = Vst::kNoParamId;
+    if (mapping->getMidiControllerAssignment(0, 0, 20, cc20) != kResultTrue)
+        return "a MIDI controller has no parameter";
+    Vst::ParamID program = Vst::kNoParamId;
+    Vst::UnitID channelUnit = -1;
+    if (units->getUnitByBus(Vst::kEvent, Vst::kInput, 0, 0, channelUnit) != kResultTrue)
+        return "the first MIDI channel has no unit";
+    for (int32 i = 0, n = controller->getParameterCount(); i < n; ++i) {
+        Vst::ParameterInfo info {};
+        if (controller->getParameterInfo(i, info) == kResultTrue && info.unitId == channelUnit
+            && (info.flags & Vst::ParameterInfo::kIsProgramChange))
+            program = info.id;
+    }
+    if (program == Vst::kNoParamId)
+        return "the program change has no parameter";
+
+    process(cc20, 1.0, false);
+    process(Vst::kNoParamId, 0.0, true);
+    if (settle() != 0.0f)
+        return "a region of another program sounds";
+    process(program, 5.0 / 127.0, false);
+    process(Vst::kNoParamId, 0.0, true);
+    const float open = settle();
+    if (open < 0.05f)
+        return "the program change has no effect";
+    for (const double value : { 0.0, 1.0, 0.25, 0.0 }) {
+        process(cc20, value, false);
+        const float expected = open * static_cast<float>(std::round(value * 127.0) / 127.0);
+        if (std::fabs(settle() - expected) > 0.05f * open)
+            return "a MIDI controller is not followed";
+    }
+    processor->setProcessing(false);
+    return nullptr;
+}
+
 int main(int argc, char* argv[])
 {
     const bool update = argc == 4 && std::string(argv[3]) == "--update";
@@ -300,6 +418,13 @@ int main(int argc, char* argv[])
     for (const auto& plugin : kPlugins) {
         const char* problem = checkInstrumentInfo(module->getFactory(), plugin.cid, readFile("vst3/version5.vststate"));
         std::printf("%s: controllers and key switches in %s\n", problem ? "FAIL" : "ok", plugin.name);
+        if (problem) {
+            ++failures;
+            std::printf("  %s\n", problem);
+        }
+
+        problem = checkMidi(module->getFactory(), plugin.cid, readFile("vst3/version5.vststate"));
+        std::printf("%s: MIDI controllers and program changes in %s\n", problem ? "FAIL" : "ok", plugin.name);
         if (problem) {
             ++failures;
             std::printf("  %s\n", problem);

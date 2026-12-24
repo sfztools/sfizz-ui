@@ -44,7 +44,9 @@ the layout of the released plugins. **Don't change or remove existing sessions**
 if one doesn't load anymore, neither do the projects of the users.
 
 `vst3_sessions` also checks what the host knows of an instrument: which
-controllers are hidden, and the names of the key switches.
+controllers are hidden, and the names of the key switches. It then plays
+`sessions/program.sfz`, to check that MIDI controllers and program changes, which
+are parameters in VST3, reach the instrument.
 
 What the plugins save is allowed to change. In that case, look carefully at the
 differences and update the expected VST3 results with:
