@@ -18,6 +18,7 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - File dialogs of the desktop portal on Linux.
 - The window shows what went wrong while loading the instrument: missing samples,
   mistakes with their line, and unsupported opcodes (#20).
+- Releases have an archive for Linux, and there is a nightly release.
 - Standalone application, with the same user interface. It plays from MIDI devices
   and opens again with the last session. A click on the count of voices stops all
   the notes.
@@ -31,6 +32,7 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   other plugins.
 - The LV2 plugin only gives the host the names of the keys and controllers which the
   instrument uses.
+- The Windows plugins don't need the runtime of Visual C++ to be installed.
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
 
