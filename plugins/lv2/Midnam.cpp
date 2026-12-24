@@ -6,8 +6,7 @@
 
 #include "Midnam.h"
 #include "../core/InstrumentDescription.h"
-#include <pugixml.hpp>
-#include <sstream>
+#include <absl/strings/str_cat.h>
 
 namespace sfizz2 {
 namespace {
@@ -15,89 +14,99 @@ namespace {
     constexpr int kNumChannels = 16;
     constexpr int kNumMidiCCs = 128; // the format doesn't have the others of sfizz
 
-    void addText(pugi::xml_node parent, const char* element, const std::string& text)
+    std::string escaped(const std::string& text)
     {
-        parent.append_child(element).append_child(pugi::node_pcdata).set_value(text.c_str());
-    }
-
-    pugi::xml_node addNamed(pugi::xml_node parent, const char* element, const char* name)
-    {
-        pugi::xml_node node = parent.append_child(element);
-        node.append_attribute("Name").set_value(name);
-        return node;
+        std::string result;
+        result.reserve(text.size());
+        for (const char c : text) {
+            switch (c) {
+            case '&':
+                result += "&amp;";
+                break;
+            case '<':
+                result += "&lt;";
+                break;
+            case '>':
+                result += "&gt;";
+                break;
+            case '"':
+                result += "&quot;";
+                break;
+            default:
+                result += c;
+                break;
+            }
+        }
+        return result;
     }
 
     // All the channels have the same names
-    void addChannels(pugi::xml_node device)
+    void appendChannels(std::string& xml)
     {
-        pugi::xml_node assignments = addNamed(device, "CustomDeviceMode", "Default").append_child("ChannelNameSetAssignments");
-        pugi::xml_node nameSet = addNamed(device, "ChannelNameSet", "Play");
-        pugi::xml_node available = nameSet.append_child("AvailableForChannels");
-        for (int channel = 1; channel <= kNumChannels; ++channel) {
-            pugi::xml_node assignment = assignments.append_child("ChannelNameSetAssign");
-            assignment.append_attribute("Channel").set_value(channel);
-            assignment.append_attribute("NameSet").set_value("Play");
-
-            pugi::xml_node availability = available.append_child("AvailableChannel");
-            availability.append_attribute("Channel").set_value(channel);
-            availability.append_attribute("Available").set_value("true");
-        }
-        addNamed(nameSet, "UsesControlNameList", "Controls");
-        addNamed(nameSet, "UsesNoteNameList", "Notes");
+        xml += R"(    <CustomDeviceMode Name="Default">
+      <ChannelNameSetAssignments>
+)";
+        for (int channel = 1; channel <= kNumChannels; ++channel)
+            absl::StrAppend(&xml, R"(        <ChannelNameSetAssign Channel=")", channel, R"(" NameSet="Play" />)", "\n");
+        xml += R"(      </ChannelNameSetAssignments>
+    </CustomDeviceMode>
+    <ChannelNameSet Name="Play">
+      <AvailableForChannels>
+)";
+        for (int channel = 1; channel <= kNumChannels; ++channel)
+            absl::StrAppend(&xml, R"(        <AvailableChannel Channel=")", channel, R"(" Available="true" />)", "\n");
+        xml += R"(      </AvailableForChannels>
+      <UsesControlNameList Name="Controls" />
+      <UsesNoteNameList Name="Notes" />
+    </ChannelNameSet>
+)";
     }
 
-    void addControllers(pugi::xml_node device, const InstrumentDescription& instrument)
+    void appendControllers(std::string& xml, const InstrumentDescription& instrument)
     {
-        pugi::xml_node controls = addNamed(device, "ControlNameList", "Controls");
+        xml += "    <ControlNameList Name=\"Controls\">\n";
         for (int cc = 0; cc < kNumMidiCCs; ++cc) {
             if (!instrument.ccUsed.test(cc))
                 continue;
-            const std::string& label = instrument.ccLabel[cc];
-            pugi::xml_node control = controls.append_child("Control");
-            control.append_attribute("Type").set_value("7bit");
-            control.append_attribute("Number").set_value(cc);
-            control.append_attribute("Name").set_value((label.empty() ? "Unnamed CC " + std::to_string(cc) : label).c_str());
+            std::string name = escaped(instrument.ccLabel[cc]);
+            if (name.empty())
+                name = absl::StrCat("Unnamed CC ", cc);
+            absl::StrAppend(&xml, R"(      <Control Type="7bit" Number=")", cc, R"(" Name=")", name, R"(" />)", "\n");
         }
+        xml += "    </ControlNameList>\n";
     }
 
-    void addKeys(pugi::xml_node device, const InstrumentDescription& instrument)
+    void appendKeys(std::string& xml, const InstrumentDescription& instrument)
     {
-        pugi::xml_node notes = addNamed(device, "NoteNameList", "Notes");
-        for (const auto* labels : { &instrument.keyswitchLabel, &instrument.keyLabel }) {
-            for (size_t key = 0; key < labels->size(); ++key) {
-                const std::string& label = (*labels)[key];
-                if (label.empty())
-                    continue;
-                pugi::xml_node note = notes.append_child("Note");
-                note.append_attribute("Number").set_value(static_cast<int>(key));
-                note.append_attribute("Name").set_value(label.c_str());
-            }
+        xml += "    <NoteNameList Name=\"Notes\">\n";
+        for (size_t key = 0; key < instrument.keyLabel.size(); ++key) {
+            // A key has a single name. Its role as a key switch comes first.
+            const std::string& keyswitch = instrument.keyswitchLabel[key];
+            const std::string& label = keyswitch.empty() ? instrument.keyLabel[key] : keyswitch;
+            if (!label.empty())
+                absl::StrAppend(&xml, R"(      <Note Number=")", key, R"(" Name=")", escaped(label), R"(" />)", "\n");
         }
+        xml += "    </NoteNameList>\n";
     }
 
 } // namespace
 
 std::string midnamDocument(const InstrumentDescription& instrument, const std::string& model)
 {
-    pugi::xml_document document;
-    document.append_child(pugi::node_doctype).set_value("MIDINameDocument PUBLIC"
-                                                        " \"-//MIDI Manufacturers Association//DTD MIDINameDocument 1.0//EN\""
-                                                        " \"http://www.midi.org/dtds/MIDINameDocument10.dtd\"");
-
-    pugi::xml_node root = document.append_child("MIDINameDocument");
-    root.append_child(pugi::node_comment).set_value("Generated by Sfizz for the current instrument");
-    root.append_child("Author");
-
-    pugi::xml_node device = root.append_child("MasterDeviceNames");
-    addText(device, "Manufacturer", "The Sfizz authors");
-    addText(device, "Model", model);
-    addChannels(device);
-    addControllers(device, instrument);
-    addKeys(device, instrument);
-
-    std::ostringstream text;
-    document.save(text);
-    return text.str();
+    std::string xml = R"(<?xml version="1.0"?>
+<!DOCTYPE MIDINameDocument PUBLIC "-//MIDI Manufacturers Association//DTD MIDINameDocument 1.0//EN" "http://www.midi.org/dtds/MIDINameDocument10.dtd">
+<MIDINameDocument>
+  <!--Generated by Sfizz for the current instrument-->
+  <Author />
+  <MasterDeviceNames>
+    <Manufacturer>The Sfizz authors</Manufacturer>
+)";
+    absl::StrAppend(&xml, "    <Model>", escaped(model), "</Model>\n");
+    appendChannels(xml);
+    appendControllers(xml, instrument);
+    appendKeys(xml, instrument);
+    xml += "  </MasterDeviceNames>\n</MIDINameDocument>\n";
+    return xml;
 }
 
 } // namespace sfizz2

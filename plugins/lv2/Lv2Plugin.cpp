@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "Lv2Plugin.h"
+#include "Midnam.h"
 #include <lv2/midi/midi.h>
 #include <algorithm>
 #include <cmath>
@@ -442,6 +443,11 @@ void Lv2Plugin::hmiUnaddressed(uint32_t port)
 }
 
 // --- Non real-time threads
+
+std::string Lv2Plugin::midnam() const
+{
+    return midnamDocument(*core_->description(), midnamModel_);
+}
 
 void Lv2Plugin::log(LogLevel level, const char* text)
 {
