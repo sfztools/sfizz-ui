@@ -138,7 +138,6 @@ jobs:
       run: |
         packages=(
           alsa-lib-devel
-          cmake
           dbus-devel
           fontconfig-devel
           gcc-toolset-14-gcc-c++
@@ -149,10 +148,12 @@ jobs:
           libXrandr-devel
           libxcb-devel
           ninja-build
+          python3.12-pip
         )
         dnf -y install dnf-plugins-core
         dnf config-manager --set-enabled powertools
         dnf -y install ${packages[@]}
+        pip3.12 install cmake==3.31.10 # clap-wrapper needs 3.27, and AlmaLinux 8 has 3.26
     - name: Checkout
       uses: actions/checkout@v7
     - name: Trust the checkout # which belongs to another user than the one of the container

@@ -8,7 +8,7 @@ This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, 
 
 | Requirement | Minimum Supported | Notes |
 | :--- | :--- | :--- |
-| **CMake** | **3.21+** | |
+| **CMake** | **3.27+** | clap-wrapper needs it. Only **3.21** without the CLAP and VST3 plugins and the standalone application. |
 | **C++ Standard** | **C++20** | Only **C++17**, with GCC 9 or later, for the LV2 plugin without its UI, since this is what the toolchain of MOD devices has. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
 | **Linux** | | See the packages below. The UI needs a Vulkan driver to run. |
 | **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). The UI needs the Metal compiler. |
