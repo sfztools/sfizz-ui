@@ -15,6 +15,7 @@
 #include <xcb/xcb.h>
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -380,7 +381,7 @@ PortalDialog::State PortalDialog::update()
 // https://flatpak.github.io/xdg-desktop-portal/docs/documents-and-fuse.html
 std::string readablePath(const std::string& path)
 {
-    char data[4096]; // PATH_MAX
+    char data[PATH_MAX];
     const ssize_t size = getxattr(path.c_str(), "user.document-portal.host-path", data, sizeof(data));
     if (size <= 0)
         return path;
