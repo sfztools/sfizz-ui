@@ -7,6 +7,7 @@
 #pragma once
 #include "Ports.h"
 #include <mod-hmi.h>
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <string>
@@ -33,7 +34,7 @@ public:
     void address(uint32_t port, MOD_HMI_Addressing addressing, const MOD_HMI_AddressingInfo* info,
         const HmiStatus& status, uint32_t loadSerial);
     void unaddress(uint32_t port);
-    void update(const HmiStatus& status, uint32_t loadSerial, const std::array<Core::FileStatus, kNumFiles>& files);
+    void update(const HmiStatus& status, uint32_t loadSerial, const std::array<FileStatus, kNumFiles>& files);
 
 private:
     // What was last sent to a control

@@ -26,7 +26,7 @@
 #define SFIZZ2__AudioLevels SFIZZ2_URI "#AudioLevels" // body of an atom:Vector of atom:Float: RMS of the channels, then their peaks
 #define SFIZZ2__KeysDown SFIZZ2_URI "#KeysDown" // two 64-bit masks of the keys held
 #define SFIZZ2__FilesFailed SFIZZ2_URI "#FilesFailed" // 32-bit mask of the `FileKind` which could not be loaded
-#define SFIZZ2__ControllerValue SFIZZ2_URI "#ControllerValue" // a `ControllerValue`, for those which are not properties
+#define SFIZZ2__ControllerValue SFIZZ2_URI "#ControllerValue" // a `ControllerValue`, for those which are not properties, both ways
 #define SFIZZ2__DescriptionPart SFIZZ2_URI "#DescriptionPart" // a `DescriptionPart`, then its bytes
 #define SFIZZ2_UI_URI SFIZZ2_URI "#ui"
 

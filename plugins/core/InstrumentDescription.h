@@ -11,7 +11,6 @@
 #include <string>
 #include <array>
 #include <iosfwd>
-struct sfizz_synth_t;
 
 /**
  * @brief Description of user-interactible elements of the SFZ instrument
@@ -37,16 +36,8 @@ struct InstrumentDescription {
 };
 
 /**
- * @brief Produce a description of the currently loaded instrument in the synth,
- *        in the form of a concatenation of OSC messages.
- *
- * This form is a message transmissible over binary channels.
- */
-std::string getDescriptionBlob(sfizz_synth_t* handle);
-
-/**
- * @brief Extract the information from the OSC blob and rearrange it in a
- *        structured form.
+ * @brief Extract the information from the OSC messages of `getDescriptionBlob`
+ *        and rearrange it in a structured form.
  */
 InstrumentDescription parseDescriptionBlob(absl::string_view blob);
 

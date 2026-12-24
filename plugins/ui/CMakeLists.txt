@@ -27,7 +27,7 @@ add_library(sfizz2::ui ALIAS sfizz2_ui)
 target_include_directories(sfizz2_ui SYSTEM PRIVATE "${visage_SOURCE_DIR}/visage_graphics/third_party")
 target_link_libraries(sfizz2_ui
     PUBLIC
-        sfizz2::core
+        sfizz2::model
     PRIVATE
         plugins::version
         pugixml::pugixml

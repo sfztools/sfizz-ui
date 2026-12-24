@@ -65,7 +65,6 @@ Lv2Plugin::Lv2Plugin(const Variant& variant, double sampleRate, const Features& 
         return std::string(model);
     }())
     , ports_(variant.ports.size())
-    , sampleRate_(sampleRate)
 {
     lv2_log_logger_init(&logger_, features.map, features.log);
     lv2_atom_forge_init(&forge_, features.map);
@@ -209,6 +208,11 @@ void Lv2Plugin::handleEvent(const LV2_Atom_Event& event, int delay)
         }
     } else if (body.type == uris_.oscBlob) {
         core_->message(delay, LV2_ATOM_BODY_CONST(&body), body.size);
+    } else if (body.type == uris_.controllerValue && body.size == sizeof(ControllerValue)) {
+        ControllerValue data;
+        std::memcpy(&data, LV2_ATOM_BODY_CONST(&body), sizeof(data));
+        if (data.controller >= 0 && data.controller < kNumCCs && std::isfinite(data.value))
+            handleController(data.controller, data.value, delay);
     } else if (body.type == uris_.atomObject || body.type == uris_.atomBlank) {
         const auto& object = reinterpret_cast<const LV2_Atom_Object&>(body);
         if (object.body.otype == uris_.patchSet)
@@ -218,6 +222,13 @@ void Lv2Plugin::handleEvent(const LV2_Atom_Event& event, int delay)
         else if (object.body.otype == uris_.timePosition)
             handleTransport(object, delay);
     }
+}
+
+void Lv2Plugin::handleController(int cc, float value, int delay)
+{
+    core_->controller(delay, cc, value);
+    if (core_->uiActive())
+        core_->notifyController(cc);
 }
 
 bool Lv2Plugin::readNumber(const LV2_Atom* atom, double& value) const
@@ -249,11 +260,8 @@ void Lv2Plugin::handleSet(const LV2_Atom_Object& object, int delay)
     double number;
     const auto controller = controllerOfProperty_.find(property);
     if (controller != controllerOfProperty_.end()) {
-        if (readNumber(value, number)) {
-            core_->controller(delay, controller->second, static_cast<float>(number));
-            if (core_->uiActive())
-                core_->notifyController(controller->second);
-        }
+        if (readNumber(value, number))
+            handleController(controller->second, static_cast<float>(number), delay);
         return;
     }
     if (property == uris_.uiActive) {
@@ -379,13 +387,13 @@ void Lv2Plugin::updateDisplays(uint32_t frames)
     framesSinceDisplay_ = std::min(framesSinceDisplay_ + frames, maxFrames);
     framesSinceHmi_ = std::min(framesSinceHmi_ + frames, maxFrames);
 
-    if (features_.inlineDisplay && displaySerial_ != statusSerial_ && framesSinceDisplay_ >= kDisplayPeriod * sampleRate_) {
+    if (features_.inlineDisplay && displaySerial_ != statusSerial_ && framesSinceDisplay_ >= kDisplayPeriod * core_->sampleRate()) {
         displaySerial_ = statusSerial_;
         framesSinceDisplay_ = 0;
         features_.inlineDisplay->queue_draw(features_.inlineDisplay->handle);
     }
 
-    if (hmi_ && hmi_->addressed() && hmiSerial_ != statusSerial_ && framesSinceHmi_ >= kHmiPeriod * sampleRate_
+    if (hmi_ && hmi_->addressed() && hmiSerial_ != statusSerial_ && framesSinceHmi_ >= kHmiPeriod * core_->sampleRate()
         && !hmiPending_.exchange(true)) {
         if (scheduleWork(&kUpdateHmi, sizeof(kUpdateHmi))) {
             hmiSerial_ = statusSerial_;
@@ -475,10 +483,8 @@ uint32_t Lv2Plugin::setOptions(const LV2_Options_Option* options)
     const uint32_t status = readOptions(uris_, options, given);
     if (given.maxBlockSize > 0)
         core_->setMaxBlockSize(given.maxBlockSize);
-    if (given.sampleRate > 0.0 && given.sampleRate != sampleRate_) {
-        sampleRate_ = given.sampleRate;
-        core_->setSampleRate(sampleRate_);
-    }
+    if (given.sampleRate > 0.0 && static_cast<float>(given.sampleRate) != core_->sampleRate())
+        core_->setSampleRate(given.sampleRate);
     return status;
 }
 

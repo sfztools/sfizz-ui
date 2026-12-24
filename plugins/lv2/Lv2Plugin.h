@@ -88,18 +88,13 @@ private:
 
     // Input events
     void handleEvent(const LV2_Atom_Event& event, int delay);
+    void handleController(int cc, float value, int delay);
     void handleSet(const LV2_Atom_Object& object, int delay);
     void handleGet(const LV2_Atom_Object& object);
     void handleTransport(const LV2_Atom_Object& object, int delay);
     bool readNumber(const LV2_Atom* atom, double& value) const;
 
     // Output events
-    template <class F>
-    bool writeEvent(F&& write);
-    template <class F>
-    bool writeObject(LV2_URID type, F&& writeProperties);
-    template <class F>
-    bool writeProperty(LV2_URID property, F&& writeValue);
     bool writeController(int cc);
     void writeChanges();
     void writeUiStatus(uint32_t frames);
@@ -126,7 +121,6 @@ private:
 
     std::vector<void*> ports_;
     std::vector<float> unconnected_; // output of the channels which are not connected
-    double sampleRate_;
 
     // Audio thread
     bool sendDescription_ = false;

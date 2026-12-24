@@ -1321,6 +1321,31 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
     }
     CHECK(received);
 
+    // It sends them the same way. Wrong ones are ignored.
+    const auto runLong = [&] {
+        for (int b = 0; b < 32; ++b)
+            host.run(128);
+    };
+    const auto sendController = [&](int32_t cc, float value) {
+        const sfizz2::ControllerValue data { cc, value };
+        host.atom(0, SFIZZ2__ControllerValue, &data, sizeof(data));
+    };
+    const std::string silent = dir.write("ui_silent.sfz", "<region> sample=*sine volume=-144 volume_oncc21=144\n");
+    host.patch_set_path(host.urid(SFIZZ2__sfzFile), silent);
+    for (int b = 0; b < 5; ++b)
+        host.run_and_settle(128);
+    host.note_on(0, 60);
+    runLong();
+    CHECK(host.rms(128) < 1e-4);
+    sendController(-1, 1.0f);
+    sendController(512, 1.0f);
+    sendController(21, NAN);
+    runLong();
+    CHECK(host.rms(128) < 1e-4);
+    sendController(21, 1.0f);
+    runLong();
+    CHECK(host.rms(128) > 0.05);
+
     host.patch_set_number(host.urid(SFIZZ2__uiActive), 0.0f);
     host.run(128);
     CHECK(!host.output_atom(SFIZZ2__AudioLevels));

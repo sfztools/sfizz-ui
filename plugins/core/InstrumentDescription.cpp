@@ -5,23 +5,14 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "InstrumentDescription.h"
-#include "sfizz.hpp"
+#include <sfizz_message.h>
 #include <absl/strings/ascii.h>
 #include <absl/strings/numbers.h>
-#include <absl/strings/str_cat.h>
 #include <absl/strings/string_view.h>
 #include <algorithm>
-#include <memory>
 #include <iostream>
 #include <cstring>
 #include <cstdint>
-
-template <class... Args>
-static void bufferedStrCat(std::string* buffer, const Args&... args)
-{
-    buffer->clear();
-    absl::StrAppend(buffer, args...);
-}
 
 /**
  * Simple matcher for message handling in O(N)
@@ -52,95 +43,6 @@ static bool matchOSC(const char* pattern, const char* path, unsigned* indices)
     }
 
     return !std::strcmp(path, pattern);
-}
-
-std::string getDescriptionBlob(sfizz_synth_t* handle)
-{
-    std::string blob;
-    blob.reserve(128 * 1024);
-
-    std::vector<char> msgbuf;
-    msgbuf.resize(1024);
-
-    std::string pathbuf;
-    pathbuf.reserve(256);
-
-    struct ClientData {
-        sfz::Sfizz* synth = nullptr;
-        sfz::Client* client = nullptr;
-        std::string* blob = nullptr;
-        std::vector<char>* msgbuf = nullptr;
-        std::string* pathbuf = nullptr;
-    };
-
-    sfz::Sfizz synth(handle);
-    ClientData cdata;
-    sfz::ClientPtr client = synth.createClient(&cdata);
-    cdata.synth = &synth;
-    cdata.client = client.get();
-    cdata.blob = &blob;
-    cdata.msgbuf = &msgbuf;
-    cdata.pathbuf = &pathbuf;
-
-    synth.setReceiveCallback(*client, [](void* data, int, const char* path, const char* sig, const sfizz_arg_t* args) {
-        ClientData& cdata = *reinterpret_cast<ClientData*>(data);
-        unsigned indices[8];
-
-        ///
-        uint32_t msglen = sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        if (msglen > cdata.msgbuf->size()) {
-            cdata.msgbuf->resize(msglen);
-            sfizz_prepare_message(cdata.msgbuf->data(), cdata.msgbuf->size(), path, sig, args);
-        }
-        cdata.blob->append(cdata.msgbuf->data(), msglen);
-
-        ///
-        if (matchOSC("/key/slots", path, indices) && !strcmp(sig, "b")) {
-            ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
-            for (unsigned key = 0; key < 128 && key < bits.bit_size(); ++key) {
-                if (bits.test(key)) {
-                    bufferedStrCat(cdata.pathbuf, "/key", key, "/label");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                }
-            }
-        } else if (matchOSC("/sw/last/slots", path, indices) && !strcmp(sig, "b")) {
-            ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
-            for (unsigned key = 0; key < 128 && key < bits.bit_size(); ++key) {
-                if (bits.test(key)) {
-                    bufferedStrCat(cdata.pathbuf, "/sw/last/", key, "/label");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                }
-            }
-        } else if (matchOSC("/cc/slots", path, indices) && !strcmp(sig, "b")) {
-            ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
-            for (unsigned cc = 0; cc < sfz::config::numCCs && cc < bits.bit_size(); ++cc) {
-                if (bits.test(cc)) {
-                    bufferedStrCat(cdata.pathbuf, "/cc", cc, "/label");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                    bufferedStrCat(cdata.pathbuf, "/cc", cc, "/default");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                    bufferedStrCat(cdata.pathbuf, "/cc", cc, "/value");
-                    cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
-                }
-            }
-        }
-    });
-
-    synth.sendMessage(*client, 0, "/num_regions", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_groups", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_masters", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_curves", "", nullptr);
-    synth.sendMessage(*client, 0, "/num_samples", "", nullptr);
-    synth.sendMessage(*client, 0, "/root_path", "", nullptr);
-    synth.sendMessage(*client, 0, "/image", "", nullptr);
-    synth.sendMessage(*client, 0, "/image_controls", "", nullptr);
-    synth.sendMessage(*client, 0, "/key/slots", "", nullptr);
-    synth.sendMessage(*client, 0, "/sw/last/slots", "", nullptr);
-    synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
-    synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
-
-    blob.shrink_to_fit();
-    return blob;
 }
 
 InstrumentDescription parseDescriptionBlob(absl::string_view blob)

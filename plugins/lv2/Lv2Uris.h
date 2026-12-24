@@ -17,9 +17,9 @@
 
 namespace sfizz2 {
 
-/// Numbers which the host gives to the URIs in the events and options
+/// Numbers which the host gives to the URIs, for the plugin and its UI
 struct Uris {
-    LV2_URID atomBlank, atomBool, atomDouble, atomFloat, atomInt, atomLong, atomObject, atomPath, atomString, atomUrid;
+    LV2_URID atomBlank, atomBool, atomDouble, atomEventTransfer, atomFloat, atomInt, atomLong, atomObject, atomPath, atomString, atomUrid;
     LV2_URID maxBlockLength, sampleRate;
     LV2_URID midiEvent;
     LV2_URID patchGet, patchSet, patchProperty, patchValue;
@@ -33,6 +33,7 @@ struct Uris {
         atomBlank = map(LV2_ATOM__Blank);
         atomBool = map(LV2_ATOM__Bool);
         atomDouble = map(LV2_ATOM__Double);
+        atomEventTransfer = map(LV2_ATOM__eventTransfer);
         atomFloat = map(LV2_ATOM__Float);
         atomInt = map(LV2_ATOM__Int);
         atomLong = map(LV2_ATOM__Long);

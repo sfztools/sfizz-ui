@@ -123,7 +123,8 @@ hmi:WidgetControl a lv2:Feature .
   lv2:port [
     a lv2:InputPort, atom:AtomPort ;
     atom:bufferType atom:Sequence ;
-    atom:supports patch:Message, midi:MidiEvent, time:Position, <@SFIZZ2_URI@#OSCBlob> ;
+    atom:supports patch:Message, midi:MidiEvent, time:Position, <@SFIZZ2_URI@#OSCBlob>,
+                  <@SFIZZ2_URI@#ControllerValue> ;
     lv2:designation lv2:control ;
     lv2:index 0 ;
     lv2:symbol "control" ;
@@ -421,7 +422,8 @@ hmi:WidgetControl a lv2:Feature .
   lv2:port [
     a lv2:InputPort, atom:AtomPort ;
     atom:bufferType atom:Sequence ;
-    atom:supports patch:Message, midi:MidiEvent, time:Position, <@SFIZZ2_URI@#OSCBlob> ;
+    atom:supports patch:Message, midi:MidiEvent, time:Position, <@SFIZZ2_URI@#OSCBlob>,
+                  <@SFIZZ2_URI@#ControllerValue> ;
     lv2:designation lv2:control ;
     lv2:index 0 ;
     lv2:symbol "control" ;

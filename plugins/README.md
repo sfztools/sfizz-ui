@@ -16,7 +16,9 @@ host  <->  ClapPlugin or Lv2Plugin  <->  Core        (core/Core.h, calls back co
            ClapPlugin or Lv2Ui      <->  Editor      (ui/Editor.h, calls back ui/EditorHost.h)
 ```
 
-The core and the UI don't know which format they are in, nor each other. In
+The core and the UI don't know which format they are in, nor each other: they
+only share the types of `sfizz2::model` (`core/Types.h` and
+`core/InstrumentDescription.h`), and the UI is built without the synth. In
 CLAP, `ClapPlugin` is between them. In LV2, `Lv2Plugin` and `Lv2Ui` only exchange
 messages through the host (see `lv2/Lv2Ids.h`).
 

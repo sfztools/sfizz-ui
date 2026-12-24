@@ -47,7 +47,11 @@ fs::path getUserDataDirectory()
     if (const char* home = std::getenv("HOME"))
         folder = fs::path(home) / "Library" / "Application Support";
 #else
-    folder = getXdgConfigHome();
+    try {
+        folder = getXdgConfigHome();
+    } catch (const std::runtime_error&) {
+        // no home directory
+    }
 #endif
     return folder.is_absolute() ? folder / "SFZTools" / "sfizz" : fs::path();
 }
