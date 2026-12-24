@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include "KeyboardLayout.h"
 #include "Widgets.h"
 
 namespace sfizz2 {
@@ -191,9 +192,7 @@ protected:
     void hoverMoved(Point point) override;
 
 private:
-    float whiteWidth() const;
-    float keyLeft(int key) const;
-    float slotLeft(int key) const;
+    KeyboardLayout keyLayout() const;
     int keyAt(Point point) const;
     float keysTop() const;
     void updateRanges();

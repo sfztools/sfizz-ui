@@ -24,7 +24,8 @@ device, so it is skipped on Windows, and where there is no MIDI.
 `scripts/check-standalone.sh` opens the window.
 
 `key_map` checks what the core tells the UI about the samples on the keyboard: their
-keys, velocity layers and round robins.
+keys, velocity layers and round robins. `keyboard_layout` checks that the keys are
+drawn with even gaps, at all the zooms.
 
 ## Saved sessions
 
