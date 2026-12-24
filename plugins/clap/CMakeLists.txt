@@ -41,7 +41,7 @@ target_link_libraries(sfizz2_clap_core
         clap
     PRIVATE
         plugins::version
-        sfizz2::platform
+        sfizz2::desktop
         sfizz2::ui
 )
 target_compile_definitions(sfizz2_clap_core PRIVATE

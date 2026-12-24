@@ -33,7 +33,7 @@ target_link_libraries(sfizz2_ui
     PRIVATE
         plugins::version
         pugixml::pugixml
-        sfizz2::platform
+        sfizz2::desktop
         sfizz2_resources
         visage
 )

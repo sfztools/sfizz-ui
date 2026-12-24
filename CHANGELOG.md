@@ -43,6 +43,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 ### Fixed
 
 - The Enter key of the numeric keypad applies a typed value, as the main one (#146).
+- The LV2 plugin looks for the missing files of a session in the SFZ folders, as
+  the other plugins do (#16).
 
 ### Removed
 
