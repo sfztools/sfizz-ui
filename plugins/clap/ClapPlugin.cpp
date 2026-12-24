@@ -412,7 +412,7 @@ bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcep
     if (parameter.kind == Kind::Controller) {
         const auto instrument = core_->description();
         const auto cc = static_cast<size_t>(parameter.target);
-        const float value = instrument->ccUsed.test(cc) ? instrument->ccDefault[cc] : Core::unusedDefault(parameter.target);
+        const float value = instrument->ccUsed.test(cc) ? instrument->ccDefault[cc] : unusedControllerDefault(parameter.target);
         fallback = std::clamp<double>(value, parameter.min, parameter.max);
     }
     info->default_value = hostValue(parameter, fallback);
@@ -459,6 +459,15 @@ bool ClapPlugin::paramsTextToValue(clap_id id, const char* text, double* value) 
     }
     *value = hostValue(*parameter, std::clamp(plain, parameter->min, parameter->max));
     return true;
+}
+
+const Parameter* ClapPlugin::parameterOf(ParamId param) const
+{
+    if (isController(param))
+        return findParameter(parameters_, kFirstControllerId + static_cast<clap_id>(controllerOf(param)));
+    const auto it = std::find_if(parameters_.begin(), parameters_.end(),
+        [param](const Parameter& parameter) { return parameter.kind == Kind::Control && parameter.target == param; });
+    return it != parameters_.end() ? &*it : nullptr;
 }
 
 void ClapPlugin::setParameter(int delay, const Parameter& parameter, double value)
@@ -701,261 +710,6 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t kind, const char* location, con
     if (_host.canUsePresetLoad())
         _host.presetLoadLoaded(kind, location, loadKey);
     return true;
-}
-
-// --- Window
-
-namespace {
-#if defined(_WIN32)
-    constexpr const char* kWindowApi = CLAP_WINDOW_API_WIN32;
-#elif defined(__APPLE__)
-    constexpr const char* kWindowApi = CLAP_WINDOW_API_COCOA;
-#else
-    constexpr const char* kWindowApi = CLAP_WINDOW_API_X11;
-#endif
-} // namespace
-
-bool ClapPlugin::guiIsApiSupported(const char* api, bool isFloating) noexcept
-{
-    return !isFloating && !std::strcmp(api, kWindowApi) && Editor::supported();
-}
-
-bool ClapPlugin::guiGetPreferredApi(const char** api, bool* isFloating) noexcept
-{
-    *api = kWindowApi;
-    *isFloating = false;
-    return Editor::supported();
-}
-
-bool ClapPlugin::guiCreate(const char* api, bool isFloating) noexcept
-{
-    if (!guiIsApiSupported(api, isFloating))
-        return false;
-    editor_ = std::make_unique<Editor>(static_cast<EditorHost&>(*this), editorState_);
-    editor_->onResizeRequest = [this] {
-        return !_host.canUseGui() || _host.guiRequestResize(editor_->width(), editor_->height());
-    };
-    uiActive_ = true;
-    return true;
-}
-
-void ClapPlugin::guiDestroy() noexcept
-{
-    uiActive_ = false;
-#ifdef __linux__
-    if (editorFd_ >= 0)
-        _host.posixFdSupportUnregister(editorFd_);
-    if (editorTimer_ != CLAP_INVALID_ID)
-        _host.timerSupportUnregister(editorTimer_);
-    editorFd_ = -1;
-    editorTimer_ = CLAP_INVALID_ID;
-#endif
-    editor_.reset();
-}
-
-bool ClapPlugin::guiSetParent(const clap_window* window) noexcept
-{
-    if (!editor_ || !editor_->attach(window->ptr))
-        return false;
-#ifdef __linux__
-    const int fd = editor_->fileDescriptor();
-    if (fd >= 0 && _host.canUsePosixFdSupport() && _host.posixFdSupportRegister(fd, CLAP_POSIX_FD_READ | CLAP_POSIX_FD_ERROR))
-        editorFd_ = fd;
-    else if (!_host.canUseTimerSupport() || !_host.timerSupportRegister(16, &editorTimer_))
-        return false;
-#endif
-    return true;
-}
-
-bool ClapPlugin::guiGetResizeHints(clap_gui_resize_hints_t* hints) noexcept
-{
-    *hints = {};
-    hints->can_resize_horizontally = true;
-    hints->can_resize_vertically = true;
-    return true;
-}
-
-bool ClapPlugin::guiAdjustSize(uint32_t* width, uint32_t* height) noexcept
-{
-    if (editor_)
-        editor_->adjustSize(*width, *height);
-    return editor_ != nullptr;
-}
-
-bool ClapPlugin::guiSetSize(uint32_t width, uint32_t height) noexcept
-{
-    if (editor_)
-        editor_->setSize(width, height);
-    return editor_ != nullptr;
-}
-
-bool ClapPlugin::guiGetSize(uint32_t* width, uint32_t* height) noexcept
-{
-    if (!editor_)
-        return false;
-    *width = editor_->width();
-    *height = editor_->height();
-    return true;
-}
-
-#ifdef __linux__
-void ClapPlugin::onPosixFd(int, clap_posix_fd_flags_t) noexcept
-{
-    if (editor_)
-        editor_->processEvents();
-}
-
-void ClapPlugin::onTimer(clap_id) noexcept
-{
-    if (editor_)
-        editor_->processEvents();
-}
-#endif
-
-// --- Host of the UI
-
-const Parameter* ClapPlugin::parameterOf(ParamId param) const
-{
-    if (isController(param))
-        return findParameter(parameters_, kFirstControllerId + static_cast<clap_id>(controllerOf(param)));
-    const auto it = std::find_if(parameters_.begin(), parameters_.end(),
-        [param](const Parameter& parameter) { return parameter.kind == Kind::Control && parameter.target == param; });
-    return it != parameters_.end() ? &*it : nullptr;
-}
-
-float ClapPlugin::value(ParamId param)
-{
-    if (isController(param))
-        return core_->controllerValue(controllerOf(param));
-    const Parameter* parameter = parameterOf(param);
-    return parameter ? values_[indexOf(*parameter)].load(std::memory_order_relaxed) : 0.0f;
-}
-
-void ClapPlugin::beginEdit(ParamId param)
-{
-    sendUiEvent({ UiEvent::Begin, parameterOf(param), 0, 0.0f });
-}
-
-void ClapPlugin::setValue(ParamId param, float value)
-{
-    const Parameter* parameter = parameterOf(param);
-    if (parameter)
-        value = std::clamp(value, static_cast<float>(parameter->min), static_cast<float>(parameter->max));
-    if (parameter && parameter->kind != Kind::Controller)
-        values_[indexOf(*parameter)].store(value, std::memory_order_relaxed);
-    sendUiEvent({ UiEvent::Value, parameter, 0, value });
-}
-
-void ClapPlugin::endEdit(ParamId param)
-{
-    sendUiEvent({ UiEvent::End, parameterOf(param), 0, 0.0f });
-}
-
-void ClapPlugin::note(int key, float velocity)
-{
-    sendUiEvent({ UiEvent::Note, nullptr, key, velocity });
-}
-
-std::string ClapPlugin::file(FileKind kind)
-{
-    WantedFile& wanted = wantedFiles_[enumIndex(kind)];
-    wanted.active = wanted.active && wanted.loadSerial == core_->loadSerial();
-    return wanted.active ? wanted.path : core_->file(kind).path;
-}
-
-void ClapPlugin::setFile(FileKind kind, const std::string& path)
-{
-    wantedFiles_[enumIndex(kind)] = { path, true, core_->loadSerial() };
-    {
-        std::lock_guard<std::mutex> lock(uiMutex_);
-        uiFiles_[enumIndex(kind)] = path;
-        uiFileSet_[enumIndex(kind)] = true;
-    }
-    requestUiFlush();
-}
-
-bool ClapPlugin::fileFailed(FileKind kind)
-{
-    file(kind); // forgets the wanted file once it is loaded
-    return !wantedFiles_[enumIndex(kind)].active && ((core_->failedFiles() >> enumIndex(kind)) & 1);
-}
-
-void ClapPlugin::levels(float* levels)
-{
-    for (int c = 0; c < 2 * numOutputs_; ++c)
-        levels[c] = levels_[c].load(std::memory_order_relaxed);
-}
-
-void ClapPlugin::sendUiEvent(const UiEvent& event)
-{
-    {
-        std::lock_guard<std::mutex> lock(uiMutex_);
-        uiEvents_.push_back(event);
-    }
-    requestUiFlush();
-}
-
-void ClapPlugin::requestUiFlush()
-{
-    if (_host.canUseParams())
-        _host.paramsRequestFlush();
-    else
-        _host.requestProcess();
-}
-
-// In the same threads as `paramsFlush`
-void ClapPlugin::handleUiEvents(const clap_output_events* out)
-{
-    if (!takeUiEvents())
-        return;
-    for (const UiEvent& event : uiEventsTaken_) {
-        if (event.type == UiEvent::Note) {
-            if (event.value > 0.0f)
-                core_->noteOn(0, event.key, event.value);
-            else
-                core_->noteOff(0, event.key, 0.0f);
-        } else if (event.parameter) {
-            if (event.type == UiEvent::Value)
-                setParameter(0, *event.parameter, event.value);
-            tellHost(event, out);
-        }
-    }
-    uiEventsTaken_.clear();
-}
-
-// Moves the events to `uiEventsTaken_`, and requests the files
-bool ClapPlugin::takeUiEvents()
-{
-    std::unique_lock<std::mutex> lock(uiMutex_, std::try_to_lock);
-    if (!lock)
-        return false;
-    uiEventsTaken_.swap(uiEvents_);
-    for (FileKind kind : kAllFiles) {
-        const auto index = enumIndex(kind);
-        if (uiFileSet_[index])
-            core_->requestFile(kind, uiFiles_[index].c_str(), uiFiles_[index].size());
-        uiFileSet_[index] = false;
-    }
-    return true;
-}
-
-// So that the host records what the user does to a parameter
-void ClapPlugin::tellHost(const UiEvent& event, const clap_output_events* out) const
-{
-    if (event.type == UiEvent::Value) {
-        clap_event_param_value change {};
-        change.header = { sizeof(change), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 };
-        change.param_id = event.parameter->id;
-        change.note_id = change.port_index = change.channel = change.key = -1;
-        change.value = hostValue(*event.parameter, event.value);
-        out->try_push(out, &change.header);
-        return;
-    }
-    clap_event_param_gesture gesture {};
-    const auto type = static_cast<uint16_t>(event.type == UiEvent::Begin ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END);
-    gesture.header = { sizeof(gesture), 0, CLAP_CORE_EVENT_SPACE_ID, type, 0 };
-    gesture.param_id = event.parameter->id;
-    out->try_push(out, &gesture.header);
 }
 
 } // namespace sfizz2

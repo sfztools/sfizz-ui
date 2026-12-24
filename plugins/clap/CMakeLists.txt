@@ -18,6 +18,7 @@ endif()
 add_library(sfizz2_clap_core STATIC EXCLUDE_FROM_ALL
     ClapPlugin.cpp
     ClapPlugin.h
+    ClapPluginUi.cpp
     Factory.cpp
     Format.h
     Ids.h
@@ -27,6 +28,7 @@ add_library(sfizz2_clap_core STATIC EXCLUDE_FROM_ALL
     PresetDiscovery.h
     Session.cpp
     Session.h
+    UiQueue.h
     Worker.h
 )
 target_include_directories(sfizz2_clap_core SYSTEM PRIVATE

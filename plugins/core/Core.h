@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include "ControllerValues.h"
 #include "Host.h"
 #include "InstrumentDescription.h"
 #include "RMSFollower.h"
@@ -15,6 +16,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -26,7 +28,8 @@ namespace sfizz2 {
 /**
  * @brief The sampler behind all the plugin formats
  *
- * Functions are grouped by the threads which may call them.
+ * Functions are grouped by the threads which may call them. Those of the audio
+ * thread are in Core.cpp, and those which load files in CoreLoading.cpp.
  *
  * The synth is used by the audio thread, and by other threads which load files
  * or change settings. `synthMutex_` protects it. The audio thread never waits
@@ -116,7 +119,7 @@ public:
     bool takeNoteNamesChanged() { return take(noteNamesChanged_); }
     bool takeDescriptionChanged() { return take(descriptionChanged_); }
     /// Next controller whose value changed otherwise than by an event, or -1.
-    int takeControllerChanged();
+    int takeControllerChanged() { return controllers_.takeChanged(); }
 
     /**
      * @brief Copy a part of the description of the instrument, in OSC format
@@ -128,9 +131,9 @@ public:
     uint32_t readDescriptionBlob(uint32_t offset, void* data, uint32_t size, uint32_t& serial, uint32_t& total) const;
 
     void notifyFile(FileKind kind) { files_[enumIndex(kind)].changed = true; }
-    void notifyController(int cc);
+    void notifyController(int cc) { controllers_.notify(cc); }
     /// Notify all those which the instrument uses
-    void notifyControllers();
+    void notifyControllers() { controllers_.notifyUsed(); }
 
     /**
      * @brief Call a function with the path of a file, if this can be done
@@ -147,7 +150,7 @@ public:
 
     // --- Any thread
 
-    float controllerValue(int cc) const { return ccValues_[cc].load(std::memory_order_relaxed); }
+    float controllerValue(int cc) const { return controllers_.get(cc); }
 
     struct Counts {
         std::atomic<int> curves { 0 }, masters { 0 }, groups { 0 }, regions { 0 }, samples { 0 };
@@ -207,13 +210,6 @@ public:
 
     std::string noteNames() const;
     std::shared_ptr<const InstrumentDescription> description() const;
-    /**
-     * @brief Default value of a controller which the instrument does not use.
-     *
-     * The synth has the expression at its maximum. Whether it is used depends on
-     * the legacy levels, which must not change its value.
-     */
-    static constexpr float unusedDefault(int cc) { return cc == 11 ? 1.0f : 0.0f; }
 
 private:
     static bool take(std::atomic<bool>& flag)
@@ -221,8 +217,25 @@ private:
         return flag.load(std::memory_order_relaxed) && flag.exchange(false, std::memory_order_acq_rel);
     }
 
-    struct WorkHeader;
-    struct FileRequest;
+    /// What the audio thread sends to `work`
+    struct WorkHeader {
+        enum Type : uint32_t {
+            LoadFile, // followed by the path
+            ApplyControl,
+            CheckFiles,
+            NumTypes,
+        } type;
+        uint32_t target; // the file or the control
+    };
+    /// Only the used part of the path is sent: some hosts have small ring
+    /// buffers, such as 4096 bytes in jalv.
+    struct FileRequest {
+        WorkHeader header;
+        char path[kMaxPathSize];
+
+        uint32_t size() const { return static_cast<uint32_t>(sizeof(header) + std::strlen(path) + 1); }
+    };
+
     struct DeferredEvent {
         enum { Midi,
             Controller,
@@ -300,10 +313,7 @@ private:
     // Those of a session whose instrument could not be loaded, to save them again
     std::vector<std::pair<int, float>> missingControllers_;
 
-    std::atomic<float> ccValues_[kNumCCs];
-    std::atomic<float> ccDefaults_[kNumCCs];
-    std::atomic<uint64_t> ccUsed_[(kNumCCs + 63) / 64]; // one bit per controller
-    std::atomic<uint64_t> ccChanged_[(kNumCCs + 63) / 64];
+    ControllerValues controllers_;
     std::atomic<int> lastKeyswitch_ { -1 };
     std::atomic<uint64_t> keysDown_[2] {};
     Counts counts_;

@@ -10,11 +10,11 @@
 #include "Format.h"
 #include "Parameters.h"
 #include "Session.h"
+#include "UiQueue.h"
 #include "Worker.h"
 #include <clap/helpers/plugin.hh>
 #include <atomic>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -25,6 +25,8 @@ using ClapPluginBase = clap::helpers::Plugin<clap::helpers::MisbehaviourHandler:
 /**
  * @brief The CLAP plugin, from which clap-wrapper also makes those in the VST3
  *        and AU formats
+ *
+ * What concerns the UI is in ClapPluginUi.cpp, and the rest in ClapPlugin.cpp.
  */
 class ClapPlugin final : public ClapPluginBase, private Host, private EditorHost {
 public:
@@ -131,23 +133,10 @@ private:
     void storeValues(Session& session) const;
     void setParameter(int delay, const Parameter& parameter, double value);
 
-    /// What the user does in the UI, for the audio thread
-    struct UiEvent {
-        enum Type {
-            Begin,
-            Value,
-            End,
-            Note,
-        } type;
-        const Parameter* parameter; // or null
-        int key;
-        float value;
-    };
     const Parameter* parameterOf(ParamId param) const;
     void sendUiEvent(const UiEvent& event);
     void requestUiFlush();
     void handleUiEvents(const clap_output_events* out);
-    bool takeUiEvents();
     void tellHost(const UiEvent& event, const clap_output_events* out) const;
 
     void beginCycle(bool offline);
@@ -181,20 +170,7 @@ private:
     std::unique_ptr<Core> core_;
     std::unique_ptr<Worker> worker_; // after the core, which it uses
 
-    // The audio thread tries again later if it can't take it at once
-    std::mutex uiMutex_;
-    std::vector<UiEvent> uiEvents_;
-    std::string uiFiles_[kNumFiles]; // to load
-    bool uiFileSet_[kNumFiles] {};
-    // What the UI shows until the file is loaded. Main thread.
-    struct WantedFile {
-        std::string path;
-        bool active = false;
-        uint32_t loadSerial = 0;
-    };
-    WantedFile wantedFiles_[kNumFiles];
-    std::vector<UiEvent> uiEventsTaken_; // audio thread
-
+    UiQueue uiQueue_;
     std::atomic<bool> uiActive_ { false };
     std::atomic<int> voices_ { 0 };
     std::atomic<float> levels_[kMaxChannels] {};

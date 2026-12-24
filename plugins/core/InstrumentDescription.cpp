@@ -33,7 +33,7 @@ static bool matchOSC(const char* pattern, const char* path, unsigned* indices)
 {
     unsigned nthIndex = 0;
 
-    while (const char *endp = std::strchr(pattern, '&')) {
+    while (const char* endp = std::strchr(pattern, '&')) {
         size_t length = endp - pattern;
         if (std::strncmp(pattern, path, length))
             return false;
@@ -103,8 +103,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
                     cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
                 }
             }
-        }
-        else if (matchOSC("/sw/last/slots", path, indices) && !strcmp(sig, "b")) {
+        } else if (matchOSC("/sw/last/slots", path, indices) && !strcmp(sig, "b")) {
             ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
             for (unsigned key = 0; key < 128 && key < bits.bit_size(); ++key) {
                 if (bits.test(key)) {
@@ -112,8 +111,7 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
                     cdata.synth->sendMessage(*cdata.client, 0, cdata.pathbuf->c_str(), "", nullptr);
                 }
             }
-        }
-        else if (matchOSC("/cc/slots", path, indices) && !strcmp(sig, "b")) {
+        } else if (matchOSC("/cc/slots", path, indices) && !strcmp(sig, "b")) {
             ConstBitSpan bits(args[0].b->data, 8 * args[0].b->size);
             for (unsigned cc = 0; cc < sfz::config::numCCs && cc < bits.bit_size(); ++cc) {
                 if (bits.test(cc)) {
@@ -162,16 +160,14 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
         unsigned indices[8];
 
         ///
-        auto copyArgToBitSpan = [](const sfizz_arg_t& arg, BitSpan bits)
-        {
+        auto copyArgToBitSpan = [](const sfizz_arg_t& arg, BitSpan bits) {
             size_t size = std::min<size_t>(bits.byte_size(), arg.b->size);
             memcpy(bits.data(), arg.b->data, size);
         };
 
         // Counts are 32 or 64-bit integers, depending on the version of the library
         auto isCount = [](const char* sig) { return !strcmp(sig, "i") || !strcmp(sig, "h"); };
-        auto toCount = [](const char* sig, const sfizz_arg_t& arg)
-        {
+        auto toCount = [](const char* sig, const sfizz_arg_t& arg) {
             return static_cast<uint32_t>(sig[0] == 'h' ? arg.h : arg.i);
         };
 

@@ -1,7 +1,9 @@
 # What all the plugin formats share
 add_library(sfizz2_core STATIC EXCLUDE_FROM_ALL
+    ControllerValues.h
     Core.cpp
     Core.h
+    CoreLoading.cpp
     Host.h
     InstrumentDescription.cpp
     InstrumentDescription.h
