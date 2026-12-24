@@ -58,7 +58,7 @@ void ModHmi::updateSlot(uint32_t port, const HmiStatus& status)
     }
 }
 
-void ModHmi::update(const HmiStatus& status, uint32_t loadSerial, const std::array<Core::FileStatus, kNumFiles>& files)
+void ModHmi::update(const HmiStatus& status, uint32_t loadSerial, const std::array<FileStatus, kNumFiles>& files)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     MOD_HMI_Addressing anyAddressing = nullptr;

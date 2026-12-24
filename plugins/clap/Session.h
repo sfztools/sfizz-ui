@@ -5,7 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
-#include "../core/Core.h"
+#include "../core/Types.h"
 #include <string>
 
 namespace sfizz2 {

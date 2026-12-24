@@ -6,7 +6,7 @@
 
 #include "../core/InstrumentDescription.h"
 #include "../ui/Editor.h"
-#include "Lv2Ids.h"
+#include "Lv2Uris.h"
 #include "Ports.h"
 #include <lv2/atom/atom.h>
 #include <lv2/atom/forge.h>
@@ -14,7 +14,6 @@
 #include <lv2/core/lv2.h>
 #include <lv2/core/lv2_util.h>
 #include <lv2/midi/midi.h>
-#include <lv2/patch/patch.h>
 #include <lv2/ui/ui.h>
 #include <lv2/urid/urid.h>
 #include <sfizz_message.h>
@@ -87,6 +86,7 @@ namespace {
         void sendObject(LV2_URID type, F&& writeProperties);
         template <class F>
         void sendProperty(LV2_URID property, F&& writeValue);
+        void sendController(int cc, float value);
         void sendUiActive(bool active);
         void sendGet(LV2_URID property = 0);
         void sendQuery(const char* path);
@@ -101,13 +101,10 @@ namespace {
         const Features features_;
         const LV2UI_Write_Function write_;
         const LV2UI_Controller controller_;
+        const Uris uris_;
         const Properties properties_;
         std::unordered_map<LV2_URID, int> controllerOfProperty_;
         LV2_Atom_Forge forge_;
-        struct {
-            LV2_URID eventTransfer, midiEvent, patchGet, patchSet, patchProperty, patchValue;
-            LV2_URID uiActive, oscBlob, audioLevels, keysDown, filesFailed, controllerValue, descriptionPart;
-        } uris_;
         int portOfControl_[kNumControls];
 
         float controls_[kNumControls];
@@ -136,22 +133,9 @@ namespace {
         , features_(features)
         , write_(write)
         , controller_(controller)
+        , uris_(features.map)
         , properties_(features.map, variant.sfizz1)
     {
-        const auto map = [&](const char* uri) { return features.map->map(features.map->handle, uri); };
-        uris_.eventTransfer = map(LV2_ATOM__eventTransfer);
-        uris_.midiEvent = map(LV2_MIDI__MidiEvent);
-        uris_.patchGet = map(LV2_PATCH__Get);
-        uris_.patchSet = map(LV2_PATCH__Set);
-        uris_.patchProperty = map(LV2_PATCH__property);
-        uris_.patchValue = map(LV2_PATCH__value);
-        uris_.uiActive = map(SFIZZ2__uiActive);
-        uris_.oscBlob = map(SFIZZ2__OSCBlob);
-        uris_.audioLevels = map(SFIZZ2__AudioLevels);
-        uris_.keysDown = map(SFIZZ2__KeysDown);
-        uris_.filesFailed = map(SFIZZ2__FilesFailed);
-        uris_.controllerValue = map(SFIZZ2__ControllerValue);
-        uris_.descriptionPart = map(SFIZZ2__DescriptionPart);
         lv2_atom_forge_init(&forge_, features.map);
 
         for (int cc = 0; cc < kNumCCs; ++cc)
@@ -216,8 +200,7 @@ namespace {
     {
         if (isController(param)) {
             controllers_[controllerOf(param)] = value;
-            sendProperty(properties_.controllers[static_cast<size_t>(controllerOf(param))],
-                [&] { lv2_atom_forge_float(&forge_, value); });
+            sendController(controllerOf(param), value);
             return;
         }
         const int port = portOf(static_cast<Control>(param));
@@ -255,7 +238,7 @@ namespace {
         message.data[0] = on ? LV2_MIDI_MSG_NOTE_ON : LV2_MIDI_MSG_NOTE_OFF;
         message.data[1] = static_cast<uint8_t>(key);
         message.data[2] = on ? static_cast<uint8_t>(std::clamp(velocity * 127.0f, 1.0f, 127.0f)) : 0;
-        write_(controller_, kEventsIn, sizeof(LV2_Atom) + sizeof(message.data), uris_.eventTransfer, &message);
+        write_(controller_, kEventsIn, sizeof(LV2_Atom) + sizeof(message.data), uris_.atomEventTransfer, &message);
     }
 
     template <class F>
@@ -268,7 +251,7 @@ namespace {
         writeProperties();
         lv2_atom_forge_pop(&forge_, &frame);
         const auto* atom = reinterpret_cast<const LV2_Atom*>(buffer);
-        write_(controller_, kEventsIn, lv2_atom_total_size(atom), uris_.eventTransfer, atom);
+        write_(controller_, kEventsIn, lv2_atom_total_size(atom), uris_.atomEventTransfer, atom);
     }
 
     template <class F>
@@ -280,6 +263,19 @@ namespace {
             lv2_atom_forge_key(&forge_, uris_.patchValue);
             writeValue();
         });
+    }
+
+    void Ui::sendController(int cc, float value)
+    {
+        if (cc >= kFirstControllerProperty) {
+            sendProperty(properties_.controllers[cc], [&] { lv2_atom_forge_float(&forge_, value); });
+            return;
+        }
+        struct {
+            LV2_Atom atom;
+            ControllerValue data;
+        } message { { sizeof(ControllerValue), uris_.controllerValue }, { cc, value } };
+        write_(controller_, kEventsIn, sizeof(message), uris_.atomEventTransfer, &message);
     }
 
     void Ui::sendUiActive(bool active)
@@ -308,7 +304,7 @@ namespace {
             return;
         const LV2_Atom header { size, uris_.oscBlob };
         std::memcpy(buffer, &header, sizeof(header));
-        write_(controller_, kEventsIn, static_cast<uint32_t>(sizeof(header)) + size, uris_.eventTransfer, buffer);
+        write_(controller_, kEventsIn, static_cast<uint32_t>(sizeof(header)) + size, uris_.atomEventTransfer, buffer);
     }
 
     // --- From the plugin
@@ -326,7 +322,7 @@ namespace {
                 controls_[static_cast<size_t>(info.control)] = info.decode(value);
             else if (info.role == Port::ActiveVoices)
                 voices_ = static_cast<int>(value);
-        } else if (format == uris_.eventTransfer && size >= sizeof(LV2_Atom)) {
+        } else if (format == uris_.atomEventTransfer && size >= sizeof(LV2_Atom)) {
             const auto& atom = *static_cast<const LV2_Atom*>(data);
             if (atom.size <= size - sizeof(LV2_Atom))
                 receive(atom);

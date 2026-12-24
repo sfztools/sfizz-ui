@@ -102,6 +102,7 @@ public:
     /// Load a file later, or the default if empty. The last request wins.
     void requestFile(FileKind kind, const char* path, size_t length);
 
+    float sampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
     uint32_t maxBlockSize() const { return maxBlockSize_; }
     int activeVoices() const { return activeVoices_; }
 
@@ -201,10 +202,6 @@ public:
      */
     void setState(const State& state, const Settings* settings = nullptr);
 
-    struct FileStatus {
-        std::string path;
-        bool failed = false;
-    };
     std::array<FileStatus, kNumFiles> files() const;
     FileStatus file(FileKind kind) const;
 
@@ -279,8 +276,8 @@ private:
     Host& host_;
     const Options options_;
     const int channels_;
-    float sampleRate_;
-    uint32_t maxBlockSize_;
+    std::atomic<float> sampleRate_;
+    std::atomic<uint32_t> maxBlockSize_;
 
     sfizz_synth_t* synth_ = nullptr;
     sfizz_client_t* client_ = nullptr;

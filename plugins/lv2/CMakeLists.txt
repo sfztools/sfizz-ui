@@ -10,10 +10,10 @@ set(SFIZZ1_URI "http://sfztools.github.io/sfizz")
 # To be increased with each release, and when the Turtle files change. The minor
 # version is odd during the development.
 set(SFIZZ2_LV2_VERSION_MINOR 1)
-set(SFIZZ2_LV2_VERSION_MICRO 1)
+set(SFIZZ2_LV2_VERSION_MICRO 2)
 # Higher than the last release of sfizz 1, so that hosts prefer this bundle.
 set(SFIZZ1_LV2_VERSION_MINOR 11)
-set(SFIZZ1_LV2_VERSION_MICRO 1)
+set(SFIZZ1_LV2_VERSION_MICRO 2)
 
 set(SFIZZ2_BUNDLE_DIR "${PROJECT_BINARY_DIR}/sfizz.lv2")
 

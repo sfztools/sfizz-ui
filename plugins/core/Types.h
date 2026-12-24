@@ -34,6 +34,11 @@ constexpr FileKind kAllFiles[kNumFiles] = { FileKind::Sfz, FileKind::Scala, File
 /// Such as "SFZ file"
 const char* fileKindName(FileKind kind);
 
+struct FileStatus {
+    std::string path;
+    bool failed = false; // could not be loaded
+};
+
 enum class Control : uint32_t {
     Volume, // dB
     Polyphony, // voices

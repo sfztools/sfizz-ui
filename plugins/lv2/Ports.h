@@ -6,7 +6,7 @@
 
 #pragma once
 #include "Lv2Ids.h"
-#include "../core/Core.h"
+#include "../core/Types.h"
 #include <lv2/urid/urid.h>
 #include <algorithm>
 #include <cmath>

@@ -8,6 +8,7 @@
 // which take time, saving and restoring sessions.
 
 #include "Core.h"
+#include "DescriptionBlob.h"
 #include "sfizz/Buffer.h"
 #include "sfizz/import/sfizz_import.h"
 #include <algorithm>
@@ -403,8 +404,10 @@ void Core::setState(const State& state, const Settings* settings)
     if (state.lastKeyswitch >= 0 && state.lastKeyswitch < 128)
         restoreKeyswitch(state.lastKeyswitch);
     if (settings) {
-        sfizz_send_hd_channel_aftertouch(synth_, 0, std::clamp(settings->aftertouch, 0.0f, 1.0f));
-        sfizz_send_hd_pitch_wheel(synth_, 0, std::clamp(settings->pitchBend, -1.0f, 1.0f));
+        if (std::isfinite(settings->aftertouch))
+            sfizz_send_hd_channel_aftertouch(synth_, 0, std::clamp(settings->aftertouch, 0.0f, 1.0f));
+        if (std::isfinite(settings->pitchBend))
+            sfizz_send_hd_pitch_wheel(synth_, 0, std::clamp(settings->pitchBend, -1.0f, 1.0f));
     }
 
     if (files()[enumIndex(FileKind::Sfz)].failed) {
@@ -413,7 +416,7 @@ void Core::setState(const State& state, const Settings* settings)
     }
 }
 
-std::array<Core::FileStatus, kNumFiles> Core::files() const
+std::array<FileStatus, kNumFiles> Core::files() const
 {
     std::array<FileStatus, kNumFiles> result;
     std::lock_guard<SpinMutex> lock(pathsMutex_);
@@ -422,7 +425,7 @@ std::array<Core::FileStatus, kNumFiles> Core::files() const
     return result;
 }
 
-Core::FileStatus Core::file(FileKind kind) const
+FileStatus Core::file(FileKind kind) const
 {
     std::lock_guard<SpinMutex> lock(pathsMutex_);
     const File& file = files_[enumIndex(kind)];

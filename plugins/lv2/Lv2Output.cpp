@@ -17,64 +17,64 @@ namespace {
 
     constexpr float kLevelsPeriod = 1.0f / 30; // seconds between updates of the UI, at least
 
-} // namespace
-
-// Writes an event entirely, or not at all if it does not fit in the buffer.
-template <class F>
-bool Lv2Plugin::writeEvent(F&& write)
-{
-    if (!forge_.buf || !forge_.stack)
-        return false;
-
-    const uint32_t start = forge_.offset;
-    LV2_Atom_Forge_Frame* const parent = forge_.stack;
-    // Events are padded to 8 bytes. The forge does not tell if this did not fit.
-    if (lv2_atom_forge_frame_time(&forge_, 0) && write() && forge_.offset % 8 == 0)
-        return true;
-
-    // The sequence has grown by what was written
-    lv2_atom_forge_deref(&forge_, parent->ref)->size -= forge_.offset - start;
-    forge_.stack = parent;
-    forge_.offset = start;
-    return false;
-}
-
-template <class F>
-bool Lv2Plugin::writeObject(LV2_URID type, F&& writeProperties)
-{
-    return writeEvent([&] {
-        LV2_Atom_Forge_Frame frame;
-        if (!lv2_atom_forge_object(&forge_, &frame, 0, type))
+    // Writes an event entirely, or not at all if it does not fit in the buffer.
+    template <class F>
+    bool writeEvent(LV2_Atom_Forge& forge, F&& write)
+    {
+        if (!forge.buf || !forge.stack)
             return false;
-        const bool ok = writeProperties();
-        lv2_atom_forge_pop(&forge_, &frame);
-        return ok;
-    });
-}
 
-template <class F>
-bool Lv2Plugin::writeProperty(LV2_URID property, F&& writeValue)
-{
-    return writeObject(uris_.patchSet, [&] {
-        return lv2_atom_forge_key(&forge_, uris_.patchProperty)
-            && lv2_atom_forge_urid(&forge_, property)
-            && lv2_atom_forge_key(&forge_, uris_.patchValue)
-            && writeValue();
-    });
-}
+        const uint32_t start = forge.offset;
+        LV2_Atom_Forge_Frame* const parent = forge.stack;
+        // Events are padded to 8 bytes. The forge does not tell if this did not fit.
+        if (lv2_atom_forge_frame_time(&forge, 0) && write() && forge.offset % 8 == 0)
+            return true;
+
+        // The sequence has grown by what was written
+        lv2_atom_forge_deref(&forge, parent->ref)->size -= forge.offset - start;
+        forge.stack = parent;
+        forge.offset = start;
+        return false;
+    }
+
+    template <class F>
+    bool writeObject(LV2_Atom_Forge& forge, LV2_URID type, F&& writeProperties)
+    {
+        return writeEvent(forge, [&] {
+            LV2_Atom_Forge_Frame frame;
+            if (!lv2_atom_forge_object(&forge, &frame, 0, type))
+                return false;
+            const bool ok = writeProperties();
+            lv2_atom_forge_pop(&forge, &frame);
+            return ok;
+        });
+    }
+
+    template <class F>
+    bool writeProperty(LV2_Atom_Forge& forge, const Uris& uris, LV2_URID property, F&& writeValue)
+    {
+        return writeObject(forge, uris.patchSet, [&] {
+            return lv2_atom_forge_key(&forge, uris.patchProperty)
+                && lv2_atom_forge_urid(&forge, property)
+                && lv2_atom_forge_key(&forge, uris.patchValue)
+                && writeValue();
+        });
+    }
+
+} // namespace
 
 bool Lv2Plugin::writeController(int cc)
 {
     const float value = core_->controllerValue(cc);
     if (cc >= kFirstControllerProperty)
-        return writeProperty(properties_.controllers[cc], [&] { return lv2_atom_forge_float(&forge_, value) != 0; });
+        return writeProperty(forge_, uris_, properties_.controllers[cc], [&] { return lv2_atom_forge_float(&forge_, value) != 0; });
 
     // Hosts don't know the others as properties. Ardour prints a warning for
     // each of them from its audio thread.
     if (!core_->uiActive())
         return true;
     const ControllerValue data { cc, value };
-    return writeEvent([&] {
+    return writeEvent(forge_, [&] {
         return lv2_atom_forge_atom(&forge_, sizeof(data), uris_.controllerValue)
             && lv2_atom_forge_write(&forge_, &data, sizeof(data));
     });
@@ -94,7 +94,7 @@ void Lv2Plugin::writeChanges()
         }
         bool written = false;
         core_->tryWithPath(kAllFiles[k], [&](const char* path) {
-            written = writeProperty(properties_.files[k], [&] {
+            written = writeProperty(forge_, uris_, properties_.files[k], [&] {
                 return lv2_atom_forge_path(&forge_, path, static_cast<uint32_t>(std::strlen(path)));
             });
         });
@@ -104,7 +104,7 @@ void Lv2Plugin::writeChanges()
 
     if (core_->takeStateChanged())
         sendStateChanged_ = true;
-    if (sendStateChanged_ && writeObject(uris_.stateChanged, [] { return true; }))
+    if (sendStateChanged_ && writeObject(forge_, uris_.stateChanged, [] { return true; }))
         sendStateChanged_ = false;
 
     if (core_->takeDescriptionChanged()) {
@@ -116,7 +116,7 @@ void Lv2Plugin::writeChanges()
         const Core::Counts& counts = core_->counts();
         const int size = std::snprintf(text, sizeof(text), "%d regions, %d groups, %d samples",
             counts.regions.load(), counts.groups.load(), counts.samples.load());
-        if (writeProperty(properties_.description, [&] {
+        if (writeProperty(forge_, uris_, properties_.description, [&] {
                 return lv2_atom_forge_string(&forge_, text, static_cast<uint32_t>(size)) != 0;
             }))
             sendDescription_ = false;
@@ -134,27 +134,27 @@ void Lv2Plugin::writeUiStatus(uint32_t frames)
     writeDescriptionPart();
 
     const std::array<uint64_t, 2> keysDown = core_->keysDown();
-    if (keysDown != sentKeysDown_ && writeEvent([&] {
+    if (keysDown != sentKeysDown_ && writeEvent(forge_, [&] {
             return lv2_atom_forge_atom(&forge_, sizeof(keysDown), uris_.keysDown)
                 && lv2_atom_forge_write(&forge_, keysDown.data(), sizeof(keysDown));
         }))
         sentKeysDown_ = keysDown;
 
     const uint32_t filesFailed = core_->failedFiles();
-    if (filesFailed != sentFilesFailed_ && writeEvent([&] {
+    if (filesFailed != sentFilesFailed_ && writeEvent(forge_, [&] {
             return lv2_atom_forge_atom(&forge_, sizeof(filesFailed), uris_.filesFailed)
                 && lv2_atom_forge_write(&forge_, &filesFailed, sizeof(filesFailed));
         }))
         sentFilesFailed_ = filesFailed;
 
     framesSinceLevels_ += std::min(frames, 1u << 30);
-    if (framesSinceLevels_ < kLevelsPeriod * sampleRate_)
+    if (framesSinceLevels_ < kLevelsPeriod * core_->sampleRate())
         return;
     framesSinceLevels_ = 0;
     float levels[2 * kMaxChannels];
     core_->levels(levels);
     core_->takePeaks(levels + variant_.channels);
-    writeEvent([&] {
+    writeEvent(forge_, [&] {
         // `lv2_atom_forge_vector` does not tell when the values don't fit
         const LV2_Atom_Vector_Body vector { sizeof(float), uris_.atomFloat };
         const uint32_t size = 2 * static_cast<uint32_t>(variant_.channels) * sizeof(float);
@@ -185,7 +185,7 @@ void Lv2Plugin::writeDescriptionPart()
         nextPart_ = {};
         return;
     }
-    if (!writeEvent([&] {
+    if (!writeEvent(forge_, [&] {
             if (!lv2_atom_forge_atom(&forge_, sizeof(part) + size, uris_.descriptionPart)
                 || !lv2_atom_forge_raw(&forge_, &part, sizeof(part))
                 || !lv2_atom_forge_raw(&forge_, data, size))
@@ -201,7 +201,7 @@ void Lv2Plugin::writeDescriptionPart()
 
 void Lv2Plugin::sendMessage(const void* data, uint32_t size)
 {
-    writeEvent([&] {
+    writeEvent(forge_, [&] {
         if (!lv2_atom_forge_atom(&forge_, size, uris_.oscBlob) || !lv2_atom_forge_raw(&forge_, data, size))
             return false;
         lv2_atom_forge_pad(&forge_, size);

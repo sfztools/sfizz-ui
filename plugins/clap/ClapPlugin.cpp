@@ -369,7 +369,7 @@ bool ClapPlugin::isHidden(const Parameter& parameter) const
     if (setByHost_[parameter.target].load(std::memory_order_relaxed))
         return false;
     // Nothing is known about the controllers of an instrument which is missing
-    const Core::FileStatus file = core_->file(FileKind::Sfz);
+    const FileStatus file = core_->file(FileKind::Sfz);
     if (file.failed || (file.path.empty() && !format_.hideControllersAtFirst))
         return false;
     const auto instrument = core_->description();
