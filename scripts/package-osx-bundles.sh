@@ -31,6 +31,19 @@ package clap sfizz.clap CLAP
 package lv2 sfizz.lv2 LV2
 package vst3 sfizz.vst3 VST3
 
+mkdir "$work_dir/app"
+ditto "$build_dir/sfizz.app" "$work_dir/app/sfizz.app"
+# Otherwise the installer replaces a copy which is elsewhere, such as in a build directory
+pkgbuild --analyze --root "$work_dir/app/" "$work_dir/app.plist"
+plutil -replace 0.BundleIsRelocatable -bool NO "$work_dir/app.plist"
+pkgbuild \
+  --identifier "sfz.tools.sfizz.app.bundle" \
+  --version "$version" \
+  --install-location "/Applications/" \
+  --root "$work_dir/app/" \
+  --component-plist "$work_dir/app.plist" \
+  "$work_dir/sfz-tools-sfizz-app-bundle.pkg"
+
 productbuild \
   --distribution "$resources/package.xml" \
   --resources "$resources" \

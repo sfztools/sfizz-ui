@@ -129,6 +129,12 @@ void ClapPlugin::onTimer(clap_id) noexcept
 
 // --- Host of the UI
 
+bool ClapPlugin::hasControl(Control control) const
+{
+    const bool offline = control == Control::FreewheelingSampleQuality || control == Control::FreewheelingOscillatorQuality;
+    return format_.offlineRendering || !offline;
+}
+
 float ClapPlugin::value(ParamId param)
 {
     if (isController(param))

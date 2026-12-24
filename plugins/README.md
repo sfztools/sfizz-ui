@@ -5,6 +5,7 @@
 | `core` | The sampler behind all the formats: threads, files, controls, sessions |
 | `clap` | The CLAP plugin. clap-wrapper makes the VST3 and AU plugins from it |
 | `lv2` | The LV2 plugin, and its UI which hosts run apart from it |
+| `standalone` | The application, a small host for `ClapPlugin` with the audio and MIDI devices |
 | `ui` | The window, drawn with Visage. The same for all the formats |
 | `platform` | Settings, folders, file dialogs, search for missing files |
 | `puredata` | The Pure Data external. It uses the sfizz library directly |
@@ -37,7 +38,8 @@ messages through the host (see `lv2/Lv2Ids.h`).
    `clap/UiQueue.h` link the UI to the audio thread.
 6. `lv2/Lv2Plugin.cpp`: `run` and `handleEvent`, then `writeChanges` in
    `lv2/Lv2Output.cpp`.
-7. `ui/EditorHost.h` and `ui/Editor.cpp`, for the UI. Each panel is then a file
+7. `standalone/App.cpp`: `renderAudio` on the audio thread, `update` on the main one.
+8. `ui/EditorHost.h` and `ui/Editor.cpp`, for the UI. Each panel is then a file
    of its own.
 
 ## Rules

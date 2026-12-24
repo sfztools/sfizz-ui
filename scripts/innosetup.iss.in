@@ -4,12 +4,13 @@
 #define MyAppPublisher "sfizz Team"
 #define MyAppURL       "https://sfztools.github.io/sfizz/"
 
-; The plugins of this build
+; What this build has
 #cmakedefine01 PLUGIN_CLAP
 #cmakedefine01 PLUGIN_LV2
 #cmakedefine01 SFIZZ_UI_BUILD_LV2_UI
 #cmakedefine01 PLUGIN_PUREDATA
 #cmakedefine01 PLUGIN_VST3
+#cmakedefine01 SFIZZ_UI_STANDALONE
 
 #ifndef Arch
 #define Arch "x64"
@@ -51,6 +52,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Components]
 Name: "main"; Description: "Shared files"; Types: full custom; Flags: fixed
+#if SFIZZ_UI_STANDALONE
+Name: "standalone"; Description: "Standalone application"; Types: full custom;
+#endif
 #if PLUGIN_CLAP
 Name: "clap"; Description: "CLAP plugin"; Types: full custom;
 #endif
@@ -78,6 +82,9 @@ Type: files; Name: "{app}\LICENSE.md"
 
 [Files]
 Source: "LICENSE.txt"; Components: main; DestDir: "{app}"
+#if SFIZZ_UI_STANDALONE
+Source: "sfizz.exe"; Components: standalone; DestDir: "{app}"; Flags: ignoreversion
+#endif
 #if PLUGIN_CLAP
 Source: "sfizz.clap"; Components: clap; DestDir: "{commoncf}\CLAP"; Flags: ignoreversion
 #endif
@@ -95,4 +102,9 @@ Source: "sfizz.vst3\Contents\@VST3_PACKAGE_ARCHITECTURE@\sfizz.vst3"; Components
 #endif
 #if PLUGIN_PUREDATA
 Source: "pd\*"; Components: puredata; DestDir: "{commoncf}\Pd"; Flags: recursesubdirs
+#endif
+
+#if SFIZZ_UI_STANDALONE
+[Icons]
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\sfizz.exe"; Components: standalone
 #endif

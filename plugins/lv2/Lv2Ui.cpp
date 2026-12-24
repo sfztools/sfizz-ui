@@ -54,7 +54,7 @@ namespace {
 
     private:
         // Host of the UI
-        const char* formatName() const override { return "LV2"; }
+        const char* formatName() const override { return "LV2 plugin"; }
         bool hasControl(Control control) const override { return portOf(control) >= 0; }
         bool acceptsValue(Control control, float value) const override;
         float value(ParamId param) override;

@@ -63,6 +63,20 @@ if(SFIZZ_UI_BUILD_CLAP)
     add_test(NAME clap_plugin_test COMMAND clap_plugin_test)
 endif()
 
+# --- Standalone application --- #
+if(SFIZZ_UI_STANDALONE)
+    add_executable(standalone_test standalone_test.cpp)
+    target_include_directories(standalone_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(standalone_test PRIVATE sfizz2_standalone_core sfizz2::platform)
+    add_test(NAME standalone_test COMMAND standalone_test)
+
+    add_executable(midi_test midi_test.cpp)
+    target_include_directories(midi_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(midi_test PRIVATE sfizz2_libremidi sfizz2_standalone_core)
+    add_test(NAME midi_test COMMAND midi_test)
+    set_tests_properties(midi_test PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # --- AU --- #
 if(PLUGIN_AU)
     # macOS only creates plugins which are installed, otherwise this is skipped.

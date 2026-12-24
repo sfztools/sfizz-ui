@@ -21,9 +21,16 @@ constexpr ParamId paramOfController(int cc) { return kFirstControllerParam + cc;
 constexpr bool isController(ParamId param) { return param >= kFirstControllerParam; }
 constexpr int controllerOf(ParamId param) { return param - kFirstControllerParam; }
 
+/// The tabs of the window
+enum class Page {
+    Controls,
+    Settings,
+    Devices, // only for the standalone application
+};
+
 /// What is kept while the window is closed
 struct EditorState {
-    bool settings = false; // which tab is shown
+    Page page = Page::Controls;
     int zoom = 0; // in percent, or 0 for the default of the user
     std::bitset<kNumCCs> highResolution; // controllers shown from 0 to 1
 };
@@ -38,7 +45,7 @@ class EditorHost {
 public:
     virtual ~EditorHost() = default;
 
-    virtual const char* formatName() const = 0;
+    virtual const char* formatName() const = 0; // such as "CLAP plugin"
 
     // Parameters. Those which the plugin lacks are not shown.
     virtual bool hasControl(Control) const { return true; }

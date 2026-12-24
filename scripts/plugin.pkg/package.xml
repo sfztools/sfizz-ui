@@ -5,6 +5,9 @@
     <options customize="always" hostArchitectures="arm64,x86_64" require-scripts="false" rootVolumeOnly="true"/>
     <pkg-ref id="sfz.tools.sfizz"/>
     <welcome file="welcome.txt" mime-type="text/plain"/>
+    <choice id="sfz.tools.sfizz.app" title="Application" description="Install the standalone application" visible="true">
+        <pkg-ref id="sfz.tools.sfizz.app.bundle">sfz-tools-sfizz-app-bundle.pkg</pkg-ref>
+    </choice>
     <choice id="sfz.tools.sfizz.au" title="AU" description="Install AU plugin" visible="true">
         <pkg-ref id="sfz.tools.sfizz.au.bundle">sfz-tools-sfizz-au-bundle.pkg</pkg-ref>
     </choice>
@@ -18,6 +21,7 @@
         <pkg-ref id="sfz.tools.sfizz.vst3.bundle">sfz-tools-sfizz-vst3-bundle.pkg</pkg-ref>
     </choice>
     <choices-outline>
+        <line choice="sfz.tools.sfizz.app"/>
         <line choice="sfz.tools.sfizz.au"/>
         <line choice="sfz.tools.sfizz.clap"/>
         <line choice="sfz.tools.sfizz.lv2"/>
