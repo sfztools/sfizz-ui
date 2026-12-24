@@ -14,13 +14,6 @@
 #include <cstring>
 #include <vector>
 
-template <class... Args>
-static void bufferedStrCat(std::string* buffer, const Args&... args)
-{
-    buffer->clear();
-    absl::StrAppend(buffer, args...);
-}
-
 /// Add a message of our own, with integers
 template <size_t N>
 static void appendIntegers(std::string& blob, const char* path, const int (&values)[N])
@@ -33,6 +26,13 @@ static void appendIntegers(std::string& blob, const char* path, const int (&valu
     const uint32_t size = sfizz_prepare_message(buffer, sizeof(buffer), path, sig.c_str(), args);
     if (size <= sizeof(buffer))
         blob.append(buffer, size);
+}
+
+template <class... Args>
+static void bufferedStrCat(std::string* buffer, const Args&... args)
+{
+    buffer->clear();
+    absl::StrAppend(buffer, args...);
 }
 
 std::string getDescriptionBlob(sfizz_synth_t* handle)
@@ -106,6 +106,14 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
         }
     });
 
+    const KeyMap keyMap = getKeyMap(synth);
+    for (const KeySpan& span : keyMap.spans)
+        appendIntegers(blob, "/key_span", { span.low, span.high, span.root, span.keyswitchLow, span.keyswitchHigh });
+    for (const KeySpan& span : keyMap.played)
+        appendIntegers(blob, "/played_keys", { span.low, span.high, span.keyswitchLow, span.keyswitchHigh });
+    for (const KeyLayers& layers : keyMap.layers)
+        appendIntegers(blob, "/key_layers", { layers.keyswitch, layers.low, layers.high, layers.velocityLayers, layers.roundRobins });
+
     synth.sendMessage(*client, 0, "/num_regions", "", nullptr);
     synth.sendMessage(*client, 0, "/num_groups", "", nullptr);
     synth.sendMessage(*client, 0, "/num_masters", "", nullptr);
@@ -118,12 +126,6 @@ std::string getDescriptionBlob(sfizz_synth_t* handle)
     synth.sendMessage(*client, 0, "/sw/last/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/cc/slots", "", nullptr);
     synth.sendMessage(*client, 0, "/sustain_or_sostenuto/slots", "", nullptr);
-
-    const KeyMap keyMap = getKeyMap(synth);
-    for (const KeySpan& span : keyMap.spans)
-        appendIntegers(blob, "/key_span", { span.low, span.high, span.root, span.keyswitchLow, span.keyswitchHigh });
-    for (const KeyLayers& layers : keyMap.layers)
-        appendIntegers(blob, "/key_layers", { layers.keyswitch, layers.low, layers.high, layers.velocityLayers, layers.roundRobins });
 
     blob.shrink_to_fit();
     return blob;

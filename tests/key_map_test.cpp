@@ -94,6 +94,7 @@ bool testSpans()
     CHECK(isSpan(spans[0], 36, 36, 36));
     CHECK(isSpan(spans[1], 48, 52, 50));
     CHECK(isSpan(spans[2], 53, 59, -1));
+    CHECK(description->playedKeys.empty()); // no key switches
     CHECK(description->keyLayers.empty());
     return true;
 }
@@ -150,13 +151,23 @@ bool testKeyswitches()
         "<region> sw_last=25 lokey=60 hikey=72 pitch_keycenter=62 hivel=63\n"
         "<region> sw_last=25 lokey=60 hikey=72 pitch_keycenter=62 lovel=64\n"
         "<region> sw_lolast=24 sw_hilast=25 key=80\n"
-        "<region> sw_lolast=26 sw_hilast=25 key=81\n"); // never plays
+        "<region> sw_lolast=26 sw_hilast=25 key=81\n" // never plays
+        "<region> sw_last=26 lokey=70 hikey=71 sample=*sine\n"
+        "<region> lokey=90 hikey=91 trigger=release\n");
     const auto& spans = description->keySpans;
     CHECK(spans.size() == 3);
     CHECK(isSpan(spans[0], 60, 64, 62, 24, 24));
     CHECK(isSpan(spans[1], 80, 80, 80, 24, 25));
     CHECK(isSpan(spans[2], 60, 72, 62, 25, 25));
     CHECK(spans[1].selectedBy(25) && !spans[1].selectedBy(26) && !spans[1].selectedBy(-1));
+    // With what isn't a sample, but not what never plays
+    const auto& played = description->playedKeys;
+    CHECK(played.size() == 5);
+    CHECK(isSpan(played[0], 90, 91, -1));
+    CHECK(isSpan(played[1], 60, 64, -1, 24, 24));
+    CHECK(isSpan(played[2], 80, 80, -1, 24, 25));
+    CHECK(isSpan(played[3], 60, 72, -1, 25, 25));
+    CHECK(isSpan(played[4], 70, 71, -1, 26, 26));
     CHECK(description->keyLayers.size() == 1);
     CHECK(isLayers(description->keyLayers[0], 25, 60, 72, 2, 1));
     return true;

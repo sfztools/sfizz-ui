@@ -75,26 +75,15 @@ struct Region {
     Alternative alternative { 1, 0.0f, 1.0f };
 };
 
-/// Tells if it is a sample which plays when a key is pressed
-bool readRegion(RegionReader& reader, Region& region)
+/// Tells if notes make it play, whether it is a sample or not
+bool readSpan(RegionReader& reader, KeySpan& span)
 {
-    if (!reader.ask("sample", "s") || reader.text().empty() || reader.text()[0] == '*') // a generator
+    if (reader.ask("trigger_on_note", "F") || !reader.ask("key_range", "ii"))
         return false;
-    if (reader.ask("trigger", "s") && reader.text().compare(0, 7, "release") == 0)
-        return false;
-    if (reader.ask("trigger_on_note", "F"))
-        return false;
-
-    if (!reader.ask("key_range", "ii"))
-        return false;
-    KeySpan& span = region.span;
     span.low = std::max(0, reader.integer(0));
     span.high = std::min(127, reader.integer(1));
     if (span.low > span.high)
         return false;
-
-    if (reader.ask("pitch_keycenter", "i") && reader.integer(0) >= span.low && reader.integer(0) <= span.high)
-        span.root = reader.integer(0);
 
     const std::string& keyswitchTypes = reader.ask("sw_last");
     if (keyswitchTypes == "ii") {
@@ -105,6 +94,20 @@ bool readRegion(RegionReader& reader, Region& region)
     } else if (keyswitchTypes == "i") {
         span.keyswitchLow = span.keyswitchHigh = reader.integer(0);
     }
+    return true;
+}
+
+/// Tells if it is a sample which plays when a key is pressed
+bool readRegion(RegionReader& reader, Region& region)
+{
+    if (!reader.ask("sample", "s") || reader.text().empty() || reader.text()[0] == '*') // a generator
+        return false;
+    if (reader.ask("trigger", "s") && reader.text().compare(0, 7, "release") == 0)
+        return false;
+
+    KeySpan& span = region.span;
+    if (reader.ask("pitch_keycenter", "i") && reader.integer(0) >= span.low && reader.integer(0) <= span.high)
+        span.root = reader.integer(0);
 
     if (reader.ask("vel_range", "ff")) {
         region.velocityLow = reader.real(0);
@@ -179,6 +182,16 @@ std::pair<int, int> countLayers(const std::vector<const Region*>& regions)
     return { std::max(1, layers), roundRobins };
 }
 
+void removeDuplicates(std::vector<KeySpan>& spans)
+{
+    const auto values = [](const KeySpan& span) {
+        return std::make_tuple(span.keyswitchLow, span.keyswitchHigh, span.low, span.high, span.root);
+    };
+    std::sort(spans.begin(), spans.end(), [&values](const KeySpan& a, const KeySpan& b) { return values(a) < values(b); });
+    spans.erase(std::unique(spans.begin(), spans.end(), [&values](const KeySpan& a, const KeySpan& b) { return values(a) == values(b); }),
+        spans.end());
+}
+
 } // namespace
 
 KeyMap getKeyMap(sfz::Sfizz& synth)
@@ -186,26 +199,26 @@ KeyMap getKeyMap(sfz::Sfizz& synth)
     std::vector<Region> regions;
     const int numRegions = synth.getNumRegions();
     regions.reserve(static_cast<size_t>(std::max(0, numRegions)));
+    KeyMap map;
+    map.played.reserve(regions.capacity());
     RegionReader reader(synth);
     for (int i = 0; i < numRegions; ++i) {
         reader.select(static_cast<unsigned>(i));
         Region region;
+        if (!readSpan(reader, region.span))
+            continue;
+        map.played.push_back(region.span);
         if (readRegion(reader, region))
             regions.push_back(region);
     }
 
-    KeyMap map;
-    const auto values = [](const KeySpan& span) {
-        return std::make_tuple(span.keyswitchLow, span.keyswitchHigh, span.low, span.high, span.root);
-    };
     map.spans.reserve(regions.size());
     for (const Region& region : regions)
         map.spans.push_back(region.span);
-    std::sort(map.spans.begin(), map.spans.end(),
-        [&values](const KeySpan& a, const KeySpan& b) { return values(a) < values(b); });
-    map.spans.erase(std::unique(map.spans.begin(), map.spans.end(),
-                        [&values](const KeySpan& a, const KeySpan& b) { return values(a) == values(b); }),
-        map.spans.end());
+    removeDuplicates(map.spans);
+    removeDuplicates(map.played);
+    if (std::none_of(map.played.begin(), map.played.end(), [](const KeySpan& span) { return span.keyswitchLow >= 0; }))
+        map.played.clear();
 
     // What plays depends on the key switch
     std::set<int> keyswitches { -1 };

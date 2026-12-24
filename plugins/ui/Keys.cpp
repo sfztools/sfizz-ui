@@ -425,6 +425,14 @@ void Keyboard::refresh()
 
 void Keyboard::updateRanges()
 {
+    const auto& played = instrument_->playedKeys;
+    for (int key = 0; key < 128; ++key) {
+        const auto index = static_cast<size_t>(key);
+        playable_.set(index, played.empty() ? instrument_->keyUsed.test(index) : std::any_of(played.begin(), played.end(), [this, key](const KeySpan& span) {
+            return key >= span.low && key <= span.high && span.selectedBy(current_);
+        }));
+    }
+
     ranges_.clear();
     for (const KeySpan& span : instrument_->keySpans) {
         if (span.selectedBy(current_))
@@ -522,7 +530,7 @@ void Keyboard::paint(Canvas& canvas)
             return KeyRole::Pressed;
         if (instrument_->keyswitchUsed.test(index))
             return key == current_ ? KeyRole::Active : KeyRole::Keyswitch;
-        return instrument_->keyUsed.test(index) ? KeyRole::Playable : KeyRole::Unused;
+        return playable_.test(index) ? KeyRole::Playable : KeyRole::Unused;
     };
     const float white = whiteWidth();
     const float top = keysTop();
@@ -558,26 +566,49 @@ void Keyboard::paintRanges(Canvas& canvas)
     const auto paintLine = [&](int low, int high, size_t row, uint32_t color) {
         const float left = slotLeft(low) + 0.5f;
         canvas.setColor(color);
-        canvas.fill(left, 2.0f + static_cast<float>(row) * kRowPitch, slotLeft(high + 1) - 0.5f - left, kRowHeight);
+        // The first row is the closest to the keys
+        canvas.fill(left, kKeysTopWithRanges - static_cast<float>(row + 1) * kRowPitch - 1.0f, slotLeft(high + 1) - 0.5f - left, kRowHeight);
     };
-    for (const Range& range : ranges_)
-        paintLine(range.span.low, range.span.high, range.row, theme().keyRange);
+    const int highlighted = highlightedKey();
     for (const Range& range : ranges_) {
-        if (range.span.root >= 0)
+        const bool bright = highlighted >= range.span.low && highlighted <= range.span.high;
+        paintLine(range.span.low, range.span.high, range.row, bright ? theme().keyRangeHovered : theme().keyRange);
+    }
+    for (const Range& range : ranges_) {
+        // It is obvious for a single key
+        if (range.span.root >= 0 && range.span.low < range.span.high)
             paintLine(range.span.root, range.span.root, range.row, theme().keyRoot);
     }
 }
 
+/// The one whose samples are highlighted, or -1
+int Keyboard::highlightedKey() const
+{
+    if (pressed_ >= 0)
+        return pressed_;
+    return hovered() ? keyAt(pointer_) : -1;
+}
+
+void Keyboard::hoverMoved(Point point)
+{
+    const int previous = highlightedKey();
+    pointer_ = point;
+    if (highlightedKey() != previous)
+        redraw();
+}
+
 void Keyboard::mouseDown(const MouseEvent& event)
 {
-    if (event.isLeftButton())
+    // The lines above the keys are only to look at
+    if (event.isLeftButton() && at(event).y >= keysTop())
         press(at(event));
 }
 
 void Keyboard::mouseDrag(const MouseEvent& event)
 {
+    pointer_ = at(event);
     if (pressed_ >= 0)
-        press(at(event));
+        press(pointer_);
 }
 
 void Keyboard::mouseUp(const MouseEvent&)

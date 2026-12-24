@@ -11,6 +11,7 @@
 
 struct KeyMap {
     std::vector<KeySpan> spans;
+    std::vector<KeySpan> played;
     std::vector<KeyLayers> layers;
 };
 

@@ -63,10 +63,11 @@ struct InstrumentDescription {
     std::array<std::string, 128> keyLabel {};
     std::array<std::string, 128> keyswitchLabel {};
     std::array<std::string, sfz::config::numCCs> ccLabel {};
+    std::vector<KeySpan> keySpans;
+    std::vector<KeySpan> playedKeys; // by samples or not, only if it depends on the key switch
+    std::vector<KeyLayers> keyLayers;
     std::array<float, sfz::config::numCCs> ccDefault {};
     std::array<float, sfz::config::numCCs> ccValue {};
-    std::vector<KeySpan> keySpans;
-    std::vector<KeyLayers> keyLayers;
 };
 
 /**

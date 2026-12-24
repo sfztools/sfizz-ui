@@ -52,6 +52,7 @@ namespace sfizz2 {
     COLOR(activeKeyswitchNote, 0x57451a) \
     COLOR(keyboard, 0x101512)          \
     COLOR(keyRange, 0x4f7a60)          \
+    COLOR(keyRangeHovered, 0x86b698)   \
     COLOR(keyRoot, 0xbfe8cc)           \
     COLOR(whiteKey, 0xdfe7e0)          \
     COLOR(whiteKeyUnused, 0x313c35)    \
