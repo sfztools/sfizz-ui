@@ -77,6 +77,11 @@ private:
     void finishAudio() override;
     void takeMidi(uint32_t frames);
     void openAudio();
+    /// Handle the changes made in the UI, while there is no audio thread to do it
+    void flushUi();
+
+    std::string currentId(Setting setting) const;
+    static std::string nameOf(Setting setting, const std::string& id);
 
     static App& self(const clap_host* host) { return *static_cast<App*>(host->host_data); }
     static const void* hostExtension(const clap_host* host, const char* id);
@@ -85,7 +90,7 @@ private:
     const std::string sessionPath_;
     std::string savedSession_;
     Clock::time_point nextSave_ {};
-    Clock::time_point nextUpdate_ {};
+    Clock::time_point nextUpdate_;
     // When there is no audio device
     static constexpr std::chrono::seconds kMinRetryDelay { 1 };
     static constexpr std::chrono::seconds kMaxRetryDelay { 32 };
@@ -100,6 +105,7 @@ private:
     std::atomic<bool> sessionChanged_ { false };
 
     const clap_host host_;
+    const clap_output_events outputEvents_; // tells that the session changed
     struct DestroyPlugin {
         void operator()(ClapPlugin* plugin) const;
     };
@@ -113,10 +119,9 @@ private:
     int64_t steadyTime_ = 0;
     std::vector<float> channels_[2];
     std::vector<clap_event_midi> events_; // of the current buffer, whose times are in its frames
-    size_t numEventsDone_ = 0;
 
     MidiQueue midiQueue_;
-    MidiInputs midi_ { midiQueue_ };
+    MidiInputs midi_ { midiQueue_, settings_.midiInput };
     AudioOutput audio_ { *this }; // the last one, since it uses everything
 };
 

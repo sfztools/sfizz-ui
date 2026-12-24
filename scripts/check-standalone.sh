@@ -23,7 +23,7 @@ fi
 echo "<region> sample=*sine" > check-standalone.sfz
 "$app" check-standalone.sfz &
 pid=$!
-trap 'kill $pid 2> /dev/null || true; rm -f check-standalone.sfz' EXIT
+trap 'kill $pid 2> /dev/null || true; rm -f check-standalone.sfz "$session"' EXIT
 
 for _ in $(seq 30); do
   sleep 1
@@ -34,7 +34,6 @@ for _ in $(seq 30); do
   if grep -q check-standalone.sfz "$session" 2> /dev/null; then
     sleep 3 # drawing the window
     kill -0 $pid
-    rm "$session"
     echo "The application works"
     exit 0
   fi

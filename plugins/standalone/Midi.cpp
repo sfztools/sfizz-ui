@@ -6,9 +6,13 @@
 
 #include "Midi.h"
 #include <libremidi/libremidi.hpp>
+#ifdef __APPLE__
+#include <CoreMIDI/CoreMIDI.h>
+#endif
 #include <algorithm>
 #include <exception>
 #include <optional>
+#include <string_view>
 #include <variant>
 
 namespace sfizz2 {
@@ -42,7 +46,7 @@ namespace {
     /// Whether it is another program instead of a device, where the system tells it
     bool isSoftware(const libremidi::input_port& port)
     {
-        if (port.type == libremidi::transport_type::software)
+        if ((port.type & libremidi::transport_type::software) != 0)
             return true;
 #ifdef __APPLE__
         // libremidi does not know the type of those which programs create. They
@@ -59,11 +63,13 @@ namespace {
 } // namespace
 
 struct MidiInputs::Impl {
-    explicit Impl(MidiQueue& queue)
+    Impl(MidiQueue& queue, const std::string& choice)
         : queue(queue)
+        , choice(choice)
     {
         libremidi::observer_configuration configuration;
         configuration.track_any = true;
+        configuration.track_virtual = true; // or ALSA does not tell that they are
         configuration.on_error = [this](auto&&...) { failed = true; };
         configuration.on_warning = [](auto&&...) {};
         try {
@@ -115,14 +121,14 @@ struct MidiInputs::Impl {
 
     MidiQueue& queue;
     bool failed = false;
-    std::string choice = kAll;
+    std::string choice;
     std::optional<libremidi::observer> observer; // or none if the system has no MIDI
     std::unique_ptr<libremidi::midi_in> ownPort;
     std::vector<Input> inputs;
 };
 
-MidiInputs::MidiInputs(MidiQueue& queue)
-    : impl_(std::make_unique<Impl>(queue))
+MidiInputs::MidiInputs(MidiQueue& queue, const std::string& choice)
+    : impl_(std::make_unique<Impl>(queue, choice))
 {
 #ifndef _WIN32
     if (impl_->observer) {
@@ -135,6 +141,12 @@ MidiInputs::MidiInputs(MidiQueue& queue)
 }
 
 MidiInputs::~MidiInputs() = default;
+
+std::string MidiInputs::portOf(const std::string& id)
+{
+    const std::string_view prefix = kPortPrefix;
+    return id.starts_with(prefix) ? id.substr(prefix.size()) : std::string();
+}
 
 std::vector<std::string> MidiInputs::ports() const
 {

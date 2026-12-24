@@ -9,7 +9,6 @@
 
 #include "standalone/Midi.h"
 #include <libremidi/libremidi.hpp>
-#include <algorithm>
 #include <cstdio>
 #include <thread>
 
@@ -70,6 +69,7 @@ int main()
     CHECK(inputs.status() == "Receiving from " + name);
 
     MidiMessage message;
+    while (queue.pop(message)) { } // from the devices closed by this choice
     const auto before = MidiMessage::Clock::now();
     device.send_message(0x92, 60, 100);
     device.send_message(0xc2, 5);

@@ -66,7 +66,8 @@ private:
  */
 class MidiInputs {
 public:
-    explicit MidiInputs(MidiQueue& queue);
+    /// @param choice see `choose`
+    explicit MidiInputs(MidiQueue& queue, const std::string& choice = kAll);
     ~MidiInputs();
     MidiInputs(const MidiInputs&) = delete;
     MidiInputs& operator=(const MidiInputs&) = delete;
@@ -74,8 +75,12 @@ public:
     static constexpr const char* kAll = "all"; // all the devices, but not the other programs
     static constexpr const char* kNone = "none";
     /// The choice of a single port, by its name
-    static std::string idOf(const std::string& name) { return "port:" + name; }
+    static std::string idOf(const std::string& name) { return kPortPrefix + name; }
+    /// The opposite, or empty if it is not the choice of a port
+    static std::string portOf(const std::string& id);
+    static bool isChoice(const std::string& id) { return id == kAll || id == kNone || !portOf(id).empty(); }
 
+    /// @param id `kAll`, `kNone` or that of a port
     void choose(const std::string& id);
     /// To be called regularly, since devices come and go
     void update();
@@ -86,6 +91,8 @@ public:
     const std::string& status() const { return status_; }
 
 private:
+    static constexpr const char* kPortPrefix = "port:";
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
     std::string status_;
