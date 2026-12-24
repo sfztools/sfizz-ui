@@ -6,9 +6,12 @@ if(PLUGIN_VST3)
     set(_hosting_dir "${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/hosting")
     add_executable(vst3_sessions_test
         vst3_sessions_test.cpp
+        "${_hosting_dir}/eventlist.cpp"
         "${_hosting_dir}/hostclasses.cpp"
         "${_hosting_dir}/module.cpp"
-        "${_hosting_dir}/pluginterfacesupport.cpp")
+        "${_hosting_dir}/parameterchanges.cpp"
+        "${_hosting_dir}/pluginterfacesupport.cpp"
+        "${_hosting_dir}/processdata.cpp")
     if(WIN32)
         target_sources(vst3_sessions_test PRIVATE "${_hosting_dir}/module_win32.cpp")
         target_link_libraries(vst3_sessions_test PRIVATE ole32 shell32)
@@ -63,6 +66,11 @@ if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2)
     target_include_directories(load_problems_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
     target_link_libraries(load_problems_test PRIVATE sfizz2::core)
     add_test(NAME load_problems COMMAND load_problems_test)
+
+    add_executable(key_map_test key_map_test.cpp)
+    target_include_directories(key_map_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(key_map_test PRIVATE sfizz2::core)
+    add_test(NAME key_map COMMAND key_map_test)
 endif()
 
 # --- CLAP --- #

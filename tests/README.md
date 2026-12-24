@@ -23,6 +23,9 @@ device which makes no sound. `midi_test` sends messages to it from a virtual MID
 device, so it is skipped on Windows, and where there is no MIDI.
 `scripts/check-standalone.sh` opens the window.
 
+`key_map` checks what the core tells the UI about the samples on the keyboard: their
+keys, velocity layers and round robins.
+
 ## Saved sessions
 
 These tests check that projects saved with released plugins still open. They
@@ -41,7 +44,9 @@ the layout of the released plugins. **Don't change or remove existing sessions**
 if one doesn't load anymore, neither do the projects of the users.
 
 `vst3_sessions` also checks what the host knows of an instrument: which
-controllers are hidden, and the names of the key switches.
+controllers are hidden, and the names of the key switches. It then plays
+`sessions/program.sfz`, to check that MIDI controllers and program changes, which
+are parameters in VST3, reach the instrument.
 
 What the plugins save is allowed to change. In that case, look carefully at the
 differences and update the expected VST3 results with:

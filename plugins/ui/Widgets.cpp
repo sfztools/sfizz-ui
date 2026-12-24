@@ -556,6 +556,24 @@ void TextField::begin(const std::string& text)
     selectAll();
 }
 
+// Visage only knows the main Enter key, not the one of the numeric keypad
+static visage::KeyEvent withMainEnter(visage::KeyEvent event)
+{
+    if (event.key_code == visage::KeyCode::KPEnter)
+        event.key_code = visage::KeyCode::Return;
+    return event;
+}
+
+bool TextField::keyPress(const visage::KeyEvent& event)
+{
+    return TextEditor::keyPress(withMainEnter(event));
+}
+
+bool TextField::keyRelease(const visage::KeyEvent& event)
+{
+    return TextEditor::keyRelease(withMainEnter(event));
+}
+
 // --- Slider
 
 using Kind = SliderSpec::Kind;

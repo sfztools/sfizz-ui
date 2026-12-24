@@ -188,12 +188,17 @@ protected:
     void mouseDown(const MouseEvent& event) override;
     void mouseDrag(const MouseEvent& event) override;
     void mouseUp(const MouseEvent& event) override;
-    void hoverMoved(Point point) override { pointer_ = point; }
+    void hoverMoved(Point point) override;
 
 private:
     float whiteWidth() const;
     float keyLeft(int key) const;
+    float slotLeft(int key) const;
     int keyAt(Point point) const;
+    float keysTop() const;
+    void updateRanges();
+    void paintRanges(Canvas& canvas);
+    int highlightedKey() const;
     void press(Point point);
     void release();
 
@@ -201,6 +206,13 @@ private:
     int firstKey_ = 12;
     int endKey_ = 120;
     int current_ = -1; // key switch
+    /// Of the samples which play with the current key switch
+    struct Range {
+        KeySpan span;
+        size_t row;
+    };
+    std::vector<Range> ranges_;
+    std::bitset<128> playable_; // with the current key switch
     std::bitset<128> down_;
     int pressed_ = -1; // by the mouse
     Point pointer_;

@@ -15,6 +15,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   `https://sfztools.github.io/plugins/sfizz-2-multi`, and the features of the
   `sfizz-lv2` plugin. The previous URIs still work, for existing projects.
 - New user interface, the same in all the plugins, which can be resized.
+- The keyboard shows the keys of each sample and its root key, for the current key
+  switch. The tooltips give the number of velocity layers and round robins.
 - File dialogs of the desktop portal on Linux.
 - The window shows what went wrong while loading the instrument: missing samples,
   mistakes with their line, and unsupported opcodes (#20).
@@ -40,6 +42,7 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 
 ### Fixed
 
+- The Enter key of the numeric keypad applies a typed value, as the main one (#146).
 - The LV2 plugin looks for the missing files of a session in the SFZ folders, as
   the other plugins do (#16).
 
