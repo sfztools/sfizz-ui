@@ -112,6 +112,7 @@ void Core::setSynthControl(Control control, float value)
         sfizz_set_legacy_levels(synth_, integer != 0);
         break;
     case Control::Enabled:
+    case Control::VelocityCurve: // applied by the core
         break;
     }
 }
@@ -183,8 +184,13 @@ void Core::applyMappingControls()
 // when it next calls the synth, and lets the notes of the previous one end.
 bool Core::loadInstrument(const char* path)
 {
-    return path[0] == '\0' ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
-                           : sfizz_load_or_import_file(synth_, path, nullptr);
+    loadLog_.begin(synth_);
+    const bool ok = path[0] == '\0' ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
+                                    : sfizz_load_or_import_file(synth_, path, nullptr);
+    loadLog_.end(synth_);
+    for (const LoadLog::Problem& problem : loadLog_.problems())
+        log(problem.level, "%s", problem.text.c_str());
+    return ok;
 }
 
 bool Core::loadContents(FileKind kind, const char* path, bool sameFile)
@@ -269,7 +275,7 @@ void Core::setFile(FileKind kind, const std::string& path)
 void Core::instrumentLoaded(bool ok, bool sameFile)
 {
     const sfz::Instrument& instrument = synth_->synth.getInstrument();
-    auto description = std::make_shared<InstrumentDescription>(describeInstrument(instrument));
+    auto description = std::make_shared<InstrumentDescription>(describeInstrument(instrument, loadLog_));
     std::string blob = makeDescriptionBlob(*description);
     controllers_.instrumentLoaded(*description, instrument.ccDefinedInFile, sameFile);
     counts_.curves = static_cast<int>(description->numCurves);

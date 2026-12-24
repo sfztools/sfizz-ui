@@ -5,7 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "ClapPlugin.h"
-#include "../platform/SfizzFileScan.h"
+#include "../platform/LocateFile.h"
 #include <clap/helpers/host-proxy.hh>
 #include <clap/helpers/host-proxy.hxx>
 #include <clap/helpers/plugin.hxx>
@@ -27,23 +27,9 @@ namespace {
         std::snprintf(destination, N, "%s", source.c_str());
     }
 
-    // The files of a session may have moved, or come from another computer: look
-    // for them in the SFZ folders.
-    void locateFiles(State& state)
+    bool isVelocityCurve(const Parameter& parameter)
     {
-        for (std::string& file : state.files) {
-            if (file.empty())
-                continue;
-            try {
-                const fs::path path = utf8ToPath(file);
-                std::error_code ec;
-                fs::path found;
-                if (!fs::is_regular_file(path, ec) && SfzFileScan::getInstance().locateRealFile(path, found))
-                    file = pathToUtf8(found);
-            } catch (const std::exception&) {
-                // such as without a home directory
-            }
-        }
+        return parameter.kind == Parameter::Kind::Control && parameter.target == static_cast<int>(Control::VelocityCurve);
     }
 
 } // namespace
@@ -438,6 +424,8 @@ bool ClapPlugin::paramsValueToText(clap_id id, double value, char* text, uint32_
     const double plain = plainValue(*parameter, value);
     if ((parameter->flags & CLAP_PARAM_IS_STEPPED) && parameter->max - parameter->min == 1.0)
         std::snprintf(text, size, "%s", plain != 0.0 ? "On" : "Off");
+    else if (isVelocityCurve(*parameter))
+        std::snprintf(text, size, "%s", velocityCurveText(static_cast<float>(plain)).c_str());
     else
         std::snprintf(text, size, "%.*f%s%s", parameter->decimals, plain, parameter->unit[0] ? " " : "", parameter->unit);
     return true;
@@ -451,6 +439,11 @@ bool ClapPlugin::paramsTextToValue(clap_id id, const char* text, double* value) 
     double plain;
     if (!std::strcmp(text, "On") || !std::strcmp(text, "Off")) {
         plain = !std::strcmp(text, "On");
+    } else if (isVelocityCurve(*parameter)) {
+        const std::optional<float> curve = parseVelocityCurve(text);
+        if (!curve)
+            return false;
+        plain = *curve;
     } else {
         char* end = nullptr;
         plain = std::strtod(text, &end);
@@ -682,7 +675,8 @@ bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
     // Those with a parameter are limited to its range
     storeValues(session);
 
-    locateFiles(session.state);
+    for (std::string& file : session.state.files)
+        locateFile(file);
     worker_->wait(); // for what was asked before
     core_->setState(session.state, &session);
 

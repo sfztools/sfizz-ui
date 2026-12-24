@@ -10,7 +10,7 @@ set(SFIZZ1_URI "http://sfztools.github.io/sfizz")
 # To be increased with each release, and when the Turtle files change. The minor
 # version is odd during the development.
 set(SFIZZ2_LV2_VERSION_MINOR 1)
-set(SFIZZ2_LV2_VERSION_MICRO 2)
+set(SFIZZ2_LV2_VERSION_MICRO 3)
 # Higher than the last release of sfizz 1, so that hosts prefer this bundle.
 set(SFIZZ1_LV2_VERSION_MINOR 11)
 set(SFIZZ1_LV2_VERSION_MICRO 2)
@@ -37,6 +37,12 @@ add_library(sfizz2_lv2 MODULE
 )
 target_include_directories(sfizz2_lv2 PRIVATE external/ardour external/mod)
 target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::core plugins::lv2)
+if(SFIZZ_UI_BUILD_EDITOR AND NOT PLUGIN_LV2_MOD)
+    # Look for the missing files of the sessions. The library is compiled in C++20, so it
+    # is only there with a UI. The plugin itself stays in C++17.
+    target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::files)
+    target_compile_definitions(sfizz2_lv2 PRIVATE SFIZZ2_LOCATE_FILES)
+endif()
 set_target_properties(sfizz2_lv2 PROPERTIES
     CXX_STANDARD ${SFIZZ2_LV2_CXX_STANDARD}
     PREFIX ""
@@ -119,7 +125,7 @@ ${_optional}")
         endif()
     endforeach()
 
-    foreach(_i RANGE 12)
+    foreach(_i RANGE 13)
         math(EXPR INDEX_${_i} "${_port}+${_i}")
     endforeach()
     configure_ttl(CONTROL_PORTS controls.ttl.in)

@@ -13,7 +13,8 @@ Please check [our website] for more details, or [our wiki] for further informati
 
 Load the plugin in any host for [CLAP], VST3, AU or [LV2], such as [Ardour], [Carla] or REAPER,
 or play an instrument from a MIDI keyboard with the standalone application.
-Our [releases] have installers for Windows and macOS.
+Our [releases] have installers for Windows and macOS, and an archive for Linux.
+The [nightly release] has the same for the development version.
 Linux builds are available over at [OBS].
 On any operating system, you might prefer to [build from source]!
 
@@ -66,6 +67,7 @@ Other than some of sfizz library dependencies, the UI uses:
 [our website]:           https://sfztools.github.io/sfizz/
 [our wiki]:              https://sfztools.github.io/sfizz-wiki/
 [releases]:              https://github.com/sfztools/sfizz-ui/releases/
+[nightly release]:       https://github.com/sfztools/sfizz-ui/releases/tag/nightly
 [Carla]:                 https://kx.studio/Applications:Carla
 [Ardour]:                https://ardour.org/
 [API]:                   https://sfztools.github.io/sfizz/api/

@@ -76,6 +76,7 @@ enum PortIndex {
     PORT_LEGACY_LEVELS,
     PORT_ENABLED,
     PORT_ACTIVE_VOICES,
+    PORT_VELOCITY_CURVE,
 };
 
 // --- URID map (thread-safe, shared by all threads of one host) ---
@@ -742,6 +743,7 @@ public:
                 desc_->connect_port(handle_, PORT_VOLUME + i, config.connect_controls ? &controls[i] : nullptr);
             desc_->connect_port(handle_, PORT_ENABLED, config.connect_controls ? &enabled : nullptr);
             desc_->connect_port(handle_, PORT_ACTIVE_VOICES, config.connect_controls ? &active_voices : nullptr);
+            desc_->connect_port(handle_, PORT_VELOCITY_CURVE, config.connect_controls ? &velocity_curve : nullptr);
         }
 
         lv2_atom_forge_init(&forge_, urids.map_feature());
@@ -1026,6 +1028,7 @@ public:
     float controls[kNumControls] {};
     float enabled = 1.0f;
     float active_voices = -1.0f;
+    float velocity_curve = 0.0f;
     std::vector<float> left;
     std::vector<float> right;
     std::vector<std::vector<float>> others; // outputs after the first two

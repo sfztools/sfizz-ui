@@ -14,8 +14,11 @@ add_library(sfizz2_ui STATIC EXCLUDE_FROM_ALL
     EditorHost.h
     Files.cpp
     Files.h
+    KeyboardLayout.h
     Keys.cpp
     Panels.h
+    Problems.cpp
+    Problems.h
     SettingsPanel.cpp
     Theme.cpp
     Theme.h
@@ -31,7 +34,7 @@ target_link_libraries(sfizz2_ui
     PRIVATE
         plugins::version
         pugixml::pugixml
-        sfizz2::platform
+        sfizz2::desktop
         sfizz2_resources
         visage
 )

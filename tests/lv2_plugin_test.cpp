@@ -293,7 +293,7 @@ int test_restore_missing_file(const Library& lib, const TempDir& dir)
 {
     // A session whose instrument is not available on this machine is restored, then saved
     // again: the file and the controllers must remain in the session.
-    const std::string missing = dir.file("unmounted/instrument.sfz");
+    const std::string missing = dir.file("unmounted/sfizz test missing instrument.sfz");
 
     Instance host;
     CHECK(host.init(lib));
@@ -313,6 +313,79 @@ int test_restore_missing_file(const Library& lib, const TempDir& dir)
     CHECK(resaved.get(host.urid(SFIZZ2_URI "#cc020")) != nullptr);
     return 0;
 }
+
+#if defined(SFIZZ2_LOCATE_FILES)
+/// Sets an environment variable until the end of the scope
+class ScopedVariable {
+public:
+    ScopedVariable(const char* name, const std::string& value)
+        : name_(name)
+    {
+        if (const char* previous = std::getenv(name)) {
+            wasSet_ = true;
+            previous_ = previous;
+        }
+        setenv(name, value.c_str(), 1);
+    }
+    ~ScopedVariable()
+    {
+        if (wasSet_)
+            setenv(name_, previous_.c_str(), 1);
+        else
+            unsetenv(name_);
+    }
+    ScopedVariable(const ScopedVariable&) = delete;
+    ScopedVariable& operator=(const ScopedVariable&) = delete;
+
+private:
+    const char* name_;
+    bool wasSet_ = false;
+    std::string previous_;
+};
+
+int test_restore_moved_file(const Library& lib, const TempDir& dir)
+{
+    // Two instruments with the same name have moved to the SFZ folders
+    const std::string name = "sfizz test sustain.sfz";
+    for (const char* folder : { "library/Violins", "library/Cellos", "session" })
+        std::filesystem::create_directories(dir.file(folder));
+    const std::string violins = dir.write("library/Violins/" + name, "<region> key=64 sample=*saw\n");
+    const std::string cellos = dir.write("library/Cellos/" + name, "<region> key=64 sample=*saw\n");
+    const ScopedVariable folders("SFZ_PATH", dir.file("library"));
+
+    // Hosts save links to the files in the folder of the session, with other names
+    // if there are several with the same one. They are now broken.
+    std::filesystem::create_symlink(dir.file("old/Violins/" + name), dir.file("session/sfizz test sustain.sfz"));
+    std::filesystem::create_symlink("../old/Cellos/" + name, dir.file("session/sfizz test sustain-2.sfz"));
+
+    const struct {
+        std::string saved, found;
+    } files[] = {
+        { dir.file("old/Violins/" + name), violins },
+        { dir.file("old/Cellos/" + name), cellos },
+        { dir.file("session/sfizz test sustain.sfz"), violins },
+        { dir.file("session/sfizz test sustain-2.sfz"), cellos },
+    };
+    for (const auto& file : files) {
+        Instance host;
+        CHECK(host.init(lib));
+        StateStore session;
+        session.set_path(host.urid(SFIZZ2__sfzFile), host.urid(LV2_ATOM__Path), file.saved);
+        CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+
+        host.note_on(0, 64);
+        host.run(128);
+        CHECK(host.rms(128) > 0.05);
+        CHECK(host.reported(SFIZZ2__sfzFile, file.found));
+
+        StateStore resaved;
+        CHECK(resaved.save(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+        std::string saved;
+        CHECK(resaved.get_path(host.urid(SFIZZ2__sfzFile), &saved) && saved == file.found);
+    }
+    return 0;
+}
+#endif
 
 int test_small_output_buffer(const Library& lib, const TempDir& dir)
 {
@@ -661,9 +734,9 @@ int test_scala_and_kbm(const Library& lib, const TempDir& dir)
 // --- Legacy levels ---
 
 // RMS of a held note, in the steady state.
-double note_level(Instance& host, uint8_t key)
+double note_level(Instance& host, uint8_t key, uint8_t velocity = 127)
 {
-    host.note_on(0, key, 127);
+    host.note_on(0, key, velocity);
     for (int b = 0; b < 20; ++b)
         host.run(128);
     const double level = host.rms(128);
@@ -700,6 +773,31 @@ int test_legacy_levels(const Library& lib, const TempDir& dir)
     host.control(PORT_LEGACY_LEVELS) = 0.0f;
     host.run_and_settle(128);
     CHECK(near(note_level(host, 60) / normal, 1.0, 0.01));
+    return 0;
+}
+
+int test_velocity_curve(const Library& lib, const TempDir& dir)
+{
+    // The amplitude is the velocity
+    const std::string sfz = dir.write("velocity.sfz", "<region> sample=*sine lovel=1 amp_velcurve_1=0.007874 amp_velcurve_127=1\n");
+
+    Instance host;
+    CHECK(host.init(lib));
+    load(host, SFIZZ2__sfzFile, sfz);
+
+    const double full = note_level(host, 60);
+    CHECK(full > 0.05);
+    CHECK(near(note_level(host, 60, 64) / full, 64.0 / 127.0, 0.01));
+    host.velocity_curve = 1.0f;
+    CHECK(near(note_level(host, 60, 64) / full, 1.0 / 127.0 + 126.0 / 127.0 * std::pow(0.5, 3.0), 0.01));
+    CHECK(near(note_level(host, 60) / full, 1.0, 0.01));
+    // The quietest notes still play the region, each louder than the previous
+    CHECK(note_level(host, 60, 1) > 0.0);
+    CHECK(note_level(host, 60, 10) > note_level(host, 60, 2));
+    CHECK(note_level(host, 60, 25) > note_level(host, 60, 10));
+    CHECK(near(note_level(host, 60, 255) / full, 1.0, 0.01)); // not valid
+    host.velocity_curve = -1.0f;
+    CHECK(near(note_level(host, 60, 64) / full, 1.0 / 127.0 + 126.0 / 127.0 * std::cbrt(0.5), 0.01));
     return 0;
 }
 
@@ -1121,8 +1219,8 @@ int test_inline_worker(const Library& lib, const TempDir& dir)
 
 // --- Outputs, controllers and messages ---
 
-// Every control of the plugin of sfizz 2 at its default value, then the voices.
-const std::vector<float> kDefaultPorts { 0, 3, 0, 3, 2, 1, 440, 60, 0, 0, 0, 1, -1 };
+// Every control of the plugin of sfizz 2 at its default value, with the voices before the last.
+const std::vector<float> kDefaultPorts { 0, 3, 0, 3, 2, 1, 440, 60, 0, 0, 0, 1, -1, 0 };
 // Same for sfizz 1, in the order of its ports.
 const std::vector<float> kDefaultPorts1 { 0, 64, 1, 8192, 0, 60, 440, 0, 2, 1, -1, -1, -1, -1, -1, -1, 10, 3, 0 };
 
@@ -1532,6 +1630,10 @@ int main(int argc, char** argv)
         { "block size limits", &test_block_size_limits },
         { "small worker ring", &test_small_worker_ring },
         { "failed load keeps the requested path", &test_failed_load_keeps_requested_path },
+#if defined(SFIZZ2_LOCATE_FILES)
+        // Before any other missing file, since the list of the folders is kept for 10 seconds
+        { "restore of a file which has moved", &test_restore_moved_file },
+#endif
         { "restore of a missing file", &test_restore_missing_file },
         { "small output buffer", &test_small_output_buffer },
         { "load while playing", &test_load_while_playing },
@@ -1542,6 +1644,7 @@ int main(int argc, char** argv)
         { "reload of a modified KBM file", &test_kbm_reload_modified_file },
         { "Scala and KBM files together", &test_scala_and_kbm },
         { "legacy levels", &test_legacy_levels },
+        { "velocity curve", &test_velocity_curve },
         { "legacy levels in a restored session", &test_legacy_levels_restored_session },
         { "legacy levels keep the session", &test_legacy_levels_keep_session },
         { "freewheeling", &test_freewheeling },

@@ -117,6 +117,7 @@ inline std::vector<Port> makePorts(bool sfizz1, int channels)
         add(Control::LegacyLevels);
         add(Control::Enabled);
         ports.push_back({ Port::ActiveVoices });
+        add(Control::VelocityCurve);
     }
     return ports;
 }

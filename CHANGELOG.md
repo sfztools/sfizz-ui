@@ -15,10 +15,17 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   `https://sfztools.github.io/plugins/sfizz-2-multi`, and the features of the
   `sfizz-lv2` plugin. The previous URIs still work, for existing projects.
 - New user interface, the same in all the plugins, which can be resized.
+- The keyboard shows the keys of each sample and its root key, for the current key
+  switch. The tooltips give the number of velocity layers and round robins.
 - File dialogs of the desktop portal on Linux.
+- The window shows what went wrong while loading the instrument: missing samples,
+  mistakes with their line, and unsupported opcodes (#20).
+- Releases have an archive for Linux, and there is a nightly release.
 - Standalone application, with the same user interface. It plays from MIDI devices
   and opens again with the last session. A click on the count of voices stops all
   the notes.
+- Velocity curve, from soft to hard, in the settings and as a parameter. The plugins
+  with the previous LV2 URIs don't have it, since their ports can't change.
 
 ### Changed
 
@@ -32,8 +39,15 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   other plugins.
 - The LV2 plugin only gives the host the names of the keys and controllers which the
   instrument uses.
+- The Windows plugins don't need the runtime of Visual C++ to be installed.
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
+
+### Fixed
+
+- The Enter key of the numeric keypad applies a typed value, as the main one (#146).
+- The LV2 plugin looks for the missing files of a session in the SFZ folders, as
+  the other plugins do (#16).
 
 ### Removed
 

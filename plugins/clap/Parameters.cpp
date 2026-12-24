@@ -45,6 +45,7 @@ const std::vector<Parameter>& allParameters()
         list.push_back({ 1000, Kind::Bypass, 0, "Bypass", "", 0.0, 1.0, 0.0,
             automatable | stepped | CLAP_PARAM_IS_BYPASS, 0 });
         control(1001, Control::LegacyLevels, "Legacy levels", "", stepped, 0);
+        control(1002, Control::VelocityCurve, "Velocity curve", "", automatable, 2);
         return list;
     }();
     return parameters;
