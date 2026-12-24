@@ -108,6 +108,7 @@ void Lv2Plugin::writeChanges()
         sendStateChanged_ = false;
 
     if (core_->takeDescriptionChanged()) {
+        midnamChanged_ = true;
         sendDescription_ = true;
         restartDescription();
     }

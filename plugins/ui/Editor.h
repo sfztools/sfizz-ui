@@ -5,15 +5,17 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include "DeviceSettings.h"
 #include "EditorHost.h"
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 
 namespace sfizz2 {
 
 /**
- * @brief The window of the plugin
+ * @brief The window of the plugin, or of the standalone application
  *
  * Sizes are in the units plugin formats use: pixels, or points on macOS.
  */
@@ -23,7 +25,8 @@ public:
     /// plugin should then not offer any UI, so that the host shows its own.
     static bool supported();
 
-    Editor(EditorHost& host, EditorState& state);
+    /// @param devices settings of the standalone application, or null
+    Editor(EditorHost& host, EditorState& state, DeviceSettings* devices = nullptr);
     ~Editor();
 
     bool attach(void* parent);
@@ -39,6 +42,17 @@ public:
     /// is readable, or regularly.
     int fileDescriptor() const;
     void processEvents();
+
+    // --- Standalone application, instead of `attach`
+
+    /// Open a window of its own
+    bool open(const std::string& title);
+    /// Handle the events until the window is closed
+    void run();
+    /// Called regularly while the window is open
+    std::function<void()> onTimer;
+
+    // --- Plugins
 
     /// Called when the UI wants the size which `width` and `height` return.
     /// Returns false if the host refuses it.

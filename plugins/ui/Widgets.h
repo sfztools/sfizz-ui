@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include "DeviceSettings.h"
 #include "EditorHost.h"
 #include "Theme.h"
 #include <visage/graphics.h>
@@ -37,14 +38,16 @@ struct Preferences {
 
 /// What all the widgets share
 struct Context {
-    Context(EditorHost& host, EditorState& state)
+    Context(EditorHost& host, EditorState& state, DeviceSettings* devices)
         : host(host)
         , state(state)
+        , devices(devices)
     {
     }
 
     EditorHost& host;
     EditorState& state;
+    DeviceSettings* const devices; // or null
     Preferences preferences; // as last read
     Theme theme;
     std::shared_ptr<const InstrumentDescription> instrument;
@@ -59,7 +62,7 @@ struct Context {
     std::function<void(FileKind)> chooseFile;
     std::function<void()> createInstrument;
     std::function<void()> chooseUserFolder;
-    std::function<void(bool)> showSettings;
+    std::function<void(Page)> showPage;
     std::function<void(bool)> showInfo;
     std::function<void(int)> setZoom;
     std::function<void()> saveZoom; // as the default one
@@ -89,7 +92,7 @@ struct Icon {
     const char* path;
     float size;
 };
-extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconControls, kIconSettings,
+extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconControls, kIconSettings, kIconDevices,
     kIconCheck, kIconDown, kIconUp, kIconReset;
 
 /**

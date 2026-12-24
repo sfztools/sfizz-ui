@@ -30,6 +30,8 @@ add_library(sfizz2_lv2 MODULE
     Ports.h
     InlineDisplay.cpp
     InlineDisplay.h
+    Midnam.cpp
+    Midnam.h
     ModHmi.cpp
     ModHmi.h
 )

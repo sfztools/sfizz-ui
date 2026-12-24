@@ -122,6 +122,7 @@ Each folder of `plugins/` has its `CMakeLists.txt`, with the list of its files:
 - `platform`: settings, folders and dialogs of the system
 - `ui`: the user interface, with Visage
 - `clap`: the CLAP plugin, from which clap-wrapper makes the VST3 and AU plugins
+- `standalone`: the standalone application, which is a host for the CLAP plugin
 - `lv2`: the LV2 plugin and the window of its UI. The plugin and `core` stay compatible with C++17.
 - `puredata`: the Pure Data external
 

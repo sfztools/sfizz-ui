@@ -836,6 +836,12 @@ public:
 
     // --- Processing ---
 
+    void reactivate()
+    {
+        desc_->deactivate(handle_);
+        desc_->activate(handle_);
+    }
+
     // Runs one block with the accumulated input events. In synchronous worker mode, the
     // scheduled work and its responses are processed right after, like a host would
     // between two cycles.

@@ -104,7 +104,6 @@ void Core::activate()
     sfizz_all_sound_off(synth_);
     rms_.clear();
     clearPeaks();
-    noteNamesChanged_ = true;
     bypassGain_ = control(Control::Enabled);
     bypassSoundOff_ = false;
     activeVoices_ = 0;
