@@ -27,7 +27,8 @@ case "$(uname -s)" in
     # of Visual C++ (vcruntime140.dll, msvcp140.dll) is not a part of Windows.
     allowed='(advapi32|bcrypt|comctl32|comdlg32|d2d1|d3d11|d3dcompiler_47|dwmapi|dwrite|dxgi'
     allowed+='|gdi32|imm32|kernel32|ole32|oleaut32|pd|setupapi|shcore|shell32|shlwapi|user32'
-    allowed+='|uuid|uxtheme|version|windowscodecs|winmm|ws2_32)\.dll'
+    allowed+='|uuid|uxtheme|version|windowscodecs|winmm|ws2_32'
+    allowed+='|api-ms-win-core-[a-z0-9-]+)\.dll'
     ;;
 esac
 
