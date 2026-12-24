@@ -79,6 +79,9 @@ float textWidth(const std::string& text, const visage::Font& font);
 /// The text itself, or its beginning with an ellipsis
 std::string elide(const std::string& text, const visage::Font& font, float width);
 
+/// Lines not wider than this. A word which is too long, such as a path, is cut.
+std::vector<std::string> wrap(const std::string& text, const visage::Font& font, float width);
+
 const char* pitchClassName(int key); // such as C#
 std::string noteName(int key); // such as C#4
 /// Number as text, always with a point, whatever the language of the host
@@ -90,8 +93,8 @@ struct Icon {
     const char* path;
     float size;
 };
-extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconControls, kIconSettings, kIconDevices,
-    kIconCheck, kIconDown, kIconUp, kIconReset;
+extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconWarning, kIconControls, kIconSettings,
+    kIconDevices, kIconCheck, kIconDown, kIconUp, kIconReset;
 
 /**
  * @brief Base of all the elements of the UI
@@ -159,6 +162,7 @@ public:
     bool needed() const { return content_ > view_; }
 
     // They return true if the position changed or the event was used
+    bool scroll(float distance);
     bool wheel(const MouseEvent& event);
     bool press(Point point, float right);
     bool drag(Point point);
@@ -224,6 +228,8 @@ public:
     /// Under the anchor, or above it if there is not enough room or if asked
     void openAt(std::unique_ptr<Popup> popup, const Widget& anchor, float width, float height,
         bool alignRight = false, bool above = false);
+    /// Change the height of the open popup, as far as the window allows
+    void resizePopup(float height);
     void close(bool cancelled = false);
     bool isOpen() const { return popup_ != nullptr; }
     void refresh() override;

@@ -108,6 +108,12 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
             desc.ccDefault[indices[0]] = args[0].f;
         else if (matchOSC("/cc&/value", path, indices) && !strcmp(sig, "f"))
             desc.ccValue[indices[0]] = args[0].f;
+        else if (matchOSC("/problem", path, indices) && !strcmp(sig, "s"))
+            desc.problems.push_back(args[0].s);
+        else if (matchOSC("/num_problems", path, indices) && isCount(sig))
+            desc.numProblems = toCount(sig, args[0]);
+        else if (matchOSC("/unsupported_opcode", path, indices) && !strcmp(sig, "s"))
+            desc.unsupportedOpcodes.push_back(args[0].s);
 
         src += byteCount;
         srcSize -= byteCount;
@@ -168,6 +174,14 @@ std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc)
                 os << "    label: " << desc.ccLabel[i].c_str() << "\n";
         }
     }
+
+    os << "  problems: " << desc.numProblems << "\n";
+    for (const std::string& problem : desc.problems)
+        os << "  - " << problem << "\n";
+
+    os << "  unsupported_opcodes:\n";
+    for (const std::string& opcode : desc.unsupportedOpcodes)
+        os << "  - " << opcode << "\n";
 
     return os;
 }

@@ -18,6 +18,8 @@ add_library(sfizz2_core STATIC EXCLUDE_FROM_ALL
     DescriptionBlob.cpp
     DescriptionBlob.h
     Host.h
+    LoadLog.cpp
+    LoadLog.h
     RMSFollower.h
     SpinMutex.h
 )
