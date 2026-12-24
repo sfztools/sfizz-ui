@@ -51,7 +51,7 @@ target_link_libraries(sfizz2_standalone_core
         sfizz2_clap_core
     PRIVATE
         plugins::version
-        sfizz2::platform
+        sfizz2::desktop
         sfizz2_libremidi
         sfizz2_miniaudio
 )
@@ -59,7 +59,7 @@ target_link_libraries(sfizz2_standalone_core
 add_executable(sfizz2_standalone main.cpp Platform.cpp Platform.h)
 target_link_libraries(sfizz2_standalone PRIVATE
     plugins::version
-    sfizz2::platform
+    sfizz2::desktop
     sfizz2::ui
     sfizz2_standalone_core
 )

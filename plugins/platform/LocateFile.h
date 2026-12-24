@@ -11,7 +11,7 @@ namespace sfizz2 {
 
 /// The files of a session may have moved, or come from another computer. If this
 /// one is missing, look for it in the SFZ folders. It doesn't change if it is not
-/// found. Also used by the LV2 plugin, in C++17.
+/// found. This header stays in C++17, since the LV2 plugin includes it.
 void locateFile(std::string& file);
 
 } // namespace sfizz2

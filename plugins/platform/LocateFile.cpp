@@ -14,6 +14,7 @@ namespace sfizz2 {
 static fs::path targetOfLink(fs::path path)
 {
     std::error_code ec;
+    // A few links at most, or it would not end if they lead to each other
     for (int depth = 0; depth < 16 && fs::is_symlink(path, ec); ++depth) {
         const fs::path next = fs::read_symlink(path, ec);
         if (ec)
