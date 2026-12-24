@@ -35,7 +35,7 @@ namespace {
 
 constexpr const char* kStereo = "tools.sfz.sfizz";
 constexpr const char* kMulti = "tools.sfz.sfizz.multi";
-constexpr clap_id kVolume = 0, kPolyphony = 1, kUnused = 2, kAftertouch = 12, kPitchBend = 13, kCC0 = 14, kBypass = 1000, kLegacyLevels = 1001;
+constexpr clap_id kVolume = 0, kPolyphony = 1, kUnused = 2, kAftertouch = 12, kPitchBend = 13, kCC0 = 14, kBypass = 1000, kLegacyLevels = 1001, kVelocityCurve = 1002;
 constexpr uint32_t kFrames = 512;
 
 /// Removed at the end. Several of these tests can run at the same time.
@@ -456,6 +456,45 @@ bool testSession()
     return true;
 }
 
+bool testVelocityCurve()
+{
+    // The amplitude is the velocity
+    const std::string sfz = writeFile("velocity.sfz", "<region> sample=*sine amp_velcurve_1=0.007874 amp_velcurve_127=1\n");
+    Host host(sfizz2::kClapFormat, kStereo);
+    CHECK(host.load(sfz));
+    const std::string without = host.save();
+
+    const auto level = [&host](double velocity) {
+        host.note(0, 60, velocity);
+        host.process(2048);
+        const double result = host.process(2048);
+        host.note(0, 60, 0.0);
+        host.midi(0, 0xb0, 120, 0);
+        host.process();
+        return result;
+    };
+    const double full = level(1.0);
+    CHECK(full > 0.01);
+    CHECK(std::abs(level(0.5) / full - 0.5) < 0.02);
+    host.param(0, kVelocityCurve, 1.0);
+    CHECK(std::abs(level(0.5) / full - 0.125) < 0.02);
+    const std::string hard = host.save();
+    host.param(0, kVelocityCurve, -1.0);
+    CHECK(std::abs(level(0.5) / full - std::cbrt(0.5)) < 0.02);
+
+    // Only the sessions which use it need this version of the plugin
+    CHECK(without[0] == 6 && hard[0] == 7);
+    CHECK(host.restore(hard));
+    CHECK(host.value(kVelocityCurve) == 1.0);
+    CHECK(host.save() == hard);
+    for (size_t size = 0; size < hard.size(); ++size)
+        CHECK(!host.restore(hard.substr(0, size)));
+    CHECK(host.restore(without));
+    CHECK(host.value(kVelocityCurve) == 0.0);
+    CHECK(host.save() == without);
+    return true;
+}
+
 bool testPedal()
 {
     // Kept if the host automates it, not if someone plays while saving
@@ -737,7 +776,7 @@ bool testAuFormat()
 bool testNoteNames()
 {
     const std::string sfz = writeFile("switches.sfz", "<control> label_key60=Middle\n"
-        "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
+                                                      "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
     for (const sfizz2::Format* format : { &sfizz2::kClapFormat, &sfizz2::kVst3Format }) {
         Host host(*format, kStereo);
         CHECK(host.load(sfz));
@@ -983,6 +1022,7 @@ int main()
         { "bypass", testBypass },
         { "outputs", testOutputs },
         { "session", testSession },
+        { "velocity curve", testVelocityCurve },
         { "pedal in a session", testPedal },
         { "session with legacy levels", testSessionWithLegacyLevels },
         { "empty buffer", testEmptyBuffer },

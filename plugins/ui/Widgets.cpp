@@ -685,6 +685,12 @@ std::string Slider::valueText(bool withUnit) const
         return std::to_string(std::lround(value_ * 100.0f)) + (withUnit ? "%" : "");
     case Kind::Decibels:
         return decimal(value_, 1) + (withUnit ? " dB" : "");
+    case Kind::VelocityCurve: {
+        const long curve = std::lround(value_ * 100.0f);
+        if (!withUnit)
+            return std::to_string(curve);
+        return curve == 0 ? "Linear" : (curve < 0 ? "Soft " : "Hard ") + std::to_string(std::abs(curve));
+    }
     default:
         return highResolution() ? decimal(value_, 3) : std::to_string(std::lround(value_ * 127.0f));
     }
@@ -705,6 +711,7 @@ void Slider::commit(const std::string& text)
         commitValue(0.5f + (text.find_first_of("lL") != std::string::npos ? -std::abs(number) : number) / 200.0f);
         break;
     case Kind::Percent:
+    case Kind::VelocityCurve:
         commitValue(number / 100.0f);
         break;
     case Kind::Decibels:
@@ -740,7 +747,7 @@ void Slider::paint(Canvas& canvas)
     canvas.setColor(theme().sliderTrack);
     canvas.fill(left, top, width, 4);
 
-    const float start = spec_.kind == Kind::Pan ? left + width * 0.5f : left;
+    const float start = spec_.kind == Kind::Pan || spec_.kind == Kind::VelocityCurve ? left + width * 0.5f : left;
     if (std::abs(position - start) > 0.5f) {
         const bool reversed = position < start;
         const visage::Color dark(theme().sliderFillStart);
@@ -822,8 +829,8 @@ bool Slider::mouseWheel(const MouseEvent& event)
     // macOS turns the wheel sideways with Shift
     const bool fine = event.isShiftDown();
     const float delta = fine && event.precise_wheel_delta_y == 0.0f ? event.precise_wheel_delta_x : event.precise_wheel_delta_y;
-    float step = spec_.kind == Kind::Decibels ? 0.5f : spec_.kind == Kind::Percent || highResolution() ? 0.01f
-                                                                                                       : 1.0f / 127.0f;
+    float step = spec_.kind == Kind::Decibels ? 0.5f : spec_.kind == Kind::Percent || spec_.kind == Kind::VelocityCurve || highResolution() ? 0.01f
+                                                                                                                                            : 1.0f / 127.0f;
     if (fine)
         step *= spec_.kind == Kind::Decibels ? 0.2f : 0.1f;
     commitValue(value_ + delta * step);

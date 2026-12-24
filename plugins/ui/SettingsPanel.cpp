@@ -282,10 +282,12 @@ SettingsPanel::SettingsPanel(Context& context)
     volume.cells.push_back({ std::make_unique<Slider>(context, SliderSpec { SliderSpec::Kind::Decibels, paramOf(Control::Volume), "", "Volume of the plugin, whatever the instrument. Double-click to reset", 0, 62, volumeSpec.fallback, -60.0f, volumeSpec.max }),
         kFieldWidth });
     engine.rows.push_back(std::move(volume));
-    std::vector<Choice> voices;
-    for (int count : { 1, 2, 4, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256 })
-        voices.push_back({ std::to_string(count), static_cast<float>(count) });
-    engine.rows.push_back(choice("Max voices", Control::Polyphony, std::move(voices)));
+    if (host.hasControl(Control::VelocityCurve)) {
+        Row curve { "Velocity curve", {} };
+        curve.cells.push_back({ std::make_unique<Slider>(context, SliderSpec { SliderSpec::Kind::VelocityCurve, paramOf(Control::VelocityCurve), "", "Soft needs less force to play loud, and hard needs more. Double-click to reset", 0, 62, 0.0f, -1.0f, 1.0f }),
+            kFieldWidth });
+        engine.rows.push_back(std::move(curve));
+    }
     std::vector<Choice> preloads;
     for (int frames = 1024; frames <= 65536; frames *= 2)
         preloads.push_back({ std::to_string(frames * 4 / 1024) + " kB", static_cast<float>(frames) });
@@ -295,17 +297,21 @@ SettingsPanel::SettingsPanel(Context& context)
         engine.rows.push_back(toggle("Levels of sfizz 1", Control::LegacyLevels));
     groups_.push_back(std::move(engine));
 
-    // --- Rendering quality
+    // --- Rendering
 
     const std::vector<Choice> sampleQualities = numbered({ "Nearest", "Linear", "Polynomial", "Sinc 8", "Sinc 12",
         "Sinc 16", "Sinc 24", "Sinc 36", "Sinc 48", "Sinc 60", "Sinc 72" });
     const std::vector<Choice> oscillatorQualities = numbered({ "Nearest", "Linear", "High", "Dual-High" });
-    Group quality { "Rendering quality", {} };
-    quality.rows.push_back(choice("Sample", Control::SampleQuality, sampleQualities));
-    quality.rows.push_back(choice("Sample, offline", Control::FreewheelingSampleQuality, sampleQualities));
-    quality.rows.push_back(choice("Oscillator", Control::OscillatorQuality, oscillatorQualities));
-    quality.rows.push_back(choice("Oscillator, offline", Control::FreewheelingOscillatorQuality, oscillatorQualities));
-    groups_.push_back(std::move(quality));
+    Group rendering { "Rendering", {} };
+    std::vector<Choice> voices;
+    for (int count : { 1, 2, 4, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256 })
+        voices.push_back({ std::to_string(count), static_cast<float>(count) });
+    rendering.rows.push_back(choice("Max voices", Control::Polyphony, std::move(voices)));
+    rendering.rows.push_back(choice("Sample quality", Control::SampleQuality, sampleQualities));
+    rendering.rows.push_back(choice("Sample quality, offline", Control::FreewheelingSampleQuality, sampleQualities));
+    rendering.rows.push_back(choice("Oscillator quality", Control::OscillatorQuality, oscillatorQualities));
+    rendering.rows.push_back(choice("Oscillator quality, offline", Control::FreewheelingOscillatorQuality, oscillatorQualities));
+    groups_.push_back(std::move(rendering));
 
     // --- Tuning
 

@@ -289,6 +289,7 @@ struct SliderSpec {
         Pan, // MIDI controller 10
         Percent,
         Decibels,
+        VelocityCurve, // from soft (-1) to hard (1)
     } kind;
     ParamId param;
     std::string label;

@@ -28,6 +28,7 @@ namespace {
         { 0.0f, 0.0f, 1.0f, true }, // freewheeling
         { 0.0f, 0.0f, 1.0f, true }, // legacy levels
         { 1.0f, 0.0f, 1.0f, true }, // enabled
+        { 0.0f, -1.0f, 1.0f, false }, // velocity curve
     };
 
 } // namespace
@@ -54,6 +55,15 @@ float validValue(Control control, float value)
     const ControlSpec& spec = controlSpec(control);
     value = std::isfinite(value) ? std::clamp(value, spec.min, spec.max) : spec.fallback;
     return spec.integer ? std::round(value) : value;
+}
+
+float curvedVelocity(float curve, float velocity)
+{
+    // Most instruments have no sample below the first MIDI velocity
+    constexpr float lowest = 1.0f / 127.0f;
+    if (curve == 0.0f || velocity <= lowest)
+        return velocity;
+    return std::max(lowest, std::pow(velocity, std::pow(3.0f, curve)));
 }
 
 } // namespace sfizz2

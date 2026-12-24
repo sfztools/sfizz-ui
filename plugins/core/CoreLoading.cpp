@@ -108,6 +108,7 @@ void Core::setSynthControl(Control control, float value)
         sfizz_set_legacy_levels(synth_, integer != 0);
         break;
     case Control::Enabled:
+    case Control::VelocityCurve: // applied by the core
         break;
     }
 }

@@ -161,7 +161,7 @@ void Core::noteOn(int delay, int key, float velocity)
     setKeyDown(key, true);
     // Note ons are dropped rather than played late
     if (synthAvailable_ && control(Control::Enabled) != 0.0f)
-        sfizz_send_hd_note_on(synth_, delay, key, std::min(velocity, 1.0f));
+        sfizz_send_hd_note_on(synth_, delay, key, curvedVelocity(control(Control::VelocityCurve), std::min(velocity, 1.0f)));
 }
 
 void Core::noteOff(int delay, int key, float velocity)
@@ -226,7 +226,11 @@ void Core::midiLocked(int delay, const uint8_t* data, uint32_t size)
     case 0x90:
         if (!isNoteOn(data, size))
             sfizz_send_note_off(synth_, delay, data[1], 0);
-        else if (control(Control::Enabled) != 0.0f)
+        else if (control(Control::Enabled) == 0.0f)
+            break;
+        else if (const float curve = control(Control::VelocityCurve))
+            sfizz_send_hd_note_on(synth_, delay, data[1], curvedVelocity(curve, data[2] / 127.0f));
+        else
             sfizz_send_note_on(synth_, delay, data[1], data[2]);
         break;
     case 0xa0:

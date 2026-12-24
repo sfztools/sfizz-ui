@@ -54,8 +54,9 @@ enum class Control : uint32_t {
     Freewheeling,
     LegacyLevels,
     Enabled,
+    VelocityCurve, // from -1 (soft) to 1 (hard)
 };
-constexpr uint32_t kNumControls = 14;
+constexpr uint32_t kNumControls = 15;
 
 struct ControlSpec {
     float fallback; // default value, also used for non-finite input
@@ -66,6 +67,14 @@ struct ControlSpec {
 const ControlSpec& controlSpec(Control control);
 /// The nearest value which the control accepts
 float validValue(Control control, float value);
+
+/**
+ * @brief Apply `Control::VelocityCurve` to the normalized velocity of a note.
+ *
+ * The softer the curve, the less force is needed to play loud. The lowest and
+ * highest velocities don't change.
+ */
+float curvedVelocity(float curve, float velocity);
 
 /**
  * @brief Default value of a controller which the instrument does not use.
