@@ -1125,8 +1125,9 @@ bool testThreads()
             host.value(id);
         host.noteName->count(host.plugin);
         host.render->set(host.plugin, i % 5 == 0 ? CLAP_RENDER_OFFLINE : CLAP_RENDER_REALTIME);
-        if (host.callbackRequested.exchange(false))
-            host.plugin->on_main_thread(host.plugin);
+        // Some of the loads overlap
+        if (i % 4 != 0)
+            ok = ok && host.waitForCallback();
     }
     stop = true;
     audio.join();

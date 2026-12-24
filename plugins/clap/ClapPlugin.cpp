@@ -606,11 +606,14 @@ bool ClapPlugin::stateSave(const clap_ostream* stream) noexcept
     session.state = core_->state(true);
     // The core leaves out the pedals, which should not be pressed when a session
     // opens. Except if this is what the host asked for.
+    // They are already there while the session which has them is loading.
     const auto instrument = core_->description();
+    std::vector<std::pair<int, float>>& controllers = session.state.controllers;
     for (unsigned cc = 0; cc < 128; ++cc) {
         const float value = core_->controllerValue(static_cast<int>(cc));
-        if (instrument->sustainOrSostenuto.test(cc) && setByParameter_[cc] && value != 0.0f)
-            session.state.controllers.emplace_back(static_cast<int>(cc), value);
+        if (instrument->sustainOrSostenuto.test(cc) && setByParameter_[cc] && value != 0.0f
+            && std::none_of(controllers.begin(), controllers.end(), [cc](const auto& saved) { return saved.first == static_cast<int>(cc); }))
+            controllers.emplace_back(static_cast<int>(cc), value);
     }
     storeValues(session);
 
