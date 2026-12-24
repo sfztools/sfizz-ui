@@ -314,6 +314,35 @@ int test_restore_missing_file(const Library& lib, const TempDir& dir)
     return 0;
 }
 
+#ifndef SFIZZ2_TEST_MOD
+int test_restore_moved_file(const Library& lib, const TempDir& dir)
+{
+    // The host saves a link to the instrument in the folder of the session, and it
+    // is broken once the instrument has moved. The one of the SFZ folders is used.
+    std::filesystem::create_directories(dir.file("library/Pianos"));
+    const std::string moved = dir.write("library/Pianos/moved piano.sfz", "<region> key=64 sample=*saw\n");
+    setenv("SFZ_PATH", dir.file("library").c_str(), 1);
+
+    Instance host;
+    CHECK(host.init(lib));
+    StateStore session;
+    session.set_path(host.urid(SFIZZ2__sfzFile), host.urid(LV2_ATOM__Path), dir.file("session/moved piano.sfz"));
+    CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+    unsetenv("SFZ_PATH");
+
+    host.note_on(0, 64);
+    host.run(128);
+    CHECK(host.rms(128) > 0.05);
+    CHECK(host.reported(SFIZZ2__sfzFile, moved));
+
+    StateStore resaved;
+    CHECK(resaved.save(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+    std::string saved;
+    CHECK(resaved.get_path(host.urid(SFIZZ2__sfzFile), &saved) && saved == moved);
+    return 0;
+}
+#endif
+
 int test_small_output_buffer(const Library& lib, const TempDir& dir)
 {
     // Notifications that do not fit in the output buffer must be left out entirely,
@@ -1509,6 +1538,10 @@ int main(int argc, char** argv)
         { "block size limits", &test_block_size_limits },
         { "small worker ring", &test_small_worker_ring },
         { "failed load keeps the requested path", &test_failed_load_keeps_requested_path },
+#ifndef SFIZZ2_TEST_MOD
+        // Before any other missing file, since the list of the folders is kept for 10 seconds
+        { "restore of a file which has moved", &test_restore_moved_file },
+#endif
         { "restore of a missing file", &test_restore_missing_file },
         { "small output buffer", &test_small_output_buffer },
         { "events while the synth is busy", &test_events_while_synth_busy },

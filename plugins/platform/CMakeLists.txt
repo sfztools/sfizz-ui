@@ -4,6 +4,7 @@ add_library(sfizz2_platform STATIC EXCLUDE_FROM_ALL
     FileTrie.cpp
     FileTrie.h
     Filesystem.h
+    LocateFile.h
     NativeHelpers.cpp
     NativeHelpers.h
     SfizzFileScan.cpp

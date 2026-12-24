@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "SfizzFileScan.h"
+#include "LocateFile.h"
 #include "SfizzForeignPaths.h"
 #include "SfizzSettings.h"
 #include "NativeHelpers.h"
@@ -284,3 +285,24 @@ std::vector<fs::path> getEnvironmentSfzPaths()
 }
 
 } // namespace SfizzPaths
+
+//------------------------------------------------------------------------------
+
+namespace sfizz2 {
+
+void locateFile(std::string& file)
+{
+    if (file.empty())
+        return;
+    try {
+        const fs::path path = utf8ToPath(file);
+        std::error_code ec;
+        fs::path found;
+        if (!fs::is_regular_file(path, ec) && SfzFileScan::getInstance().locateRealFile(path, found))
+            file = pathToUtf8(found);
+    } catch (const std::exception&) {
+        // such as without a home directory
+    }
+}
+
+} // namespace sfizz2

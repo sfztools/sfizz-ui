@@ -32,6 +32,11 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
 
+### Fixed
+
+- The LV2 plugin looks for the missing files of a session in the SFZ folders, as
+  the other plugins do (#16).
+
 ### Removed
 
 - VST2 plugin.

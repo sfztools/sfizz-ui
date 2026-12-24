@@ -5,7 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "ClapPlugin.h"
-#include "../platform/SfizzFileScan.h"
+#include "../platform/LocateFile.h"
 #include <clap/helpers/host-proxy.hh>
 #include <clap/helpers/host-proxy.hxx>
 #include <clap/helpers/plugin.hxx>
@@ -25,25 +25,6 @@ namespace {
     void copyText(char (&destination)[N], const std::string& source)
     {
         std::snprintf(destination, N, "%s", source.c_str());
-    }
-
-    // The files of a session may have moved, or come from another computer: look
-    // for them in the SFZ folders.
-    void locateFiles(State& state)
-    {
-        for (std::string& file : state.files) {
-            if (file.empty())
-                continue;
-            try {
-                const fs::path path = utf8ToPath(file);
-                std::error_code ec;
-                fs::path found;
-                if (!fs::is_regular_file(path, ec) && SfzFileScan::getInstance().locateRealFile(path, found))
-                    file = pathToUtf8(found);
-            } catch (const std::exception&) {
-                // such as without a home directory
-            }
-        }
     }
 
 } // namespace
@@ -682,7 +663,8 @@ bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
     // Those with a parameter are limited to its range
     storeValues(session);
 
-    locateFiles(session.state);
+    for (std::string& file : session.state.files)
+        locateFile(file);
     worker_->wait(); // for what was asked before
     core_->setState(session.state, &session);
 
