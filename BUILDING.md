@@ -8,7 +8,7 @@ This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, 
 
 | Requirement | Minimum Supported | Notes |
 | :--- | :--- | :--- |
-| **CMake** | **3.21+** | |
+| **CMake** | **3.27+** | clap-wrapper needs it. Only **3.21** without the CLAP, VST3 and AU plugins and the standalone application. |
 | **C++ Standard** | **C++20** | Only **C++17**, with GCC 9 or later, for the LV2 plugin without its UI, since this is what the toolchain of MOD devices has. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
 | **Linux** | | See the packages below. The UI needs a Vulkan driver to run. |
 | **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). The UI needs the Metal compiler. |
@@ -139,6 +139,12 @@ sudo dnf install \
     libXcursor-devel libXrandr-devel
 ```
 
+The binaries need the glibc of the system which builds them, or a later one. To run on
+older distributions, the CI builds the ones for the users on AlmaLinux 8 (glibc 2.28) with
+GCC 14, see the job `build_for_linux_portable`. Leave `SFIZZ_USE_SYSTEM_DEPS` off for such
+builds. `scripts/check-dependencies.sh` checks that the plugins only need the libraries
+which come with the system, on the three systems.
+
 The file dialogs are those of the desktop portal (`xdg-desktop-portal`), or else
 `zenity` or `kdialog`. Without the headers of D-Bus, only the latter two are used.
 
@@ -151,4 +157,7 @@ The shaders of the UI need the Metal compiler, which recent versions of Xcode do
 include. Download it with `xcodebuild -downloadComponent MetalToolchain`.
 
 ### Windows
+The runtime of Visual C++ is linked statically, so that there is nothing to install with the
+plugins. Set `CMAKE_MSVC_RUNTIME_LIBRARY` for another one.
+
 The PureData external requires `pd.def` (provided in-tree) to generate the import library.

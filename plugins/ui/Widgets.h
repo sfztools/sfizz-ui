@@ -79,12 +79,13 @@ float textWidth(const std::string& text, const visage::Font& font);
 /// The text itself, or its beginning with an ellipsis
 std::string elide(const std::string& text, const visage::Font& font, float width);
 
+/// Lines not wider than this. A word which is too long, such as a path, is cut.
+std::vector<std::string> wrap(const std::string& text, const visage::Font& font, float width);
+
 const char* pitchClassName(int key); // such as C#
 std::string noteName(int key); // such as C#4
 /// Number as text, always with a point, whatever the language of the host
 std::string decimal(double number, int decimals);
-/// Number at the beginning of a text, with a point or a comma
-std::optional<float> parseNumber(const std::string& text);
 std::string grouped(unsigned number); // such as 1,760
 
 /// Icon made of lines, in a square of the given size
@@ -92,8 +93,8 @@ struct Icon {
     const char* path;
     float size;
 };
-extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconControls, kIconSettings, kIconDevices,
-    kIconCheck, kIconDown, kIconUp, kIconReset;
+extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconWarning, kIconControls, kIconSettings,
+    kIconDevices, kIconCheck, kIconDown, kIconUp, kIconReset;
 
 /**
  * @brief Base of all the elements of the UI
@@ -161,6 +162,7 @@ public:
     bool needed() const { return content_ > view_; }
 
     // They return true if the position changed or the event was used
+    bool scroll(float distance);
     bool wheel(const MouseEvent& event);
     bool press(Point point, float right);
     bool drag(Point point);
@@ -226,6 +228,8 @@ public:
     /// Under the anchor, or above it if there is not enough room or if asked
     void openAt(std::unique_ptr<Popup> popup, const Widget& anchor, float width, float height,
         bool alignRight = false, bool above = false);
+    /// Change the height of the open popup, as far as the window allows
+    void resizePopup(float height);
     void close(bool cancelled = false);
     bool isOpen() const { return popup_ != nullptr; }
     void refresh() override;
@@ -280,6 +284,10 @@ public:
     void place(float x, float y, float width, float height, float margin = 8);
     void begin(const std::string& text);
 
+protected:
+    bool keyPress(const visage::KeyEvent& event) override;
+    bool keyRelease(const visage::KeyEvent& event) override;
+
 private:
     Context& context_;
 };
@@ -292,6 +300,7 @@ struct SliderSpec {
         Pan, // MIDI controller 10
         Percent,
         Decibels,
+        VelocityCurve, // from soft (-1) to hard (1)
     } kind;
     ParamId param;
     std::string label;

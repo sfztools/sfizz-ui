@@ -17,6 +17,7 @@ const Icon kIconPrevious { "M10 3.5L5.5 8l4.5 4.5", 16 };
 const Icon kIconNext { "M6 3.5L10.5 8 6 12.5", 16 };
 const Icon kIconFolder { "M1.5 11.5v-9h4l1.5 2h5.5v7z", 14 };
 const Icon kIconInfo { "M8 1.7a6.3 6.3 0 1 0 0 12.6a6.3 6.3 0 1 0 0-12.6M8 7.2v4M8 4.6v0.3", 16 };
+const Icon kIconWarning { "M8 2L14.5 13.5H1.5ZM8 6.2v3.6M8 11.6v0.3", 16 };
 const Icon kIconControls { "M1.5 5.5h7.2M13.3 5.5h3.2M11 2.7v5.6M1.5 12.5h3.2M9.3 12.5h7.2M7 9.7v5.6", 18 };
 const Icon kIconSettings { "M7.76 3.85L7.86 1.79L10.14 1.79L10.24 3.85L11.77 4.48L13.29 3.09L14.91 4.71L13.52 6.23L14.15 7.76L16.21 7.86L16.21 10.14L14.15 10.24L13.52 11.77L14.91 13.29L13.29 14.91L11.77 13.52L10.24 14.15L10.14 16.21L7.86 16.21L7.76 14.15L6.23 13.52L4.71 14.91L3.09 13.29L4.48 11.77L3.85 10.24L1.79 10.14L1.79 7.86L3.85 7.76L4.48 6.23L3.09 4.71L4.71 3.09L6.23 4.48ZM11.4 9a2.4 2.4 0 1 1-4.8 0a2.4 2.4 0 1 1 4.8 0Z", 18 };
 const Icon kIconDevices { "M2 6.8v4.4h2.8L8.6 14.4V3.6L4.8 6.8zM11.4 6.4a3.6 3.6 0 0 1 0 5.2M13.7 4.1a6.9 6.9 0 0 1 0 9.8", 18 };
@@ -60,6 +61,27 @@ std::string elide(const std::string& text, const Font& font, float width)
     return visage::String(beginning(fitting)).toUtf8();
 }
 
+std::vector<std::string> wrap(const std::string& text, const Font& font, float width)
+{
+    std::vector<std::string> lines;
+    const std::u32string characters = visage::String(text).toUtf32();
+    size_t start = 0;
+    while (start < characters.size()) {
+        const int fit = font.widthOverflowIndex(characters.data() + start, static_cast<int>(characters.size() - start), width);
+        size_t end = start + static_cast<size_t>(std::max(1, fit)); // at least one character
+        if (end < characters.size() && characters[end] != U' ') {
+            const size_t space = characters.rfind(U' ', end - 1); // where the last word which fits ends
+            if (space != std::u32string::npos && space > start)
+                end = space;
+        }
+        lines.push_back(visage::String(characters.substr(start, end - start)).toUtf8());
+        start = end;
+        while (start < characters.size() && characters[start] == U' ')
+            ++start;
+    }
+    return lines;
+}
+
 const char* pitchClassName(int key)
 {
     static constexpr const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -85,32 +107,6 @@ std::string decimal(double number, int decimals)
         text += '.' + std::string(static_cast<size_t>(decimals) - fraction.size(), '0') + fraction;
     }
     return number < 0.0 && rounded != 0 ? '-' + text : text;
-}
-
-std::optional<float> parseNumber(const std::string& text)
-{
-    size_t i = 0;
-    while (i < text.size() && (text[i] == ' ' || text[i] == '\t'))
-        ++i;
-    const bool negative = i < text.size() && text[i] == '-';
-    if (i < text.size() && (text[i] == '-' || text[i] == '+'))
-        ++i;
-    double number = 0.0;
-    double unit = 1.0;
-    bool digits = false, fraction = false;
-    for (; i < text.size(); ++i) {
-        if (text[i] >= '0' && text[i] <= '9') {
-            digits = true;
-            number = 10.0 * number + (text[i] - '0');
-            unit *= fraction ? 10.0 : 1.0;
-        } else if (!fraction && (text[i] == '.' || text[i] == ',')) {
-            fraction = true;
-        } else {
-            break;
-        }
-    }
-    const float result = static_cast<float>(negative ? -number / unit : number / unit);
-    return digits && std::isfinite(result) ? std::optional<float>(result) : std::nullopt;
 }
 
 std::string grouped(unsigned number)
@@ -242,11 +238,16 @@ float Scroller::barHeight() const
     return std::max(20.0f, view_ * view_ / content_);
 }
 
-bool Scroller::wheel(const MouseEvent& event)
+bool Scroller::scroll(float distance)
 {
     const float previous = position_;
-    moveTo(position_ - event.precise_wheel_delta_y * 60.0f);
+    moveTo(position_ + distance);
     return position_ != previous;
+}
+
+bool Scroller::wheel(const MouseEvent& event)
+{
+    return scroll(event.precise_wheel_delta_y * -60.0f);
 }
 
 bool Scroller::press(Point point, float right)
@@ -335,6 +336,15 @@ void Overlay::openAt(std::unique_ptr<Popup> popup, const Widget& anchor, float w
         above = false;
     open(std::move(popup), alignRight ? origin.x + anchor.w() - width : origin.x,
         above ? origin.y - gap - height : below, width, height);
+}
+
+void Overlay::resizePopup(float height)
+{
+    if (!popup_)
+        return;
+    height = std::min(height, h());
+    popup_->place(popup_->origin().x, std::min(popup_->origin().y, h() - height), popup_->w(), height);
+    redraw(); // the shadow
 }
 
 void Overlay::close(bool cancelled)
@@ -546,6 +556,24 @@ void TextField::begin(const std::string& text)
     selectAll();
 }
 
+// Visage only knows the main Enter key, not the one of the numeric keypad
+static visage::KeyEvent withMainEnter(visage::KeyEvent event)
+{
+    if (event.key_code == visage::KeyCode::KPEnter)
+        event.key_code = visage::KeyCode::Return;
+    return event;
+}
+
+bool TextField::keyPress(const visage::KeyEvent& event)
+{
+    return TextEditor::keyPress(withMainEnter(event));
+}
+
+bool TextField::keyRelease(const visage::KeyEvent& event)
+{
+    return TextEditor::keyRelease(withMainEnter(event));
+}
+
 // --- Slider
 
 using Kind = SliderSpec::Kind;
@@ -686,6 +714,8 @@ std::string Slider::valueText(bool withUnit) const
         return std::to_string(std::lround(value_ * 100.0f)) + (withUnit ? "%" : "");
     case Kind::Decibels:
         return decimal(value_, 1) + (withUnit ? " dB" : "");
+    case Kind::VelocityCurve:
+        return withUnit ? velocityCurveText(value_) : std::to_string(std::lround(value_ * 100.0f));
     default:
         return highResolution() ? decimal(value_, 3) : std::to_string(std::lround(value_ * 127.0f));
     }
@@ -693,6 +723,11 @@ std::string Slider::valueText(bool withUnit) const
 
 void Slider::commit(const std::string& text)
 {
+    if (spec_.kind == Kind::VelocityCurve) {
+        if (const std::optional<float> curve = parseVelocityCurve(text))
+            commitValue(*curve);
+        return;
+    }
     const std::optional<float> parsed = parseNumber(text);
     if (!parsed)
         return;
@@ -741,7 +776,7 @@ void Slider::paint(Canvas& canvas)
     canvas.setColor(theme().sliderTrack);
     canvas.fill(left, top, width, 4);
 
-    const float start = spec_.kind == Kind::Pan ? left + width * 0.5f : left;
+    const float start = spec_.kind == Kind::Pan || spec_.kind == Kind::VelocityCurve ? left + width * 0.5f : left;
     if (std::abs(position - start) > 0.5f) {
         const bool reversed = position < start;
         const visage::Color dark(theme().sliderFillStart);
@@ -823,11 +858,19 @@ bool Slider::mouseWheel(const MouseEvent& event)
     // macOS turns the wheel sideways with Shift
     const bool fine = event.isShiftDown();
     const float delta = fine && event.precise_wheel_delta_y == 0.0f ? event.precise_wheel_delta_x : event.precise_wheel_delta_y;
-    float step = spec_.kind == Kind::Decibels ? 0.5f : spec_.kind == Kind::Percent || highResolution() ? 0.01f
-                                                                                                       : 1.0f / 127.0f;
-    if (fine)
-        step *= spec_.kind == Kind::Decibels ? 0.2f : 0.1f;
-    commitValue(value_ + delta * step);
+    float step = highResolution() ? 0.01f : 1.0f / 127.0f;
+    float fineStep = 0.1f * step;
+    if (spec_.kind == Kind::Decibels) {
+        step = 0.5f;
+        fineStep = 0.1f;
+    } else if (spec_.kind == Kind::Percent) {
+        step = 0.01f;
+        fineStep = 0.001f;
+    } else if (spec_.kind == Kind::VelocityCurve) { // shown without decimals
+        step = 0.05f;
+        fineStep = 0.01f;
+    }
+    commitValue(value_ + delta * (fine ? fineStep : step));
     return true;
 }
 

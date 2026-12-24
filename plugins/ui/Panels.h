@@ -24,6 +24,7 @@ private:
     class NameButton;
     class Tab;
     class InfoButton;
+    class ProblemsButton;
     class Logo;
 
     std::string folder() const;
@@ -31,6 +32,7 @@ private:
     void openFiles();
     void openFileMenu();
     void openAbout();
+    void openProblems();
 
     std::string file_;
     bool failed_ = false;
@@ -42,6 +44,7 @@ private:
     std::unique_ptr<Logo> logo_;
     std::unique_ptr<NameButton> name_;
     std::unique_ptr<InfoButton> info_;
+    std::unique_ptr<ProblemsButton> problems_;
     std::vector<std::unique_ptr<Tab>> tabs_;
 };
 
@@ -185,12 +188,17 @@ protected:
     void mouseDown(const MouseEvent& event) override;
     void mouseDrag(const MouseEvent& event) override;
     void mouseUp(const MouseEvent& event) override;
-    void hoverMoved(Point point) override { pointer_ = point; }
+    void hoverMoved(Point point) override;
 
 private:
     float whiteWidth() const;
     float keyLeft(int key) const;
+    float slotLeft(int key) const;
     int keyAt(Point point) const;
+    float keysTop() const;
+    void updateRanges();
+    void paintRanges(Canvas& canvas);
+    int highlightedKey() const;
     void press(Point point);
     void release();
 
@@ -198,6 +206,13 @@ private:
     int firstKey_ = 12;
     int endKey_ = 120;
     int current_ = -1; // key switch
+    /// Of the samples which play with the current key switch
+    struct Range {
+        KeySpan span;
+        size_t row;
+    };
+    std::vector<Range> ranges_;
+    std::bitset<128> playable_; // with the current key switch
     std::bitset<128> down_;
     int pressed_ = -1; // by the mouse
     Point pointer_;
