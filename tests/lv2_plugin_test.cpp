@@ -684,7 +684,7 @@ int test_legacy_levels(const Library& lib, const TempDir& dir)
 int test_velocity_curve(const Library& lib, const TempDir& dir)
 {
     // The amplitude is the velocity
-    const std::string sfz = dir.write("velocity.sfz", "<region> sample=*sine amp_velcurve_1=0.007874 amp_velcurve_127=1\n");
+    const std::string sfz = dir.write("velocity.sfz", "<region> sample=*sine lovel=1 amp_velcurve_1=0.007874 amp_velcurve_127=1\n");
 
     Instance host;
     CHECK(host.init(lib));
@@ -694,11 +694,15 @@ int test_velocity_curve(const Library& lib, const TempDir& dir)
     CHECK(full > 0.05);
     CHECK(near(note_level(host, 60, 64) / full, 64.0 / 127.0, 0.01));
     host.velocity_curve = 1.0f;
-    CHECK(near(note_level(host, 60, 64) / full, std::pow(64.0 / 127.0, 3.0), 0.01));
+    CHECK(near(note_level(host, 60, 64) / full, 1.0 / 127.0 + 126.0 / 127.0 * std::pow(0.5, 3.0), 0.01));
     CHECK(near(note_level(host, 60) / full, 1.0, 0.01));
-    CHECK(note_level(host, 60, 1) > 0.0); // still played
+    // The quietest notes still play the region, each louder than the previous
+    CHECK(note_level(host, 60, 1) > 0.0);
+    CHECK(note_level(host, 60, 10) > note_level(host, 60, 2));
+    CHECK(note_level(host, 60, 25) > note_level(host, 60, 10));
+    CHECK(near(note_level(host, 60, 255) / full, 1.0, 0.01)); // not valid
     host.velocity_curve = -1.0f;
-    CHECK(near(note_level(host, 60, 64) / full, std::cbrt(64.0 / 127.0), 0.01));
+    CHECK(near(note_level(host, 60, 64) / full, 1.0 / 127.0 + 126.0 / 127.0 * std::cbrt(0.5), 0.01));
     return 0;
 }
 
@@ -1293,7 +1297,7 @@ int test_ui_messages_buffers(const Library& lib, const TempDir& dir)
             const LV2_Atom_Sequence* seq = host.output();
             const auto* end = reinterpret_cast<const uint8_t*>(&seq->body) + seq->atom.size;
             LV2_ATOM_SEQUENCE_FOREACH(seq, ev)
-            CHECK(reinterpret_cast<const uint8_t*>(ev + 1) + ev->body.size <= end);
+                CHECK(reinterpret_cast<const uint8_t*>(ev + 1) + ev->body.size <= end);
         }
     }
     return 0;

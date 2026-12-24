@@ -39,6 +39,21 @@ namespace {
         return size >= 3 && (data[0] & 0xf0) == 0x90 && data[2] > 0;
     }
 
+    // Apply `Control::VelocityCurve` to a normalized velocity. The softer the
+    // curve, the less force is needed to play loud. It goes from the first MIDI
+    // velocity to the last one, which don't change: most instruments have no
+    // sample below.
+    float curvedVelocity(float curve, float velocity)
+    {
+        constexpr float lowest = 1.0f / 127.0f;
+        if (velocity >= 1.0f)
+            return 1.0f;
+        if (curve == 0.0f || velocity <= lowest)
+            return velocity;
+        const float position = (velocity - lowest) / (1.0f - lowest);
+        return lowest + (1.0f - lowest) * std::pow(position, std::pow(3.0f, curve));
+    }
+
     // The synths share a file loading thread pool, whose creation is not fully
     // protected against the concurrent creation of synths.
     std::mutex synthLifecycleMutex;
@@ -160,7 +175,7 @@ void Core::noteOn(int delay, int key, float velocity)
     setKeyDown(key, true);
     // Note ons are dropped rather than played late
     if (synthAvailable_ && control(Control::Enabled) != 0.0f)
-        sfizz_send_hd_note_on(synth_, delay, key, curvedVelocity(control(Control::VelocityCurve), std::min(velocity, 1.0f)));
+        sfizz_send_hd_note_on(synth_, delay, key, curvedVelocity(control(Control::VelocityCurve), velocity));
 }
 
 void Core::noteOff(int delay, int key, float velocity)
@@ -225,12 +240,8 @@ void Core::midiLocked(int delay, const uint8_t* data, uint32_t size)
     case 0x90:
         if (!isNoteOn(data, size))
             sfizz_send_note_off(synth_, delay, data[1], 0);
-        else if (control(Control::Enabled) == 0.0f)
-            break;
-        else if (const float curve = control(Control::VelocityCurve))
-            sfizz_send_hd_note_on(synth_, delay, data[1], curvedVelocity(curve, data[2] / 127.0f));
-        else
-            sfizz_send_note_on(synth_, delay, data[1], data[2]);
+        else if (control(Control::Enabled) != 0.0f)
+            sfizz_send_hd_note_on(synth_, delay, data[1], curvedVelocity(control(Control::VelocityCurve), data[2] / 127.0f));
         break;
     case 0xa0:
         sfizz_send_poly_aftertouch(synth_, delay, data[1], data[2]);

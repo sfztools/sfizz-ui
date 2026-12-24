@@ -476,11 +476,18 @@ bool testVelocityCurve()
     const double full = level(1.0);
     CHECK(full > 0.01);
     CHECK(std::abs(level(0.5) / full - 0.5) < 0.02);
+    const double lowest = level(1.0 / 127.0);
+    CHECK(lowest > 0.0);
     host.param(0, kVelocityCurve, 1.0);
     CHECK(std::abs(level(0.5) / full - 0.125) < 0.02);
+    CHECK(std::abs(level(1.0) / full - 1.0) < 0.001);
+    CHECK(std::abs(level(1.0 / 127.0) / lowest - 1.0) < 0.001);
     const std::string hard = host.save();
     host.param(0, kVelocityCurve, -1.0);
     CHECK(std::abs(level(0.5) / full - std::cbrt(0.5)) < 0.02);
+    // It starts from the lowest velocity, without a gap
+    CHECK(std::abs(level(1.0 / 127.0) / lowest - 1.0) < 0.001);
+    CHECK(level(1.00001 / 127.0) / full < 0.05);
 
     // Only the sessions which use it need this version of the plugin
     CHECK(without[0] == 6 && hard[0] == 7);
@@ -776,7 +783,7 @@ bool testAuFormat()
 bool testNoteNames()
 {
     const std::string sfz = writeFile("switches.sfz", "<control> label_key60=Middle\n"
-                                                      "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
+        "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
     for (const sfizz2::Format* format : { &sfizz2::kClapFormat, &sfizz2::kVst3Format }) {
         Host host(*format, kStereo);
         CHECK(host.load(sfz));

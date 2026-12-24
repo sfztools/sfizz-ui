@@ -325,15 +325,17 @@ void SettingsPanel::addSettings()
 
     // --- Engine
 
+    constexpr float kValueWidth = 70.0f; // for "Hard 100"
     Group engine { "Engine", {} };
     const ControlSpec& volumeSpec = controlSpec(Control::Volume);
     Row volume { "Master volume", {} };
-    volume.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Decibels, paramOf(Control::Volume), "", "Volume of the plugin, whatever the instrument. Double-click to reset", 0, 62, volumeSpec.fallback, -60.0f, volumeSpec.max }),
+    volume.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Decibels, paramOf(Control::Volume), "", "Volume of the plugin, whatever the instrument. Double-click to reset", 0, kValueWidth, volumeSpec.fallback, -60.0f, volumeSpec.max }),
         fieldWidth_ });
     engine.rows.push_back(std::move(volume));
     if (host.hasControl(Control::VelocityCurve)) {
+        const ControlSpec& curveSpec = controlSpec(Control::VelocityCurve);
         Row curve { "Velocity curve", {} };
-        curve.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::VelocityCurve, paramOf(Control::VelocityCurve), "", "Soft needs less force to play loud, and hard needs more. Double-click to reset", 0, 62, 0.0f, -1.0f, 1.0f }),
+        curve.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::VelocityCurve, paramOf(Control::VelocityCurve), "", "Soft needs less force to play loud, and hard needs more. Double-click to reset", 0, kValueWidth, curveSpec.fallback, curveSpec.min, curveSpec.max }),
             fieldWidth_ });
         engine.rows.push_back(std::move(curve));
     }

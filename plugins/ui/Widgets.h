@@ -340,6 +340,7 @@ private:
     std::string valueText(bool withUnit) const;
     /// Set the value from what the user typed
     void commit(const std::string& text);
+    void commitVelocityCurve(const std::string& text);
     void stopEditing(bool cancelled);
 
     /// Whether the label has an ellipsis

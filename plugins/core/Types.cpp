@@ -57,13 +57,4 @@ float validValue(Control control, float value)
     return spec.integer ? std::round(value) : value;
 }
 
-float curvedVelocity(float curve, float velocity)
-{
-    // Most instruments have no sample below the first MIDI velocity
-    constexpr float lowest = 1.0f / 127.0f;
-    if (curve == 0.0f || velocity <= lowest)
-        return velocity;
-    return std::max(lowest, std::pow(velocity, std::pow(3.0f, curve)));
-}
-
 } // namespace sfizz2

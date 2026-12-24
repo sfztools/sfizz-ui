@@ -699,6 +699,10 @@ std::string Slider::valueText(bool withUnit) const
 
 void Slider::commit(const std::string& text)
 {
+    if (spec_.kind == Kind::VelocityCurve) {
+        commitVelocityCurve(text);
+        return;
+    }
     const std::optional<float> parsed = parseNumber(text);
     if (!parsed)
         return;
@@ -712,7 +716,6 @@ void Slider::commit(const std::string& text)
         commitValue(0.5f + (text.find_first_of("lL") != std::string::npos ? -std::abs(number) : number) / 200.0f);
         break;
     case Kind::Percent:
-    case Kind::VelocityCurve:
         commitValue(number / 100.0f);
         break;
     case Kind::Decibels:
@@ -722,6 +725,24 @@ void Slider::commit(const std::string& text)
         commitValue(editedInHighResolution_ ? number : number / 127.0f);
         break;
     }
+}
+
+/// A number, with a side as it is shown, such as "Soft 50", or "Linear"
+void Slider::commitVelocityCurve(const std::string& text)
+{
+    if (text.find_first_of("lL") != std::string::npos) {
+        commitValue(0.0f);
+        return;
+    }
+    const size_t start = text.find_first_of("+-.,0123456789");
+    const std::optional<float> number = start != std::string::npos ? parseNumber(text.substr(start)) : std::nullopt;
+    if (!number)
+        return;
+    const bool soft = text.find_first_of("sS") != std::string::npos;
+    const bool hard = text.find_first_of("hH") != std::string::npos;
+    commitValue((soft ? -std::abs(*number) : hard ? std::abs(*number)
+                                                  : *number)
+        / 100.0f);
 }
 
 void Slider::paint(Canvas& canvas)
@@ -830,11 +851,16 @@ bool Slider::mouseWheel(const MouseEvent& event)
     // macOS turns the wheel sideways with Shift
     const bool fine = event.isShiftDown();
     const float delta = fine && event.precise_wheel_delta_y == 0.0f ? event.precise_wheel_delta_x : event.precise_wheel_delta_y;
-    float step = spec_.kind == Kind::Decibels ? 0.5f : spec_.kind == Kind::Percent || spec_.kind == Kind::VelocityCurve || highResolution() ? 0.01f
-                                                                                                                                            : 1.0f / 127.0f;
-    if (fine)
-        step *= spec_.kind == Kind::Decibels ? 0.2f : 0.1f;
-    commitValue(value_ + delta * step);
+    float step = highResolution() ? 0.01f : 1.0f / 127.0f;
+    float fineStep = 0.1f * step;
+    if (spec_.kind == Kind::Decibels) {
+        step = 0.5f;
+        fineStep = 0.1f;
+    } else if (spec_.kind == Kind::Percent || spec_.kind == Kind::VelocityCurve) {
+        step = 0.01f;
+        fineStep = 0.001f;
+    }
+    commitValue(value_ + delta * (fine ? fineStep : step));
     return true;
 }
 

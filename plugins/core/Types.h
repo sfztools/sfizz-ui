@@ -69,14 +69,6 @@ const ControlSpec& controlSpec(Control control);
 float validValue(Control control, float value);
 
 /**
- * @brief Apply `Control::VelocityCurve` to the normalized velocity of a note.
- *
- * The softer the curve, the less force is needed to play loud. The lowest and
- * highest velocities don't change.
- */
-float curvedVelocity(float curve, float velocity);
-
-/**
  * @brief Default value of a controller which the instrument does not use.
  *
  * The synth has the expression at its maximum. Whether it is used depends on the
