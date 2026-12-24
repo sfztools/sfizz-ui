@@ -32,6 +32,10 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
 
+### Fixed
+
+- The Enter key of the numeric keypad applies a typed value, as the main one (#146).
+
 ### Removed
 
 - VST2 plugin.

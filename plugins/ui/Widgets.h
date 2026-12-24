@@ -279,6 +279,7 @@ public:
     explicit TextField(Context& context);
     void place(float x, float y, float width, float height, float margin = 8);
     void begin(const std::string& text);
+    bool keyPress(const visage::KeyEvent& event) override;
 
 private:
     Context& context_;
