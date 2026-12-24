@@ -1,0 +1,8 @@
+{
+    global:
+        clap_entry;
+        GetPluginFactory;
+        ModuleEntry;
+        ModuleExit;
+    local: *;
+};

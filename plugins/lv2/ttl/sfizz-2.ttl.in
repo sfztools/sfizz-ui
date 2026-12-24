@@ -1,0 +1,123 @@
+@prefix ardour:  <http://ardour.org/lv2/ext#> .
+@prefix atom:    <http://lv2plug.in/ns/ext/atom#> .
+@prefix bufsize: <http://lv2plug.in/ns/ext/buf-size#> .
+@prefix doap:    <http://usefulinc.com/ns/doap#> .
+@prefix foaf:    <http://xmlns.com/foaf/0.1/> .
+@prefix hmi:     <http://moddevices.com/ns/hmi#> .
+@prefix idisp:   <http://harrisonconsoles.com/lv2/inlinedisplay#> .
+@prefix log:     <http://lv2plug.in/ns/ext/log#> .
+@prefix lv2:     <http://lv2plug.in/ns/lv2core#> .
+@prefix midi:    <http://lv2plug.in/ns/ext/midi#> .
+@prefix midnam:  <http://ardour.org/lv2/midnam#> .
+@prefix mod:     <http://moddevices.com/ns/mod#> .
+@prefix opts:    <http://lv2plug.in/ns/ext/options#> .
+@prefix param:   <http://lv2plug.in/ns/ext/parameters#> .
+@prefix patch:   <http://lv2plug.in/ns/ext/patch#> .
+@prefix pg:      <http://lv2plug.in/ns/ext/port-groups#> .
+@prefix pprop:   <http://lv2plug.in/ns/ext/port-props#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rsz:     <http://lv2plug.in/ns/ext/resize-port#> .
+@prefix state:   <http://lv2plug.in/ns/ext/state#> .
+@prefix time:    <http://lv2plug.in/ns/ext/time#> .
+@prefix ui:      <http://lv2plug.in/ns/extensions/ui#> .
+@prefix units:   <http://lv2plug.in/ns/extensions/units#> .
+@prefix urid:    <http://lv2plug.in/ns/ext/urid#> .
+@prefix work:    <http://lv2plug.in/ns/ext/worker#> .
+
+midnam:interface a lv2:ExtensionData .
+midnam:update a lv2:Feature .
+
+idisp:interface a lv2:ExtensionData .
+idisp:queue_draw a lv2:Feature .
+
+hmi:PluginNotification a lv2:ExtensionData .
+hmi:WidgetControl a lv2:Feature .
+
+ardour:inlineMixerControl a lv2:PortProperty .
+
+@OUTPUT_GROUPS@<@SFIZZ2_URI@#group_main>
+    a pg:InputGroup ;
+    lv2:symbol "main" ;
+    lv2:name "Main" ;
+    lv2:index 0 .
+
+<@SFIZZ2_URI@#group_engine>
+    a pg:InputGroup ;
+    lv2:symbol "engine" ;
+    lv2:name "Engine" ;
+    lv2:index 1 .
+
+<@SFIZZ2_URI@#group_tuning>
+    a pg:InputGroup ;
+    lv2:symbol "tuning" ;
+    lv2:name "Tuning" ;
+    lv2:index 2 .
+
+<@SFIZZ2_URI@#sfzfile>
+    a lv2:Parameter ;
+    mod:fileTypes "sfz" ;
+    rdfs:label "SFZ file" ;
+    rdfs:range atom:Path .
+
+<@SFIZZ2_URI@#scalafile>
+    a lv2:Parameter ;
+    rdfs:label "Scala file" ;
+    rdfs:range atom:Path .
+
+<@SFIZZ2_URI@#kbmfile>
+    a lv2:Parameter ;
+    rdfs:label "KBM file" ;
+    rdfs:comment "Keyboard mapping. While it is set, the tuning frequency and Scala root key ports do not apply." ;
+    rdfs:range atom:Path .
+
+<@SFIZZ2_URI@#description>
+    a lv2:Parameter ;
+    rdfs:label "Instrument description" ;
+    rdfs:range atom:String .
+
+<@SFIZZ2_URI@#OSCBlob>
+    a rdfs:Class ;
+    rdfs:label "OSC message" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#AudioLevels>
+    a rdfs:Class ;
+    rdfs:label "Audio levels" ;
+    rdfs:comment "RMS level of each channel, then the highest sample of each since the last message, in the layout of an atom:Vector of atom:Float" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#KeysDown>
+    a rdfs:Class ;
+    rdfs:label "Keys held" ;
+    rdfs:comment "A bit for each of the 128 keys, in two 64-bit integers" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#FilesFailed>
+    a rdfs:Class ;
+    rdfs:label "Files which could not be loaded" ;
+    rdfs:comment "A 32-bit integer with a bit for the SFZ file, the Scala file and the keyboard mapping" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#ControllerValue>
+    a rdfs:Class ;
+    rdfs:label "Value of a controller which is not a property, for the UI or from it" ;
+    rdfs:comment "The number of the controller as a 32-bit integer, then its value as a 32-bit float" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#DescriptionPart>
+    a rdfs:Class ;
+    rdfs:label "Part of the description of the instrument, for the UI" ;
+    rdfs:subClassOf atom:Atom .
+
+<@SFIZZ2_URI@#project>
+    a doap:Project ;
+    doap:name "@PROJECT_NAME@" ;
+    doap:homepage <https://sfztools.github.io/sfizz/> ;
+    doap:maintainer [
+        foaf:name "@PROJECT_AUTHOR@" ;
+        foaf:homepage <https://github.com/sfztools> ;
+        foaf:mbox <mailto:@PROJECT_EMAIL@>
+    ] .
+
+@SFIZZ2_PLUGINS@

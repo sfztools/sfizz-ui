@@ -4,12 +4,13 @@
 // license. You should have receive a LICENSE.md file along with the code.
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
-// Loads sessions saved by released VST3 plugins into the plugin that was just
 // Loads a session saved by released AU plugins into the installed plugin, and
-// checks that saving again gives the same thing. See tests/README.md.
+// checks what it saves again, which is the same as in the VST3 plugin. See
+// tests/README.md.
 
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -18,11 +19,16 @@
 
 static constexpr int kSkipped = 77;
 
-static CFPropertyListRef readPropertyList(const char* path)
+static CFDataRef readData(const char* path)
 {
     std::ifstream in(path, std::ios::binary);
     const std::string text { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
-    CFDataRef data = CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(text.data()), CFIndex(text.size()));
+    return CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(text.data()), CFIndex(text.size()));
+}
+
+static CFPropertyListRef readPropertyList(const char* path)
+{
+    CFDataRef data = readData(path);
     CFPropertyListRef list = CFPropertyListCreateWithData(nullptr, data, kCFPropertyListImmutable, nullptr, nullptr);
     CFRelease(data);
     return list;
@@ -66,6 +72,14 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    // The values are normalized, the volume of the session is -6 dB
+    AudioUnitParameterValue volume = -1;
+    status = AudioUnitGetParameter(unit, 0, kAudioUnitScope_Global, 0, &volume);
+    if (status != noErr || std::fabs(volume - 54.0 / 66.0) > 1e-4) {
+        std::printf("FAIL: the volume is %f\n", double(volume));
+        return 1;
+    }
+
     CFPropertyListRef saved = nullptr;
     UInt32 size = sizeof(saved);
     status = AudioUnitGetProperty(unit, kAudioUnitProperty_ClassInfo,
@@ -75,9 +89,8 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    const CFStringRef key = CFSTR("Processor State");
-    const void* expected = CFDictionaryGetValue(static_cast<CFDictionaryRef>(session), key);
-    const void* actual = CFDictionaryGetValue(static_cast<CFDictionaryRef>(saved), key);
+    const void* expected = readData("vst3/version5.resaved");
+    const void* actual = CFDictionaryGetValue(static_cast<CFDictionaryRef>(saved), CFSTR("data"));
     const bool same = expected && actual && CFEqual(expected, actual);
     std::printf("%s: session.aupreset\n", same ? "ok" : "FAIL");
     if (!same) {

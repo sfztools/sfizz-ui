@@ -1,9 +1,10 @@
-Most of the code in the plug comes from various examples in the LV2 distribution and
-example plugins. As such, the source code of the LV2 plugin version of `sfizz` is
-distributed under the same terms as the LV2 specification, which is the ISC license.
-Check the LICENSE.md at (@LV2_PLUGIN_REPOSITORY@) file for more
-information about the license of the source code of the `sfizz` library and its
-contributors.
+The LV2 plugin of sfizz is under the following license.
+
+@SFIZZ_LICENSE@
+
+It uses the headers of LV2, and those of the extensions of Ardour and MOD, which are
+under the ISC license. The licenses of the sfizz library and of the other dependencies
+are at @PROJECT_REPOSITORY@.
 
 The `sfizz` LV2 plugin can be optionally statically built against `libsndfile`
 from Erik de Castro Lopo (http://www.mega-nerd.com/libsndfile). `libsndfile`

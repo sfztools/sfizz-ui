@@ -4,7 +4,7 @@
 // license. You should have receive a LICENSE.md file along with the code.
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
-#include "PluginGitBuildId.h"
+#include "../core/PluginVersion.h"
 #include <m_pd.h>
 #include <sfizz.h>
 #include <sfizz/import/sfizz_import.h>
@@ -12,6 +12,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+
+#define NUM_CCS 512 // as in sfizz
 
 static t_class* cls_sfizz_tilde;
 
@@ -238,7 +240,7 @@ static void sfizz_tilde_reload(t_sfizz_tilde* self, t_float value)
 static void sfizz_tilde_hdcc(t_sfizz_tilde* self, t_float f1, t_float f2)
 {
     int cc = (int)f1;
-    if (cc < 0 || cc >= MIDI_CC_COUNT)
+    if (cc < 0 || cc >= NUM_CCS)
         return;
     sfizz_automate_hdcc(self->synth, 0, (int)cc, clamp01(f2));
 }
@@ -294,10 +296,7 @@ __attribute__((visibility("default")))
 #endif
 void sfizz_setup()
 {
-    if (PluginGitBuildId[0])
-        post("sfizz external for Puredata, version '%s.%s'", SFIZZ_VERSION, PluginGitBuildId);
-    else
-        post("sfizz external for Puredata, version '%s'", SFIZZ_VERSION);
+    post("sfizz external for Puredata, version '%s'", PluginVersion);
 
     cls_sfizz_tilde = class_new(
         gensym("sfizz~"),

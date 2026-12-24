@@ -4,18 +4,19 @@
 [![build obs]](https://build.opensuse.org/package/show/home:sfztools:sfizz:develop/sfizz)
 [![Discord Badge Image]](https://discord.gg/3ArE9Mw)
 
-AU, LV2, Pure Data and VST3 plugins using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
+CLAP, VST3, AU, LV2 and Pure Data plugins using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
 Please check [our website] for more details, or [our wiki] for further information.
 
-![Screenshot](screenshot.png)
+<img src="screenshot.png" width="775" alt="The sfizz plugin with an organ: its controls, key switches and keyboard">
 
 ## Using sfizz
 
-Sfizz can be used most easily within an [LV2] host such as [Carla] or [Ardour].
-It can also be integrated as a library within your own program; check out our [API] bindings for C and C++.
-Our [releases] are an immediate way to get a working library and plugins for Windows and Mac.
+Load the plugin in any host for [CLAP], VST3, AU or [LV2], such as [Ardour], [Carla] or REAPER.
+Our [releases] have installers for Windows and macOS.
 Linux builds are available over at [OBS].
 On any operating system, you might prefer to [build from source]!
+
+To play SFZ files in your own program, use the [sfizz library](https://github.com/sfztools/sfizz/) and its [API] for C and C++.
 
 ## Contributing to sfizz
 
@@ -44,16 +45,18 @@ We invite you to check out the [GOVERNANCE] file to see how the organization is 
 
 Other than some of sfizz library dependencies, the UI uses:
 
-- [GLSL-Color-Spaces] by tobspr, licensed under the MIT license
-- [stb_image] by Sean Barrett, licensed as public domain or MIT license
-- [VSTGUI] by Steinberg, licensed under the BSD3 license
+- [Visage] by Matt Tytel, licensed under the MIT license
+- [clap-wrapper] and [CLAP] by the free-audio project, licensed under the MIT license
+- [IBM Plex] by IBM, licensed under the SIL Open Font License 1.1
 
 
 [CONTRIBUTING]:          CONTRIBUTING.md
 [GOVERNANCE]:            GOVERNANCE.md
 [LV2]:                   https://lv2plug.in/
-[GLSL-Color-Spaces]:     https://github.com/tobspr/GLSL-Color-Spaces/
-[stb_image]:             https://github.com/nothings/stb/
+[Visage]:                https://github.com/VitalAudio/visage/
+[clap-wrapper]:          https://github.com/free-audio/clap-wrapper/
+[CLAP]:                  https://cleveraudio.org/
+[IBM Plex]:              https://github.com/IBM/plex/
 [our website]:           https://sfztools.github.io/sfizz/
 [our wiki]:              https://sfztools.github.io/sfizz-wiki/
 [releases]:              https://github.com/sfztools/sfizz-ui/releases/
@@ -61,9 +64,8 @@ Other than some of sfizz library dependencies, the UI uses:
 [Ardour]:                https://ardour.org/
 [API]:                   https://sfztools.github.io/sfizz/api/
 [Open Collective]:       https://opencollective.com/sfztools
-[build from source]:     https://sfztools.github.io/sfizz/development/build/
+[build from source]:     BUILDING.md
 [Discord Badge Image]:   https://img.shields.io/discord/587748534321807416?label=discord&logo=discord
 [build actions]:         https://github.com/sfztools/sfizz-ui/actions/workflows/build.yml/badge.svg?branch=develop
 [build obs]:             https://build.opensuse.org/projects/home:sfztools:sfizz:develop/packages/sfizz/badge.svg
 [OBS]:                   https://software.opensuse.org//download.html?project=home%3Asfztools%3Asfizz&package=sfizz
-[VSTGUI]:                https://github.com/steinbergmedia/vstgui/

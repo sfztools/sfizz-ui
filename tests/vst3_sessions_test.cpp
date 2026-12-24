@@ -13,6 +13,7 @@
 #include "public.sdk/source/vst/utility/stringconvert.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "pluginterfaces/vst/ivstnoteexpression.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -46,8 +47,9 @@ static void writeFile(const fs::path& path, const std::string& data)
     std::ofstream(path, std::ios::binary) << data;
 }
 
-// Parameters which are not at their default value, as "title = plain value"
-static std::string describeParameters(Vst::IEditController& controller)
+// Parameters which are not at their default value, as "title = value". If they
+// are not given as plain values, they are as displayed by the plugin.
+static std::string describeParameters(Vst::IEditController& controller, bool plainValues)
 {
     std::ostringstream out;
     for (int32 i = 0, n = controller.getParameterCount(); i < n; ++i) {
@@ -57,9 +59,16 @@ static std::string describeParameters(Vst::IEditController& controller)
         const Vst::ParamValue value = controller.getParamNormalized(info.id);
         if (std::fabs(value - info.defaultNormalizedValue) < 1e-6)
             continue;
-        char plain[64];
-        std::snprintf(plain, sizeof(plain), "%.5g", controller.normalizedParamToPlain(info.id, value));
-        out << VST3::StringConvert::convert(info.title) << " = " << plain << "\n";
+        out << VST3::StringConvert::convert(info.title) << " = ";
+        if (plainValues) {
+            char plain[64];
+            std::snprintf(plain, sizeof(plain), "%.5g", controller.normalizedParamToPlain(info.id, value));
+            out << plain << "\n";
+        } else {
+            Vst::String128 displayed {};
+            controller.getParamStringByValue(info.id, value, displayed);
+            out << VST3::StringConvert::convert(displayed) << "\n";
+        }
     }
     return out.str();
 }
@@ -106,10 +115,12 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
     MemoryStream input(session.data(), TSize(session.size()));
     result.loaded = component->setState(&input) == kResultOk;
     input.seek(0, IBStream::kIBSeekSet, nullptr);
-    result.loaded = result.loaded && controller->setComponentState(&input) == kResultOk;
+    // Without a separate controller, there is nothing more to load
+    const tresult controllerLoaded = controller->setComponentState(&input);
+    result.loaded = result.loaded && (controllerLoaded == kResultOk || (!separate && controllerLoaded == kNotImplemented));
 
     if (result.loaded) {
-        result.parameters = describeParameters(*controller);
+        result.parameters = describeParameters(*controller, separate); // clap-wrapper has no plain values
         MemoryStream output;
         if (component->getState(&output) == kResultOk)
             result.saved.assign(output.getData(), size_t(output.getSize()));
@@ -119,6 +130,117 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
         controller->terminate();
     component->terminate();
     return result;
+}
+
+// Remembers what the plugin asks the host to read again
+class ComponentHandler : public Vst::IComponentHandler {
+public:
+    tresult PLUGIN_API beginEdit(Vst::ParamID) override { return kResultOk; }
+    tresult PLUGIN_API performEdit(Vst::ParamID, Vst::ParamValue) override { return kResultOk; }
+    tresult PLUGIN_API endEdit(Vst::ParamID) override { return kResultOk; }
+    tresult PLUGIN_API restartComponent(int32 flags) override
+    {
+        restarts |= flags;
+        return kResultOk;
+    }
+    tresult PLUGIN_API queryInterface(const TUID iid, void** object) override
+    {
+        QUERY_INTERFACE(iid, object, FUnknown::iid, Vst::IComponentHandler)
+        QUERY_INTERFACE(iid, object, Vst::IComponentHandler::iid, Vst::IComponentHandler)
+        *object = nullptr;
+        return kNoInterface;
+    }
+    uint32 PLUGIN_API addRef() override { return 1; } // on the stack
+    uint32 PLUGIN_API release() override { return 1; }
+
+    int32 restarts = 0;
+};
+
+// Flags of the parameter of a controller, or -1. Its title ends with its number.
+static int32 controllerFlags(Vst::IEditController& controller, const std::string& cc)
+{
+    for (int32 i = 0, n = controller.getParameterCount(); i < n; ++i) {
+        Vst::ParameterInfo info {};
+        if (controller.getParameterInfo(i, info) != kResultTrue)
+            continue;
+        const std::string title = VST3::StringConvert::convert(info.title);
+        for (const std::string& end : { "(CC " + cc + ")", "Controller " + cc }) {
+            if (title.size() >= end.size() && title.compare(title.size() - end.size(), end.size(), end) == 0)
+                return info.flags;
+        }
+    }
+    return -1;
+}
+
+// The controllers which the instrument does not use are hidden, and its key
+// switches are named. Return what is wrong, if anything.
+static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& factory, const FUID& cid, std::string session)
+{
+    Vst::HostApplication host;
+    ComponentHandler handler;
+    TUID tuid;
+    cid.toTUID(tuid);
+    auto component = factory.createInstance<Vst::IComponent>(VST3::UID::fromTUID(tuid));
+    if (!component || component->initialize(&host) != kResultOk)
+        return "cannot create the plugin";
+    struct Terminate {
+        Vst::IComponent& component;
+        ~Terminate() { component.terminate(); }
+    } terminate { *component };
+
+    FUnknownPtr<Vst::IEditController> controller(component);
+    FUnknownPtr<Vst::IKeyswitchController> keyswitches(component);
+    if (!controller || !keyswitches)
+        return "an interface is missing";
+    controller->setComponentHandler(&handler);
+
+    constexpr int32 kFlags = Vst::ParameterInfo::kIsHidden | Vst::ParameterInfo::kCanAutomate | Vst::ParameterInfo::kIsReadOnly;
+    constexpr int32 kHidden = Vst::ParameterInfo::kIsHidden | Vst::ParameterInfo::kIsReadOnly;
+    const auto isShown = [&](const char* cc) { return (controllerFlags(*controller, cc) & kFlags) == Vst::ParameterInfo::kCanAutomate; };
+    const auto isHidden = [&](const char* cc) { return (controllerFlags(*controller, cc) & kFlags) == kHidden; };
+    const auto load = [&](const std::string& state) {
+        handler.restarts = 0;
+        MemoryStream input(const_cast<char*>(state.data()), TSize(state.size()));
+        return component->setState(&input) == kResultOk
+            && (handler.restarts & Vst::kParamTitlesChanged) && (handler.restarts & Vst::kKeyswitchChanged);
+    };
+
+    if (!isShown("20") || !isShown("22"))
+        return "a controller is hidden before loading an instrument";
+    if (keyswitches->getKeyswitchCount(0, 0) != 0)
+        return "there are key switches before loading an instrument";
+
+    const std::string name = "session.sfz";
+    const size_t position = session.find(name);
+    if (position == std::string::npos)
+        return "the session has no instrument";
+    std::string other = session;
+    other.replace(position, name.size(), "strings.sfz");
+
+    if (!load(session))
+        return "the host is not told about the instrument";
+    // The session has a value for CC 300, which may be automated
+    if (!isShown("20") || !isHidden("22") || !isShown("300") || !isHidden("301"))
+        return "the wrong controllers are hidden";
+    if (keyswitches->getKeyswitchCount(0, 0) != 0)
+        return "key switches without a name are listed";
+
+    if (!load(other))
+        return "the host is not told about the next instrument";
+    if (!isShown("22"))
+        return "a controller is still hidden with the next instrument";
+    Vst::KeyswitchInfo info {};
+    if (keyswitches->getKeyswitchCount(0, 0) != 2 // and not the other key which has a name
+        || keyswitches->getKeyswitchInfo(0, 0, 1, info) != kResultOk
+        || VST3::StringConvert::convert(info.title) != "Staccato"
+        || info.keyswitchMin != 25 || info.keyswitchMax != 25
+        || keyswitches->getKeyswitchInfo(0, 0, 2, info) == kResultOk)
+        return "the key switches are wrong";
+    for (const auto& [bus, channel] : { std::pair<int32, int16> { 1, 0 }, { -1, 0 }, { 0, -1 }, { 0, 16 } }) {
+        if (keyswitches->getKeyswitchCount(bus, channel) != 0 || keyswitches->getKeyswitchInfo(bus, channel, 0, info) == kResultOk)
+            return "there are key switches in a bus or a channel which does not exist";
+    }
+    return nullptr;
 }
 
 int main(int argc, char* argv[])
@@ -148,8 +270,8 @@ int main(int argc, char* argv[])
 
     int failures = sessions.empty() ? 1 : 0;
     for (const fs::path& session : sessions) {
-        fs::path parametersFile = fs::path(session).replace_extension(".params");
-        fs::path savedFile = fs::path(session).replace_extension(".resaved");
+        const fs::path parametersFile = fs::path(session).replace_extension(".params");
+        const fs::path savedFile = fs::path(session).replace_extension(".resaved");
 
         for (const auto& plugin : kPlugins) {
             const Result result = loadSession(module->getFactory(), plugin.cid, readFile(session));
@@ -172,6 +294,15 @@ int main(int argc, char* argv[])
                 ++failures;
                 std::printf("  %s, got:\n%s\n", problem, result.parameters.c_str());
             }
+        }
+    }
+
+    for (const auto& plugin : kPlugins) {
+        const char* problem = checkInstrumentInfo(module->getFactory(), plugin.cid, readFile("vst3/version5.vststate"));
+        std::printf("%s: controllers and key switches in %s\n", problem ? "FAIL" : "ok", plugin.name);
+        if (problem) {
+            ++failures;
+            std::printf("  %s\n", problem);
         }
     }
 

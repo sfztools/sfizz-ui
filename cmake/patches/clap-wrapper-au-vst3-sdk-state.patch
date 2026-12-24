@@ -1,0 +1,19 @@
+diff --git a/src/wrapasauv2.cpp b/src/wrapasauv2.cpp
+index b63ab9d..e14e4f3 100644
+--- a/src/wrapasauv2.cpp
++++ b/src/wrapasauv2.cpp
+@@ -2465,8 +2465,13 @@ OSStatus WrapAsAUV2::RestoreState(CFPropertyListRef plist)
+ 
+   CFDictionaryRef tDict = CFDictionaryRef(plist);
+ 
++  // The AU wrapper of the VST3 SDK saves the state of the processor there, along with
++  // the usual data key, which holds nothing of it. Plugins which were made with it,
++  // and whose state load() reads the VST3 state, still open their sessions.
++  const void *pData = CFDictionaryGetValue(tDict, CFSTR("Processor State"));
++
+   // Find 'data' key
+-  const void *pData = CFDictionaryGetValue(tDict, CFSTR(kAUPresetDataKey));
++  if (!pData) pData = CFDictionaryGetValue(tDict, CFSTR(kAUPresetDataKey));
+   if (!pData || CFGetTypeID(CFTypeRef(pData)) != CFDataGetTypeID())
+   {
+     return -1;

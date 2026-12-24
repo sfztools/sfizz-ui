@@ -14,29 +14,11 @@
             "generator": "Ninja Multi-Config",
             "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
+                "PLUGIN_CLAP": "ON",
                 "PLUGIN_LV2": "ON",
                 "PLUGIN_LV2_UI": "ON",
                 "PLUGIN_VST3": "ON",
                 "PLUGIN_PUREDATA": "OFF"
-            }
-        },
-        {
-            "name": "ci",
-            "hidden": true,
-            "displayName": "CI Configuration",
-            "description": "Common CI configuration using system dependencies",
-            "cacheVariables": {
-                "SFIZZ_USE_SYSTEM_DEPS": "ON"
-            }
-        },
-        {
-            "name": "system-deps",
-            "hidden": true,
-            "displayName": "System Dependencies Configuration",
-            "description": "Use system packages for dependencies",
-            "cacheVariables": {
-                "SFIZZ_USE_SYSTEM_DEPS": "ON",
-                "SFIZZ_USE_SYSTEM_LV2": "ON"
             }
         },
         {
@@ -79,18 +61,6 @@
             }
         },
         {
-            "name": "linux-ci",
-            "displayName": "Linux CI",
-            "description": "Linux CI builds with system dependencies",
-            "inherits": ["linux", "ci"]
-        },
-        {
-            "name": "linux-system-deps",
-            "displayName": "Linux System Deps",
-            "description": "Linux builds with system dependencies",
-            "inherits": ["linux", "system-deps"]
-        },
-        {
             "name": "macos",
             "displayName": "macOS",
             "description": "macOS native builds",
@@ -128,26 +98,6 @@
         {
             "name": "linux-release",
             "configurePreset": "linux",
-            "configuration": "Release",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            }
-        },
-        {
-            "name": "linux-ci-release",
-            "configurePreset": "linux-ci",
-            "configuration": "Release",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Linux"
-            }
-        },
-        {
-            "name": "linux-system-deps-release",
-            "configurePreset": "linux-system-deps",
             "configuration": "Release",
             "condition": {
                 "type": "equals",

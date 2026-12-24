@@ -1,41 +1,40 @@
 #!/bin/bash
+# Make the macOS installer from the plugins of a build directory
 # Adapted from Distrho's package-osx-bundles.sh script
 
 set -e
 
-build_dir="${1:-build}"
-
-if [ -d "$build_dir" ]; then
-  cd "$build_dir"
-else
-  echo "Build directory not found: $build_dir" >&2
-  echo "Usage: $0 [build directory]" >&2
+if [ $# -ne 2 ] || [ ! -f "$1/CMakeCache.txt" ]; then
+  echo "Usage: $0 <build directory> <installer.pkg>" >&2
   exit 1
 fi
+build_dir="$1"
+installer="$2"
+resources="$(dirname "$0")/plugin.pkg"
+version="$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$build_dir/CMakeCache.txt")"
 
-rm -rf au
-rm -rf lv2
-rm -rf vst3
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
 
-mkdir au lv2 vst3
-mv sfizz.component au/
-mv sfizz.lv2 lv2/
-mv sfizz.vst3 vst3/
+package() { # <format> <bundle> <folder in Plug-Ins>
+  mkdir "$work_dir/$1"
+  ditto "$build_dir/$2" "$work_dir/$1/$2"
+  pkgbuild \
+    --identifier "sfz.tools.sfizz.$1.bundle" \
+    --version "$version" \
+    --install-location "/Library/Audio/Plug-Ins/$3/" \
+    --root "$work_dir/$1/" \
+    "$work_dir/sfz-tools-sfizz-$1-bundle.pkg"
+}
+package au sfizz.component Components
+package clap sfizz.clap CLAP
+package lv2 sfizz.lv2 LV2
+package vst3 sfizz.vst3 VST3
 
-pkgbuild \
-  --identifier "sfz.tools.sfizz.au.bundle" \
-  --install-location "/Library/Audio/Plug-Ins/Components/" \
-  --root "${PWD}/au/" \
-  sfz-tools-sfizz-au-bundle.pkg
-
-pkgbuild \
-  --identifier "sfz.tools.sfizz.lv2.bundle" \
-  --install-location "/Library/Audio/Plug-Ins/LV2/" \
-  --root "${PWD}/lv2/" \
-  sfz-tools-sfizz-lv2-bundle.pkg
-
-pkgbuild \
-  --identifier "sfz.tools.sfizz.vst3.bundle" \
-  --install-location "/Library/Audio/Plug-Ins/VST3/" \
-  --root "${PWD}/vst3/" \
-  sfz-tools-sfizz-vst3-bundle.pkg
+productbuild \
+  --distribution "$resources/package.xml" \
+  --resources "$resources" \
+  --package-path "$work_dir" \
+  --identifier "sfz.tools.sfizz" \
+  --version "$version" \
+  "$installer"

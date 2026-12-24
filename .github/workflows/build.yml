@@ -15,6 +15,9 @@ on:
       - '*'
 env:
   build_type: Release
+  SFIZZ_COMMIT: ${{ github.event.pull_request.head.sha }}
+  clap_validator_url: https://github.com/free-audio/clap-validator.git
+  clap_validator_version: 0.4.1
   pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
 
 # defaults:
@@ -22,73 +25,17 @@ env:
 # working-directory: ${{ github.workspace }}
 
 jobs:
-  clang_tidy:
-    name: Clang Tidy
-    if: false # DISABLED: needs rework for CPM dependency structure
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7
-    - name: Set CPM cache path
-      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
-    - name: Cache CPM dependencies
-      id: cpm-cache
-      uses: actions/cache@v6
-      with:
-        path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
-    - name: Populate CPM cache on miss
-      if: steps.cpm-cache.outputs.cache-hit != 'true'
-      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
-    - name: Install dependencies
-      run: |
-        packages=(
-          clang-tidy
-          ninja-build
-          libcairo2-dev
-          libfontconfig1-dev
-          libpango1.0-dev
-          libx11-xcb-dev
-          libxcb-cursor-dev
-          libxcb-keysyms1-dev
-          libxcb-util-dev
-          libxcb-xkb-dev
-          libxkbcommon-dev
-          libxkbcommon-x11-dev
-        )
-        sudo apt-get update && sudo apt-get install ${packages[@]}
-    - name: Run
-      run: ./scripts/run_clang_tidy.sh
-
   build_for_linux:
     name: Linux Ubuntu 26.04
     runs-on: ubuntu-26.04
     steps:
     - name: Checkout
       uses: actions/checkout@v7
-    - name: Set CPM cache path
-      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
-    - name: Cache CPM dependencies
-      id: cpm-cache
-      uses: actions/cache@v6
-      with:
-        path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
-    - name: Populate CPM cache on miss
-      if: steps.cpm-cache.outputs.cache-hit != 'true'
-      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
-    - name: Checkout lv2lint
-      uses: actions/checkout@v7
-      with:
-        repository: sfztools/lv2lint
-        path: lv2lint
-        ref: '0.16.2'
     - name: Python Setup # lv2lint
       uses: actions/setup-python@v7
       with:
         python-version: '3.12'
-    - name: Install dependencies
+    - name: Install dependencies # which the dependencies look for when they are downloaded
       run: |
         lv2lint_packages=(
           libcurl4-openssl-dev
@@ -98,22 +45,36 @@ jobs:
         )
         packages=(
           libabsl-dev
-          libcairo2-dev
+          libdbus-1-dev
           libfontconfig1-dev
-          libjack-jackd2-dev
-          libpango1.0-dev
-          libx11-xcb-dev
-          libxcb-cursor-dev
-          libxcb-keysyms1-dev
-          libxcb-util-dev
-          libxcb-xkb-dev
-          libxkbcommon-dev
-          libxkbcommon-x11-dev
+          libx11-dev
+          libxcb-present-dev
+          libxcb1-dev
+          libxcursor-dev
+          libxrandr-dev
+          mesa-vulkan-drivers
           ninja-build
           xvfb
         )
         sudo apt-get update && sudo apt-get install ${packages[@]} ${lv2lint_packages[@]}
         pip3 install meson --break-system-packages
+    - name: Set CPM cache path
+      run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
+    - name: Cache CPM dependencies
+      id: cpm-cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ env.CPM_SOURCE_CACHE }}
+        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+    - name: Populate CPM cache on miss
+      if: steps.cpm-cache.outputs.cache-hit != 'true'
+      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+    - name: Checkout lv2lint
+      uses: actions/checkout@v7
+      with:
+        repository: sfztools/lv2lint
+        path: lv2lint
+        ref: '0.16.2'
     - name: Configure CMake
       run: |
         cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON
@@ -126,10 +87,22 @@ jobs:
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
         unzip -q pluginval.zip -d pluginval
-        # VSTGUI crashes on X11 when the editor is opened a second time, so the
-        # GUI tests can't pass. Enable them when VSTGUI is replaced.
-        xvfb-run pluginval/pluginval --validate-in-process --skip-gui-tests \
-          --validate build/linux/sfizz.vst3
+        xvfb-run scripts/validate-vst3.sh pluginval/pluginval build/linux/sfizz.vst3 2
+    - name: Cache clap-validator
+      id: clap-validator
+      uses: actions/cache@v6
+      with:
+        path: clap-validator/target/release/clap-validator
+        key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+    - name: Build clap-validator
+      if: steps.clap-validator.outputs.cache-hit != 'true'
+      run: |
+        git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
+        git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
+        cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+    - name: Validate CLAP
+      run: |
+        xvfb-run clap-validator/target/release/clap-validator validate --only-failed build/linux/sfizz.clap
     - name: Build and install lv2lint
       working-directory: ${{ github.workspace }}/lv2lint
       run: |
@@ -138,7 +111,24 @@ jobs:
         ninja
         sudo ninja install
     - name: Run lv2lint
-      run: lv2lint -I build/linux/sfizz.lv2 "http://sfztools.github.io/sfizz"
+      run: |
+        for uri in \
+          "https://sfztools.github.io/plugins/sfizz-2" \
+          "https://sfztools.github.io/plugins/sfizz-2-multi" \
+          "http://sfztools.github.io/sfizz" \
+          "http://sfztools.github.io/sfizz-multi"
+        do
+          lv2lint -I build/linux/sfizz.lv2 "$uri"
+        done
+    - name: Upload the plugins
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v7
+      with:
+        name: sfizz (Linux)
+        path: |
+          build/linux/sfizz.clap
+          build/linux/sfizz.lv2
+          build/linux/sfizz.vst3
 
   build_for_macos:
     name: macOS 26
@@ -165,10 +155,12 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+    - name: Install the Metal compiler # for the UI
+      run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
     - name: Configure CMake
       # No system dependencies here: Homebrew libraries are single-architecture
       # and can't be linked into universal binaries.
@@ -185,29 +177,43 @@ jobs:
         sudo cp -r ./sfizz.component /Library/Audio/Plug-Ins/Components/
         sudo killall -9 AudioComponentRegistrar || true # may not be running
         auval -v aumu samp Sfzt
+        auval -v aumu smul Sfzt
     - name: Run tests # after installing the AU, which its test needs
       run: ctest --test-dir build/macos-universal -C ${{ env.build_type }} --output-on-failure
     - name: Validate VST3
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_macOS.zip
         unzip -q pluginval.zip -d pluginval
-        pluginval/pluginval.app/Contents/MacOS/pluginval \
-          --validate-in-process --validate build/macos-universal/sfizz.vst3
-    - name: Package bundles
-      if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      run: ./scripts/package-osx-bundles.sh build/macos-universal
+        scripts/validate-vst3.sh pluginval/pluginval.app/Contents/MacOS/pluginval \
+          build/macos-universal/sfizz.vst3 2
+    - name: Cache clap-validator
+      id: clap-validator
+      uses: actions/cache@v6
+      with:
+        path: clap-validator/target/release/clap-validator
+        key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+    - name: Build clap-validator
+      if: steps.clap-validator.outputs.cache-hit != 'true'
+      run: |
+        git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
+        git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
+        cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+    - name: Validate CLAP
+      run: |
+        clap-validator/target/release/clap-validator validate --only-failed build/macos-universal/sfizz.clap
+    - name: Upload the plugins
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v7
+      with:
+        name: sfizz (macOS)
+        path: |
+          build/macos-universal/sfizz.clap
+          build/macos-universal/sfizz.component
+          build/macos-universal/sfizz.lv2
+          build/macos-universal/sfizz.vst3
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
-      working-directory: ${{ github.workspace }}/build/macos-universal
-      run: |
-        options=(
-          --distribution ${{ github.workspace }}/scripts/plugin.pkg/package.xml
-          --identifier "sfz.tools.sfizz"
-          --package-path "${{ github.workspace }}/build/macos-universal"
-          --version 0
-          ${{ env.install_name }}.pkg
-        )
-        productbuild "${options[@]}"
+      run: ./scripts/package-osx-bundles.sh build/macos-universal "build/macos-universal/${{ env.install_name }}.pkg"
     - name: Upload
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
@@ -259,7 +265,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake') }}
+        key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
@@ -285,8 +291,37 @@ jobs:
         pluginval\pluginval --version
     - name: Validate VST3
       if: ${{ matrix.platform == 'x64' }}
-      working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}
-      run: pluginval --validate-in-process --validate sfizz.vst3
+      shell: bash # PowerShell does not wait for the end of pluginval
+      run: |
+        scripts/validate-vst3.sh pluginval "build/${{ matrix.preset }}/sfizz.vst3" 2
+    - name: Cache clap-validator
+      if: ${{ matrix.platform == 'x64' }}
+      id: clap-validator
+      uses: actions/cache@v6
+      with:
+        path: clap-validator/target/release/clap-validator.exe
+        key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+    - name: Build clap-validator
+      if: ${{ matrix.platform == 'x64' && steps.clap-validator.outputs.cache-hit != 'true' }}
+      run: |
+        git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        git -C clap-validator apply --ignore-whitespace ${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        cargo build --release --locked --manifest-path clap-validator/Cargo.toml
+    - name: Validate CLAP
+      if: ${{ matrix.platform == 'x64' }}
+      run: |
+        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz.clap
+    - name: Upload the plugins
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v7
+      with:
+        name: sfizz (Windows ${{ matrix.platform }})
+        path: |
+          build/${{ matrix.preset }}/sfizz.clap
+          build/${{ matrix.preset }}/sfizz.lv2
+          build/${{ matrix.preset }}/sfizz.vst3
     - name: Create installer
       if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}

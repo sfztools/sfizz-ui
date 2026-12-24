@@ -1,3 +1,3 @@
-OSX installer for sfizz
+This installs the plugins of sfizz, a sampler which plays SFZ instruments.
 
-sfizz is a sample-based musical synthesizer.
+The next steps let you choose the formats that your hosts use: AU, CLAP, LV2 or VST3.

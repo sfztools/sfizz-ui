@@ -6,12 +6,31 @@ This project tries to adhere to [Semantic Versioning][2].
 
 ## [Unreleased]
 
+sfizz 2 is a rewrite of the plugins, which opens the projects of the previous ones.
+
+### Added
+
+- CLAP plugin. The VST3 and AU plugins are now made from it.
+- LV2 plugin with new URIs, `https://sfztools.github.io/plugins/sfizz-2` and
+  `https://sfztools.github.io/plugins/sfizz-2-multi`, and the features of the
+  `sfizz-lv2` plugin. The previous URIs still work, for existing projects.
+- New user interface, the same in all the plugins, which can be resized.
+- File dialogs of the desktop portal on Linux.
+
 ### Changed
 
+- The UI needs Vulkan on Linux.
+- Development versions show their commit, such as `2.0.0-dev-1a2b3c4`.
 - Avoid duplicated LV2 State Extension path mapping features (#124 by @rncbc).
+- The LV2 plugin is under the BSD 2-Clause license, as its source files and the
+  other plugins.
 - Various CI and CMake improvements.
-- Updated VSTGUI to 4.13.3.
-- Updated VST3SDK to update to 3.7.10_build_14.
+- Updated VST3SDK to 3.8.0.
+
+### Removed
+
+- VST2 plugin.
+- VSTGUI, and the CMake option `SFIZZ_USE_SYSTEM_VST3SDK`.
 
 ## [1.2.3] - 2024-01-15
 

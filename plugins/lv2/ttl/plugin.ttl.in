@@ -1,0 +1,79 @@
+<@PLUGIN_URI@>
+    a doap:Project, lv2:Plugin, lv2:InstrumentPlugin ;
+
+    doap:name "@PLUGIN_NAME@" ;
+    doap:license <https://spdx.org/licenses/@LV2_PLUGIN_SPDX_LICENSE_ID@> ;
+    lv2:project <@SFIZZ2_URI@#project> ;
+    # Also here for REAPER, which does not look for it in the project
+    doap:maintainer [
+        foaf:name "@PROJECT_AUTHOR@" ;
+        foaf:homepage <https://github.com/sfztools> ;
+        foaf:mbox <mailto:@PROJECT_EMAIL@>
+    ] ;
+    rdfs:comment "@PLUGIN_COMMENT@" ;
+
+    mod:brand "SFZTools" ;
+    mod:label "@PLUGIN_NAME@" ;
+
+    lv2:minorVersion @SFIZZ2_LV2_VERSION_MINOR@ ;
+    lv2:microVersion @SFIZZ2_LV2_VERSION_MICRO@ ;
+
+    lv2:requiredFeature urid:map, work:schedule ;
+    lv2:optionalFeature lv2:hardRTCapable,
+                        bufsize:boundedBlockLength,
+                        opts:options,
+                        log:log,
+                        state:mapPath,
+                        state:freePath,
+                        state:threadSafeRestore,
+                        midnam:update,
+                        idisp:queue_draw,
+                        hmi:WidgetControl ;
+    lv2:extensionData opts:interface,
+                      state:interface,
+                      work:interface,
+                      midnam:interface,
+                      idisp:interface,
+                      hmi:PluginNotification ;
+
+    @UI_LINK@
+
+    opts:supportedOption param:sampleRate,
+                         bufsize:maxBlockLength ;
+
+    patch:writable <@SFIZZ2_URI@#sfzfile>,
+                   <@SFIZZ2_URI@#scalafile>,
+                   <@SFIZZ2_URI@#kbmfile> ;
+    patch:readable <@SFIZZ2_URI@#sfzfile>,
+                   <@SFIZZ2_URI@#scalafile>,
+                   <@SFIZZ2_URI@#kbmfile>,
+                   <@SFIZZ2_URI@#description> ;
+
+    pg:mainOutput <@SFIZZ2_URI@#@MAIN_OUTPUT@> ;
+
+    lv2:port [
+        a lv2:InputPort, atom:AtomPort ;
+        atom:bufferType atom:Sequence ;
+        atom:supports patch:Message, midi:MidiEvent, time:Position, <@SFIZZ2_URI@#OSCBlob>,
+                      <@SFIZZ2_URI@#ControllerValue> ;
+        lv2:designation lv2:control ;
+        lv2:index 0 ;
+        lv2:symbol "in" ;
+        lv2:name "Control / MIDI In" ;
+        lv2:shortName "MIDI In" ;
+        rsz:minimumSize 65536 ;
+    ] , [
+        a lv2:OutputPort, atom:AtomPort ;
+        atom:bufferType atom:Sequence ;
+        atom:supports patch:Message, <@SFIZZ2_URI@#OSCBlob>, <@SFIZZ2_URI@#AudioLevels>,
+                      <@SFIZZ2_URI@#KeysDown>, <@SFIZZ2_URI@#FilesFailed>, <@SFIZZ2_URI@#ControllerValue>,
+                      <@SFIZZ2_URI@#DescriptionPart> ;
+        lv2:designation lv2:control ;
+        lv2:index 1 ;
+        lv2:symbol "out" ;
+        lv2:name "Notify" ;
+        lv2:shortName "Notify" ;
+        rsz:minimumSize 65536 ;
+@AUDIO_PORTS@    ] , [
+@CONTROL_PORTS@    ] .
+

@@ -1,0 +1,46 @@
+diff --git a/src/detail/vst3/process.cpp b/src/detail/vst3/process.cpp
+index 0cb4cb4..0c7083f 100644
+--- a/src/detail/vst3/process.cpp
++++ b/src/detail/vst3/process.cpp
+@@ -315,12 +315,15 @@ void ProcessAdapter::process(Steinberg::Vst::ProcessData &data)
+ 
+         if (param->isMidi)
+         {
+-          auto nums = k->getPointCount();
+-
+-          Vst::ParamValue value;
+-          int32 offset;
+-          if (k->getPoint(nums - 1, offset, value) == kResultOk)
++          // every point matters: the last one alone would turn a fast change into
++          // steps as long as a block
++          const auto nums = k->getPointCount();
++          for (int32 point = 0; point < nums; ++point)
+           {
++            Vst::ParamValue value;
++            int32 offset;
++            if (k->getPoint(point, offset, value) != kResultOk) continue;
++
+             // create MIDI event
+             clap_multi_event_t n;
+             n.param.header.type = CLAP_EVENT_MIDI;
+@@ -366,12 +369,15 @@ void ProcessAdapter::process(Steinberg::Vst::ProcessData &data)
+         }
+         else
+         {
+-          auto nums = k->getPointCount();
+-
+-          Vst::ParamValue value;
+-          int32 offset;
+-          if (k->getPoint(nums - 1, offset, value) == kResultOk)
++          // every point matters: the last one alone would turn a fast change into
++          // steps as long as a block
++          const auto nums = k->getPointCount();
++          for (int32 point = 0; point < nums; ++point)
+           {
++            Vst::ParamValue value;
++            int32 offset;
++            if (k->getPoint(point, offset, value) != kResultOk) continue;
++
+             clap_multi_event_t n;
+             n.param.header.type = CLAP_EVENT_PARAM_VALUE;
+             n.param.header.flags = 0;
