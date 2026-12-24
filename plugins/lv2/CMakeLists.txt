@@ -10,7 +10,7 @@ set(SFIZZ1_URI "http://sfztools.github.io/sfizz")
 # To be increased with each release, and when the Turtle files change. The minor
 # version is odd during the development.
 set(SFIZZ2_LV2_VERSION_MINOR 1)
-set(SFIZZ2_LV2_VERSION_MICRO 2)
+set(SFIZZ2_LV2_VERSION_MICRO 3)
 # Higher than the last release of sfizz 1, so that hosts prefer this bundle.
 set(SFIZZ1_LV2_VERSION_MINOR 11)
 set(SFIZZ1_LV2_VERSION_MICRO 2)
@@ -124,7 +124,7 @@ ${_optional}")
         endif()
     endforeach()
 
-    foreach(_i RANGE 12)
+    foreach(_i RANGE 13)
         math(EXPR INDEX_${_i} "${_port}+${_i}")
     endforeach()
     configure_ttl(CONTROL_PORTS controls.ttl.in)

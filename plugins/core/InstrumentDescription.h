@@ -11,6 +11,7 @@
 #include <string>
 #include <array>
 #include <iosfwd>
+#include <vector>
 
 /**
  * @brief Description of user-interactible elements of the SFZ instrument
@@ -33,6 +34,10 @@ struct InstrumentDescription {
     std::array<std::string, sfz::config::numCCs> ccLabel {};
     std::array<float, sfz::config::numCCs> ccDefault {};
     std::array<float, sfz::config::numCCs> ccValue {};
+    /// Errors and warnings of the last load, without duplicates. Only the first ones.
+    std::vector<std::string> problems;
+    uint32_t numProblems {}; // all of them
+    std::vector<std::string> unsupportedOpcodes;
 };
 
 /**

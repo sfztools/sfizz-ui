@@ -27,6 +27,11 @@ namespace {
         std::snprintf(destination, N, "%s", source.c_str());
     }
 
+    bool isVelocityCurve(const Parameter& parameter)
+    {
+        return parameter.kind == Parameter::Kind::Control && parameter.target == static_cast<int>(Control::VelocityCurve);
+    }
+
 } // namespace
 
 ClapPlugin::ClapPlugin(const clap_plugin_descriptor* descriptor, const clap_host* host, const Format& format, int numOutputs)
@@ -419,6 +424,8 @@ bool ClapPlugin::paramsValueToText(clap_id id, double value, char* text, uint32_
     const double plain = plainValue(*parameter, value);
     if ((parameter->flags & CLAP_PARAM_IS_STEPPED) && parameter->max - parameter->min == 1.0)
         std::snprintf(text, size, "%s", plain != 0.0 ? "On" : "Off");
+    else if (isVelocityCurve(*parameter))
+        std::snprintf(text, size, "%s", velocityCurveText(static_cast<float>(plain)).c_str());
     else
         std::snprintf(text, size, "%.*f%s%s", parameter->decimals, plain, parameter->unit[0] ? " " : "", parameter->unit);
     return true;
@@ -432,6 +439,11 @@ bool ClapPlugin::paramsTextToValue(clap_id id, const char* text, double* value) 
     double plain;
     if (!std::strcmp(text, "On") || !std::strcmp(text, "Off")) {
         plain = !std::strcmp(text, "On");
+    } else if (isVelocityCurve(*parameter)) {
+        const std::optional<float> curve = parseVelocityCurve(text);
+        if (!curve)
+            return false;
+        plain = *curve;
     } else {
         char* end = nullptr;
         plain = std::strtod(text, &end);

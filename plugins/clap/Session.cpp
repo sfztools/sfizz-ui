@@ -12,7 +12,10 @@ namespace sfizz2 {
 
 namespace {
 
-    constexpr uint64_t kCurrentVersion = 6;
+    constexpr uint64_t kCurrentVersion = 7;
+    // Written unless the session needs a later one, for the previous versions of
+    // the plugin
+    constexpr uint64_t kBaseVersion = 6;
     constexpr uint64_t kLastVersionOfSfizz1 = 5;
     constexpr int32_t kMaxStringSize = 1 << 20;
 
@@ -99,8 +102,10 @@ namespace {
 
 std::string Session::serialize() const
 {
+    const uint64_t version = control(Control::VelocityCurve) != 0.0f ? kCurrentVersion : kBaseVersion;
+
     Writer out;
-    out.integer(kCurrentVersion);
+    out.integer(version);
     out.path(file(state, FileKind::Sfz));
     out.real(control(Control::Volume));
     out.controlInteger(control(Control::Polyphony));
@@ -128,6 +133,8 @@ std::string Session::serialize() const
     out.controlBoolean(control(Control::Enabled));
     out.real(aftertouch);
     out.real(pitchBend);
+    if (version >= 7)
+        out.real(control(Control::VelocityCurve));
     return out.data;
 }
 
@@ -177,6 +184,8 @@ bool Session::deserialize(const std::string& data)
         session.aftertouch = in.real();
         session.pitchBend = in.real();
     }
+    if (version >= 7)
+        session.control(Control::VelocityCurve) = in.real();
     // The projects of sfizz 1 must sound as they did
     if (version <= kLastVersionOfSfizz1)
         session.control(Control::LegacyLevels) = 1.0f;

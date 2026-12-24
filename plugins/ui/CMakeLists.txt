@@ -16,6 +16,8 @@ add_library(sfizz2_ui STATIC EXCLUDE_FROM_ALL
     Files.h
     Keys.cpp
     Panels.h
+    Problems.cpp
+    Problems.h
     SettingsPanel.cpp
     Theme.cpp
     Theme.h

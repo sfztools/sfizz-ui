@@ -154,3 +154,17 @@
         lv2:default 0 ;
         lv2:minimum 0 ;
         lv2:maximum 256 ;
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index @INDEX_13@ ;
+        lv2:symbol "velocity_curve" ;
+        lv2:name "Velocity curve" ;
+        lv2:shortName "Vel Curve" ;
+        rdfs:comment "Below 0, less force is needed to play loud. Above 0, more is." ;
+        pg:group <@SFIZZ2_URI@#group_main> ;
+        lv2:default 0.0 ;
+        lv2:minimum -1.0 ;
+        lv2:maximum 1.0 ;
+        lv2:scalePoint [ rdfs:label "Soft" ;   rdf:value -1.0 ] ;
+        lv2:scalePoint [ rdfs:label "Linear" ; rdf:value 0.0 ] ;
+        lv2:scalePoint [ rdfs:label "Hard" ;   rdf:value 1.0 ] ;

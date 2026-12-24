@@ -35,7 +35,7 @@ namespace {
 
 constexpr const char* kStereo = "tools.sfz.sfizz";
 constexpr const char* kMulti = "tools.sfz.sfizz.multi";
-constexpr clap_id kVolume = 0, kPolyphony = 1, kUnused = 2, kAftertouch = 12, kPitchBend = 13, kCC0 = 14, kBypass = 1000, kLegacyLevels = 1001;
+constexpr clap_id kVolume = 0, kPolyphony = 1, kUnused = 2, kAftertouch = 12, kPitchBend = 13, kCC0 = 14, kBypass = 1000, kLegacyLevels = 1001, kVelocityCurve = 1002;
 constexpr uint32_t kFrames = 512;
 
 /// Removed at the end. Several of these tests can run at the same time.
@@ -453,6 +453,65 @@ bool testSession()
         CHECK(!host.restore(std::string(100, '\xff')));
         CHECK(host.save() == saved);
     }
+    return true;
+}
+
+bool testVelocityCurve()
+{
+    // The amplitude is the velocity
+    const std::string sfz = writeFile("velocity.sfz", "<region> sample=*sine amp_velcurve_1=0.007874 amp_velcurve_127=1\n");
+    Host host(sfizz2::kClapFormat, kStereo);
+    CHECK(host.load(sfz));
+    const std::string without = host.save();
+
+    const auto level = [&host](double velocity) {
+        host.note(0, 60, velocity);
+        host.process(2048);
+        const double result = host.process(2048);
+        host.note(0, 60, 0.0);
+        host.midi(0, 0xb0, 120, 0);
+        host.process();
+        return result;
+    };
+    const double full = level(1.0);
+    CHECK(full > 0.01);
+    CHECK(std::abs(level(0.5) / full - 0.5) < 0.02);
+    const double lowest = level(1.0 / 127.0);
+    CHECK(lowest > 0.0);
+    host.param(0, kVelocityCurve, 1.0);
+    CHECK(std::abs(level(0.5) / full - 0.125) < 0.02);
+    CHECK(std::abs(level(1.0) / full - 1.0) < 0.001);
+    CHECK(std::abs(level(1.0 / 127.0) / lowest - 1.0) < 0.001);
+    const std::string hard = host.save();
+    host.param(0, kVelocityCurve, -1.0);
+    CHECK(std::abs(level(0.5) / full - std::cbrt(0.5)) < 0.02);
+    // It starts from the lowest velocity, without a gap
+    CHECK(std::abs(level(1.0 / 127.0) / lowest - 1.0) < 0.001);
+    CHECK(level(1.00001 / 127.0) / full < 0.05);
+
+    // As in the window
+    CHECK(host.text(kVelocityCurve, 0.0) == "Linear");
+    CHECK(host.text(kVelocityCurve, -0.5) == "Soft 50");
+    CHECK(host.text(kVelocityCurve, 1.0) == "Hard 100");
+    for (const double curve : { -1.0, -0.5, 0.0, 0.25, 1.0 }) {
+        double parsed = 2.0;
+        CHECK(host.params->text_to_value(host.plugin, kVelocityCurve, host.text(kVelocityCurve, curve).c_str(), &parsed));
+        CHECK(std::abs(parsed - curve) < 1e-6);
+    }
+    double parsed = 2.0;
+    CHECK(host.params->text_to_value(host.plugin, kVelocityCurve, "-30", &parsed) && std::abs(parsed + 0.3) < 1e-6);
+    CHECK(!host.params->text_to_value(host.plugin, kVelocityCurve, "", &parsed));
+
+    // Only the sessions which use it need this version of the plugin
+    CHECK(without[0] == 6 && hard[0] == 7);
+    CHECK(host.restore(hard));
+    CHECK(host.value(kVelocityCurve) == 1.0);
+    CHECK(host.save() == hard);
+    for (size_t size = 0; size < hard.size(); ++size)
+        CHECK(!host.restore(hard.substr(0, size)));
+    CHECK(host.restore(without));
+    CHECK(host.value(kVelocityCurve) == 0.0);
+    CHECK(host.save() == without);
     return true;
 }
 
@@ -983,6 +1042,7 @@ int main()
         { "bypass", testBypass },
         { "outputs", testOutputs },
         { "session", testSession },
+        { "velocity curve", testVelocityCurve },
         { "pedal in a session", testPedal },
         { "session with legacy levels", testSessionWithLegacyLevels },
         { "empty buffer", testEmptyBuffer },
