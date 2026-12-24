@@ -266,24 +266,14 @@ void Core::instrumentLoaded(bool ok, bool sameFile)
     if (previousKeyswitch >= 0 && (!ok || description->keyswitchUsed.test(previousKeyswitch)))
         restoreKeyswitch(previousKeyswitch);
 
-    std::string noteNames;
-    if (!options_.midnamModel.empty()) {
-        char* xml = sfizz_export_midnam(synth_, options_.midnamModel.c_str());
-        if (xml)
-            noteNames = xml;
-        sfizz_free_memory(xml);
-    }
-
     {
         std::lock_guard<std::mutex> lock(descriptionMutex_);
         description_ = std::move(description);
         descriptionBlob_ = std::move(blob);
         ++descriptionSerial_;
-        noteNames_ = std::move(noteNames);
         if (ok || !sameFile)
             missingControllers_.clear();
     }
-    noteNamesChanged_ = true;
 }
 
 // The checks don't need the synth, which stays available to the audio thread
@@ -430,12 +420,6 @@ FileStatus Core::file(FileKind kind) const
     std::lock_guard<SpinMutex> lock(pathsMutex_);
     const File& file = files_[enumIndex(kind)];
     return { file.path, file.failed };
-}
-
-std::string Core::noteNames() const
-{
-    std::lock_guard<std::mutex> lock(descriptionMutex_);
-    return noteNames_;
 }
 
 size_t Core::memory()
