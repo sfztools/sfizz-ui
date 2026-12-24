@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "ClapPlugin.h"
+#include "../platform/Filesystem.h"
 #include "../platform/LocateFile.h"
 #include <clap/helpers/host-proxy.hh>
 #include <clap/helpers/host-proxy.hxx>
@@ -75,11 +76,6 @@ bool ClapPlugin::activate(double sampleRate, uint32_t, uint32_t maxFrames) noexc
     discardedOutputs_.resize(static_cast<size_t>(2 * numOutputs_) * core_->maxBlockSize());
     core_->activate();
     return true;
-}
-
-void ClapPlugin::deactivate() noexcept
-{
-    core_->deactivate();
 }
 
 void ClapPlugin::reset() noexcept
@@ -557,7 +553,7 @@ bool ClapPlugin::remoteControlsPageGet(uint32_t index, clap_remote_controls_page
 // Called by the audio thread if the plugin is active, otherwise by the main one
 void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_events* out) noexcept
 {
-    beginCycle(offline_ || !isActive());
+    beginCycle(offline_);
     handleUiEvents(out);
     const uint32_t numEvents = in->size(in);
     for (uint32_t i = 0; i < numEvents; ++i)
@@ -584,6 +580,7 @@ void ClapPlugin::onMainThread() noexcept
         instrumentChanged();
     if (core_->takeStateChanged() && _host.canUseState())
         _host.stateMarkDirty();
+    tellLoadedPresets();
 }
 
 void ClapPlugin::storeValues(Session& session) const
@@ -677,11 +674,14 @@ bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
 
     for (std::string& file : session.state.files)
         locateFile(file);
-    worker_->wait(); // for what was asked before
-    core_->setState(session.state, &session);
-
-    core_->takeDescriptionChanged();
-    instrumentChanged();
+    // The files can take long: `onMainThread` tells the host once they are loaded
+    core_->beginState(session.state, &session);
+    worker_->post([this] {
+        core_->finishState();
+        _host.requestCallback();
+    });
+    if (_host.canUseParams())
+        _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES);
     return true;
 }
 
@@ -690,20 +690,42 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t kind, const char* location, con
     if (kind != CLAP_PRESET_DISCOVERY_LOCATION_FILE || !location)
         return false;
 
-    core_->setFile(FileKind::Sfz, location);
-    core_->takeDescriptionChanged();
-    instrumentChanged();
-    if (core_->takeStateChanged() && _host.canUseState())
-        _host.stateMarkDirty();
-
-    if (core_->file(FileKind::Sfz).failed) {
+    std::error_code error;
+    if (!fs::exists(utf8ToPath(location), error)) {
         if (_host.canUsePresetLoad())
-            _host.presetLoadOnError(kind, location, loadKey, 0, "Cannot load this instrument");
+            _host.presetLoadOnError(kind, location, loadKey, 0, "This file does not exist");
         return false;
     }
-    if (_host.canUsePresetLoad())
-        _host.presetLoadLoaded(kind, location, loadKey);
+
+    PresetLoad preset { location, loadKey ? std::optional<std::string>(loadKey) : std::nullopt };
+    worker_->post([this, preset = std::move(preset)]() mutable {
+        core_->setFile(FileKind::Sfz, preset.location);
+        preset.failed = core_->file(FileKind::Sfz).failed;
+        {
+            std::lock_guard<std::mutex> lock(presetsMutex_);
+            loadedPresets_.push_back(std::move(preset));
+        }
+        _host.requestCallback();
+    });
     return true;
+}
+
+void ClapPlugin::tellLoadedPresets()
+{
+    std::vector<PresetLoad> presets;
+    {
+        std::lock_guard<std::mutex> lock(presetsMutex_);
+        presets.swap(loadedPresets_);
+    }
+    if (!_host.canUsePresetLoad())
+        return;
+    for (const PresetLoad& preset : presets) {
+        const char* loadKey = preset.loadKey ? preset.loadKey->c_str() : nullptr;
+        if (preset.failed)
+            _host.presetLoadOnError(CLAP_PRESET_DISCOVERY_LOCATION_FILE, preset.location.c_str(), loadKey, 0, "Cannot load this instrument");
+        else
+            _host.presetLoadLoaded(CLAP_PRESET_DISCOVERY_LOCATION_FILE, preset.location.c_str(), loadKey);
+    }
 }
 
 } // namespace sfizz2

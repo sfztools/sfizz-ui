@@ -57,7 +57,6 @@ public:
         core_->activate();
         midnamChanged_ = true;
     }
-    void deactivate() { core_->deactivate(); }
     void run(uint32_t frames);
 
     LV2_Worker_Status work(uint32_t size, const void* data);

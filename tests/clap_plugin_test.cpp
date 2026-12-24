@@ -9,6 +9,9 @@
 
 #include "clap/Format.h"
 #include "platform/Filesystem.h"
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include <clap/factory/preset-discovery.h>
 #include <algorithm>
 #include <atomic>
@@ -193,9 +196,27 @@ public:
         return false;
     }
 
+    // `load` and `restore` wait until the files are loaded. The other two return
+    // at once, as the plugin.
     bool load(const std::string& path)
     {
+        callbackRequested = false;
+        return beginLoad(path) && waitForCallback();
+    }
+    bool beginLoad(const std::string& path)
+    {
         return presetLoad->from_location(plugin, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path.c_str(), nullptr);
+    }
+    bool waitForCallback()
+    {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!callbackRequested.exchange(false)) {
+            if (std::chrono::steady_clock::now() > end)
+                return false;
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        plugin->on_main_thread(plugin);
+        return true;
     }
     std::string save()
     {
@@ -207,6 +228,11 @@ public:
         return state->save(plugin, &stream) ? data : std::string();
     }
     bool restore(const std::string& data)
+    {
+        callbackRequested = false;
+        return beginRestore(data) && waitForCallback();
+    }
+    bool beginRestore(const std::string& data)
     {
         std::string left = data;
         const clap_istream stream = { &left, [](const clap_istream* s, void* buffer, uint64_t size) {
@@ -566,6 +592,54 @@ bool testOtherSession()
     return true;
 }
 
+#ifndef _WIN32
+bool testLoadInBackground()
+{
+    // The synth reads this file until the test writes it
+    const std::string part = writeFile("slow-part.sfz", "");
+    const std::string sfz = writeFile("slow.sfz", "<region> sample=*sine volume_oncc20=-40\n#include \"slow-part.sfz\"\n");
+    Host host(sfizz2::kClapFormat, kStereo);
+    CHECK(host.load(sfz));
+    host.note(0, 60, 1.0);
+    host.process(4096);
+    const double level = host.process(4096);
+    host.param(0, kCC0 + 20, 0.5);
+    host.process();
+    const std::string saved = host.save();
+    CHECK(host.load(sineSfz()));
+
+    fs::remove(utf8ToPath(part));
+    CHECK(mkfifo(part.c_str(), 0600) == 0);
+    CHECK(host.beginRestore(saved));
+
+    // The host already gets the session, but nothing plays
+    CHECK(host.value(kCC0 + 20) == 0.5);
+    CHECK(host.save() == saved);
+    host.process(4096);
+    host.note(0, 60, 1.0);
+    CHECK(host.process(4096) < 1e-4);
+    host.note(0, 60, 0.0);
+    host.param(0, kCC0 + 20, 0.0);
+    host.process();
+    const std::string changed = host.save();
+    CHECK(changed != saved);
+
+    std::ofstream(part) << "\n";
+    CHECK(host.waitForCallback());
+    fs::remove(utf8ToPath(part));
+    CHECK(host.value(kCC0 + 20) == 0.0);
+    host.process(4096);
+    host.note(0, 60, 1.0);
+    host.process(4096);
+    CHECK(std::abs(host.process(4096) / level - 1.0) < 0.01);
+
+    // What was saved in the meantime has the change too
+    CHECK(host.restore(changed));
+    CHECK(host.value(kCC0 + 20) == 0.0);
+    return true;
+}
+#endif
+
 bool testMissingFile()
 {
     Host host(sfizz2::kClapFormat, kStereo);
@@ -828,7 +902,7 @@ bool testAuFormat()
 bool testNoteNames()
 {
     const std::string sfz = writeFile("switches.sfz", "<control> label_key60=Middle\n"
-        "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
+                                                      "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
     for (const sfizz2::Format* format : { &sfizz2::kClapFormat, &sfizz2::kVst3Format }) {
         Host host(*format, kStereo);
         CHECK(host.load(sfz));
@@ -1042,11 +1116,11 @@ bool testThreads()
         const std::string saved = host.save();
         ok = ok && !saved.empty();
         if (i % 3 == 0)
-            ok = ok && host.load(sfz);
+            ok = ok && host.beginLoad(sfz);
         else if (i % 3 == 1)
-            ok = ok && host.restore(saved);
+            ok = ok && host.beginRestore(saved);
         else
-            ok = ok && host.restore(initial);
+            ok = ok && host.beginRestore(initial);
         for (uint32_t id = kCC0; id < kCC0 + 128; ++id)
             host.value(id);
         host.noteName->count(host.plugin);
@@ -1082,6 +1156,9 @@ int main()
         { "idle", testIdle },
         { "transport", testTransport },
         { "session after another", testOtherSession },
+#ifndef _WIN32
+        { "load in the background", testLoadInBackground },
+#endif
         { "missing file", testMissingFile },
         { "parameters without processing", testFlushWithoutProcessing },
         { "offline rendering", testOffline },

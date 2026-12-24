@@ -56,7 +56,7 @@ namespace {
     void connectPort(LV2_Handle handle, uint32_t port, void* data) { self(handle).connectPort(port, data); }
     void activate(LV2_Handle handle) { self(handle).activate(); }
     void run(LV2_Handle handle, uint32_t frames) { self(handle).run(frames); }
-    void deactivate(LV2_Handle handle) { self(handle).deactivate(); }
+    void deactivate(LV2_Handle) { } // optional, but not all the hosts check it
     void cleanup(LV2_Handle handle) { delete &self(handle); }
 
     const void* extensionData(const char* uri)

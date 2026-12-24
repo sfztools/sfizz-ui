@@ -230,10 +230,10 @@ int test_concurrent_host_threads(const Library& lib, const TempDir& dir)
 
     CHECK(!failed);
     CHECK(host_iterations > 10);
-    // Every changed control that needs the worker schedules a job: they must have run.
-    CHECK(host.worker.jobs_executed() > num_blocks);
-    // Loads and restores silence the output while they hold the synth, and some files in
-    // the cycle are silent, but a good share of the blocks must still be rendered.
+    // The files and some of the controls need the worker
+    CHECK(host.worker.jobs_executed() > num_blocks / 50);
+    // Restores cut the sound, and some files in the cycle are silent, but a good share of
+    // the blocks must still be rendered.
     std::cout << "  audible blocks: " << audible_blocks << "/" << num_blocks
               << ", worker jobs: " << host.worker.jobs_executed()
               << ", host iterations: " << host_iterations << "\n";

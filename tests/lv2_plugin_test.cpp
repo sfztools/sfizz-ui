@@ -1198,7 +1198,7 @@ int test_inline_worker(const Library& lib, const TempDir& dir)
     const double rms = host.rms(128);
 
     // A control change in a later cycle, as with automation during an export.
-    host.control(PORT_TUNING_FREQUENCY) = 440.0f;
+    host.control(PORT_POLYPHONY) = 3.0f;
     host.run(128);
     const int later_jobs = host.worker.jobs_executed();
 
@@ -1211,7 +1211,7 @@ int test_inline_worker(const Library& lib, const TempDir& dir)
 
     CHECK(reported_sfz);
     CHECK(reported_scl);
-    CHECK(jobs >= 4); // two loads, two controls
+    CHECK(jobs >= 3); // two loads and the polyphony
     CHECK(rms > 0.05);
     CHECK(later_jobs > jobs);
     return 0;

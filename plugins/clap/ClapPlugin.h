@@ -15,6 +15,8 @@
 #include <clap/helpers/plugin.hh>
 #include <atomic>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,7 +45,6 @@ private:
     // Plugin
     bool init() noexcept override;
     bool activate(double sampleRate, uint32_t minFrames, uint32_t maxFrames) noexcept override;
-    void deactivate() noexcept override;
     void reset() noexcept override;
     clap_process_status process(const clap_process* process) noexcept override;
     void onMainThread() noexcept override;
@@ -151,6 +152,7 @@ private:
     void handleEvent(int delay, const clap_event_header* event);
     void handleTransport(int delay, const clap_event_transport* transport);
     void instrumentChanged();
+    void tellLoadedPresets();
 
     const Format format_;
     const int numOutputs_; // stereo pairs
@@ -173,6 +175,14 @@ private:
     std::vector<NoteName> noteNames_; // main thread
 
     std::vector<clap_remote_controls_page> remotePages_; // main thread
+
+    struct PresetLoad {
+        std::string location;
+        std::optional<std::string> loadKey;
+        bool failed = false;
+    };
+    std::mutex presetsMutex_;
+    std::vector<PresetLoad> loadedPresets_; // by the worker, to tell the host
 
     std::vector<float> discardedOutputs_; // for the channels without a buffer
     std::unique_ptr<Core> core_;

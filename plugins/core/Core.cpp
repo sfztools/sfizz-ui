@@ -8,30 +8,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
 
 namespace sfizz2 {
 
 namespace {
 
     constexpr uint32_t kDefaultBlockSize = 1024;
-    constexpr size_t kMaxDeferredEvents = 1024;
     constexpr float kFilesCheckPeriod = 1.0f; // seconds between checks for modified files
     constexpr float kBypassRampTime = 0.005f; // seconds to fade in or out
-
-    // The synth reallocates, or the instrument is reloaded, when these change.
-    bool isWorkerControl(Control control)
-    {
-        switch (control) {
-        case Control::Polyphony:
-        case Control::PreloadSize:
-        case Control::TuningFrequency:
-        case Control::ScalaRootKey:
-        case Control::LegacyLevels:
-            return true;
-        default:
-            return false;
-        }
-    }
 
     // A note on without velocity is a note off.
     bool isNoteOn(const uint8_t* data, uint32_t size)
@@ -60,18 +45,28 @@ namespace {
 
 } // namespace
 
+// Those which the synth does not take from the audio thread
+bool Core::isWorkerControl(Control control)
+{
+    switch (control) {
+    case Control::Polyphony:
+    case Control::PreloadSize:
+    case Control::LegacyLevels:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Core::Core(Host& host, const Options& options)
     : host_(host)
     , options_(options)
     , channels_(std::min(options.channels, kMaxChannels))
     , sampleRate_(static_cast<float>(options.sampleRate))
-    , maxBlockSize_(kDefaultBlockSize)
     , pendingLoads_(new FileRequest[kNumFiles])
 {
     static_assert(offsetof(FileRequest, path) == sizeof(WorkHeader), "Unexpected padding");
     static_assert(WorkHeader::NumTypes <= kFirstHostWork, "Work types which overlap those of the hosts");
-
-    deferredEvents_.reserve(kMaxDeferredEvents);
 
     {
         std::lock_guard<std::mutex> lock(synthLifecycleMutex);
@@ -84,7 +79,7 @@ Core::Core(Host& host, const Options& options)
         sfizz_set_log_buffering_enabled(synth_, true);
 
     sfizz_set_sample_rate(synth_, sampleRate_);
-    setMaxBlockSize(options.maxBlockSize);
+    setMaxBlockSize(options.maxBlockSize > 0 ? options.maxBlockSize : kDefaultBlockSize);
     rms_.setNumOutputs(channels_);
     rms_.init(sampleRate_);
 
@@ -97,12 +92,10 @@ Core::Core(Host& host, const Options& options)
         applied_[i] = value;
         setSynthControl(control, value);
     }
-    tuningFrequency_ = wanted_[enumIndex(Control::TuningFrequency)];
-    scalaRootKey_ = wanted_[enumIndex(Control::ScalaRootKey)];
 
     for (FileKind kind : kAllFiles)
         loadFile(kind, "");
-    transportLocked(0, Transport::kAll);
+    sendTransport(0, Transport::kAll);
 }
 
 Core::~Core()
@@ -115,37 +108,21 @@ Core::~Core()
 
 void Core::activate()
 {
-    std::lock_guard<SpinMutex> lock(synthMutex_);
-    sfizz_all_sound_off(synth_);
-    rms_.clear();
-    clearPeaks();
+    reset();
     bypassGain_ = control(Control::Enabled);
     bypassSoundOff_ = false;
-    activeVoices_ = 0;
-    // The keys can be released without this plugin knowing. The events deferred
-    // are kept: they can hold the last value of a controller.
-    keysDown_[0] = keysDown_[1] = 0;
-}
-
-void Core::deactivate()
-{
-    std::lock_guard<SpinMutex> lock(synthMutex_);
-    sfizz_all_sound_off(synth_);
 }
 
 // --- Audio thread
 
 void Core::reset()
 {
+    // The keys can be released without this plugin knowing
     keysDown_[0] = keysDown_[1] = 0;
     rms_.clear();
     clearPeaks();
     activeVoices_ = 0;
-    resetPending_ = !synthMutex_.try_lock();
-    if (!resetPending_) {
-        sfizz_all_sound_off(synth_);
-        synthMutex_.unlock();
-    }
+    soundOff_ = true;
 }
 
 void Core::setControl(Control control, float value)
@@ -157,19 +134,39 @@ void Core::beginCycle(bool wait)
 {
     if (wait) {
         std::lock_guard<std::mutex> loadLock(loadMutex_); // until the file is loaded
-        synthMutex_.lock();
-    } else if (!synthMutex_.try_lock())
-        return;
-    synthAvailable_ = true;
+    }
+    loadLog_.setAudioThread(std::this_thread::get_id());
 
-    if (resetPending_)
+    // Read before what is set at the end of the loading
+    loadingSession_ = sessionLoading_.load(std::memory_order_acquire);
+    if (take(soundOff_))
         sfizz_all_sound_off(synth_);
-    resetPending_ = false;
+    applyControls();
+    if (take(sessionLoaded_))
+        sendSession();
     const int keyswitch = keyswitchToRestore_.exchange(-1);
     if (keyswitch >= 0)
-        restoreKeyswitchLocked(keyswitch);
-    sendDeferredLocked();
-    applyControlsLocked();
+        restoreKeyswitch(keyswitch);
+}
+
+// The values of a session, and of the events received while it was loading
+void Core::sendSession()
+{
+    sfizz_send_cc(synth_, 0, 121, 0); // the others get their default value
+    controllers_.forEachSetByHost([this](int cc, float value) { sfizz_automate_hdcc(synth_, 0, cc, value); });
+    const float aftertouch = sessionAftertouch_;
+    if (std::isfinite(aftertouch))
+        channelAftertouch(0, aftertouch);
+    const float bend = sessionPitchBend_;
+    if (std::isfinite(bend))
+        pitchBend(0, bend);
+}
+
+void Core::restoreKeyswitch(int key)
+{
+    sfizz_send_hd_note_on(synth_, 0, key, 1.0f);
+    sfizz_send_hd_note_off(synth_, 1, key, 0.0f);
+    lastKeyswitch_ = key;
 }
 
 void Core::noteOn(int delay, int key, float velocity)
@@ -177,8 +174,7 @@ void Core::noteOn(int delay, int key, float velocity)
     if (key < 0 || key > 127 || !(velocity >= 0.0f))
         return;
     setKeyDown(key, true);
-    // Note ons are dropped rather than played late
-    if (synthAvailable_ && control(Control::Enabled) != 0.0f)
+    if (playsNotes())
         sfizz_send_hd_note_on(synth_, delay, key, curvedVelocity(control(Control::VelocityCurve), velocity));
 }
 
@@ -188,12 +184,7 @@ void Core::noteOff(int delay, int key, float velocity)
         return;
     setKeyDown(key, false);
     velocity = (velocity >= 0.0f) ? std::min(velocity, 1.0f) : 0.0f;
-    if (synthAvailable_) {
-        sfizz_send_hd_note_off(synth_, delay, key, velocity);
-    } else {
-        const uint8_t data[] = { 0x80, static_cast<uint8_t>(key), static_cast<uint8_t>(velocity * 127.0f) };
-        midi(delay, data, sizeof(data));
-    }
+    sfizz_send_hd_note_off(synth_, delay, key, velocity);
 }
 
 void Core::setKeyDown(int key, bool down)
@@ -211,31 +202,15 @@ void Core::midi(int delay, const uint8_t* data, uint32_t size)
 {
     if (size == 0)
         return;
-
-    const uint8_t status = data[0] & 0xf0;
-    if (size >= 3 && (status == 0x80 || status == 0x90))
-        setKeyDown(data[1], isNoteOn(data, size));
-    else if (size >= 3 && status == 0xb0 && (data[1] == 120 || data[1] >= 123)) // all sound or notes off
-        keysDown_[0] = keysDown_[1] = 0;
-
-    if (synthAvailable_)
-        midiLocked(delay, data, size);
-    // Note ons are dropped rather than played late
-    else if (size <= sizeof(DeferredEvent::data) && !isNoteOn(data, size)) {
-        DeferredEvent event {};
-        event.type = DeferredEvent::Midi;
-        event.size = static_cast<uint8_t>(size);
-        std::copy_n(data, size, event.data);
-        defer(event);
-    }
-}
-
-void Core::midiLocked(int delay, const uint8_t* data, uint32_t size)
-{
     const uint8_t status = data[0] & 0xf0;
     const uint32_t expectedSize = (status == 0xc0 || status == 0xd0) ? 2 : 3;
     if (size < expectedSize)
         return;
+
+    if (status == 0x80 || status == 0x90)
+        setKeyDown(data[1], isNoteOn(data, size));
+    else if (status == 0xb0 && (data[1] == 120 || data[1] >= 123)) // all sound or notes off
+        keysDown_[0] = keysDown_[1] = 0;
 
     switch (status) {
     case 0x80:
@@ -244,7 +219,7 @@ void Core::midiLocked(int delay, const uint8_t* data, uint32_t size)
     case 0x90:
         if (!isNoteOn(data, size))
             sfizz_send_note_off(synth_, delay, data[1], 0);
-        else if (control(Control::Enabled) != 0.0f)
+        else if (playsNotes())
             sfizz_send_hd_note_on(synth_, delay, data[1], curvedVelocity(control(Control::VelocityCurve), data[2] / 127.0f));
         break;
     case 0xa0:
@@ -275,78 +250,31 @@ void Core::controller(int delay, int cc, float value)
     if (cc < 0 || cc >= kNumCCs || !std::isfinite(value))
         return;
 
-    if (synthAvailable_) {
-        sfizz_automate_hdcc(synth_, delay, cc, value);
-        controllers_.set(cc, value);
-    } else {
-        defer({ DeferredEvent::Controller, {}, 0, cc, value });
-    }
+    sfizz_automate_hdcc(synth_, delay, cc, value);
+    controllers_.set(cc, value);
 }
 
 void Core::polyAftertouch(int delay, int key, float value)
 {
     if (key < 0 || key > 127 || !std::isfinite(value))
         return;
-    value = std::clamp(value, 0.0f, 1.0f);
-    if (synthAvailable_)
-        sfizz_send_hd_poly_aftertouch(synth_, delay, key, value);
-    else
-        defer({ DeferredEvent::PolyAftertouch, {}, 0, key, value });
+    sfizz_send_hd_poly_aftertouch(synth_, delay, key, std::clamp(value, 0.0f, 1.0f));
 }
 
 void Core::channelAftertouch(int delay, float value)
 {
     if (!std::isfinite(value))
         return;
-    value = std::clamp(value, 0.0f, 1.0f);
-    if (synthAvailable_)
-        sfizz_send_hd_channel_aftertouch(synth_, delay, value);
-    else
-        defer({ DeferredEvent::ChannelAftertouch, {}, 0, 0, value });
+    sfizz_send_hd_channel_aftertouch(synth_, delay, std::clamp(value, 0.0f, 1.0f));
+    sessionAftertouch_ = value;
 }
 
 void Core::pitchBend(int delay, float value)
 {
     if (!std::isfinite(value))
         return;
-    value = std::clamp(value, -1.0f, 1.0f);
-    if (synthAvailable_)
-        sfizz_send_hd_pitch_wheel(synth_, delay, value);
-    else
-        defer({ DeferredEvent::PitchBend, {}, 0, 0, value });
-}
-
-void Core::defer(const DeferredEvent& event)
-{
-    if (deferredEvents_.size() < kMaxDeferredEvents)
-        deferredEvents_.push_back(event);
-}
-
-// The functions called here send the events to the synth, since it is available.
-void Core::sendDeferredLocked()
-{
-    for (const DeferredEvent& event : deferredEvents_) {
-        switch (event.type) {
-        case DeferredEvent::Midi:
-            midiLocked(0, event.data, event.size);
-            break;
-        case DeferredEvent::Controller:
-            controller(0, event.number, event.value);
-            break;
-        case DeferredEvent::PolyAftertouch:
-            polyAftertouch(0, event.number, event.value);
-            break;
-        case DeferredEvent::ChannelAftertouch:
-            channelAftertouch(0, event.value);
-            break;
-        case DeferredEvent::PitchBend:
-            pitchBend(0, event.value);
-            break;
-        }
-    }
-    deferredEvents_.clear();
-    transportLocked(0, deferredTransport_);
-    deferredTransport_ = 0;
+    sfizz_send_hd_pitch_wheel(synth_, delay, std::clamp(value, -1.0f, 1.0f));
+    sessionPitchBend_ = value;
 }
 
 void Core::transport(int delay, const Transport& transport)
@@ -364,13 +292,10 @@ void Core::transport(int delay, const Transport& transport)
     if (transport.valid & Transport::kPlaying)
         transport_.playing = transport.playing;
 
-    if (synthAvailable_)
-        transportLocked(delay, transport.valid);
-    else
-        deferredTransport_ |= transport.valid;
+    sendTransport(delay, transport.valid);
 }
 
-void Core::transportLocked(int delay, uint32_t parts)
+void Core::sendTransport(int delay, uint32_t parts)
 {
     if (parts & (Transport::kBar | Transport::kBarBeat))
         sfizz_send_time_position(synth_, delay, transport_.bar, transport_.barBeat);
@@ -388,19 +313,18 @@ void Core::message(int delay, const void* data, uint32_t size)
     const char* sig;
     const sfizz_arg_t* args;
     alignas(sfizz_arg_t) uint8_t buffer[1024];
-    if (synthAvailable_ && sfizz_extract_message(data, size, buffer, sizeof(buffer), &path, &sig, &args) > 0)
+    if (sfizz_extract_message(data, size, buffer, sizeof(buffer), &path, &sig, &args) > 0)
         sfizz_send_message(synth_, client_, delay, path, sig, args);
 }
 
-// Called by the replies to `message` and by keyswitches, in the thread which has
-// the synth
+// Called by the replies to `message` and by keyswitches
 void Core::receive(void* data, int, const char* path, const char* sig, const sfizz_arg_t* args)
 {
     Core& self = *static_cast<Core*>(data);
     if (!std::strcmp(path, SFIZZ_PATH_EVENT_KEYSWITCH) || !std::strcmp(path, "/sw/last/current"))
         self.lastKeyswitch_ = (sig[0] == 'i') ? args[0].i : -1;
 
-    if (self.synthAvailable_ && self.uiActive_) {
+    if (self.uiActive_) {
         uint8_t buffer[8192];
         const uint32_t size = sfizz_prepare_message(buffer, sizeof(buffer), path, sig, args);
         if (size <= sizeof(buffer))
@@ -408,12 +332,13 @@ void Core::receive(void* data, int, const char* path, const char* sig, const sfi
     }
 }
 
-void Core::applyControlsLocked()
+void Core::applyControls()
 {
     for (uint32_t i = 0; i < kNumControls; ++i) {
         const Control control = static_cast<Control>(i);
         const float value = wanted_[i];
-        if (value != applied_[i] && !isWorkerControl(control)) {
+        const bool replaced = kbmLoaded_ && (control == Control::TuningFrequency || control == Control::ScalaRootKey);
+        if (value != applied_[i] && !isWorkerControl(control) && !replaced) {
             setSynthControl(control, value);
             applied_[i] = value;
         }
@@ -425,15 +350,9 @@ void Core::render(float* const* outputs, uint32_t frames)
     if (frames == 0)
         return;
 
-    if (!synthAvailable_) {
-        for (int c = 0; c < channels_; ++c)
-            std::fill_n(outputs[c], frames, 0.0f);
-        return;
-    }
-
-    applyControlsLocked();
+    applyControls();
     sfizz_render_block(synth_, const_cast<float**>(outputs), channels_, static_cast<int>(frames));
-    bypassLocked(outputs, frames);
+    bypass(outputs, frames);
 
     if (uiActive_)
         measureLevels(outputs, frames);
@@ -471,7 +390,7 @@ void Core::setUiActive(bool active)
     uiActive_ = active;
 }
 
-void Core::bypassLocked(float* const* outputs, uint32_t frames)
+void Core::bypass(float* const* outputs, uint32_t frames)
 {
     const float target = control(Control::Enabled);
     if (bypassGain_ == target) {
@@ -498,14 +417,9 @@ void Core::bypassLocked(float* const* outputs, uint32_t frames)
 
 void Core::endCycle(uint32_t frames)
 {
-    if (synthAvailable_) {
-        activeVoices_ = sfizz_get_num_active_voices(synth_);
-        synthAvailable_ = false;
-        synthMutex_.unlock();
-    }
-
-    // The synth is released first, since the host can run the work right away:
-    // Ardour and REAPER do when they export.
+    activeVoices_ = sfizz_get_num_active_voices(synth_);
+    // Hosts can run the work right away: Ardour and REAPER do when they export
+    loadLog_.setAudioThread({});
     schedulePendingWork(frames);
 }
 
@@ -516,7 +430,7 @@ void Core::schedulePendingWork(uint32_t frames)
         const float value = wanted_[i];
         if (value == applied_[i] || !isWorkerControl(static_cast<Control>(i)))
             continue;
-        const WorkHeader work { WorkHeader::ApplyControl, i };
+        const WorkHeader work { WorkHeader::ApplyControl, i, 0 };
         if (host_.scheduleWork(&work, sizeof(work)))
             applied_[i] = value;
     }
@@ -528,7 +442,7 @@ void Core::schedulePendingWork(uint32_t frames)
     framesSinceFilesCheck_ += frames;
     if (framesSinceFilesCheck_ >= kFilesCheckPeriod * sampleRate_ && !filesCheckPending_) {
         filesCheckPending_ = true;
-        const WorkHeader work { WorkHeader::CheckFiles, 0 };
+        const WorkHeader work { WorkHeader::CheckFiles, 0, 0 };
         if (host_.scheduleWork(&work, sizeof(work)))
             framesSinceFilesCheck_ = 0;
         else
@@ -539,7 +453,7 @@ void Core::schedulePendingWork(uint32_t frames)
 void Core::requestFile(FileKind kind, const char* path, size_t length)
 {
     FileRequest& request = pendingLoads_[enumIndex(kind)];
-    request.header = { WorkHeader::LoadFile, enumIndex(kind) };
+    request.header = { WorkHeader::LoadFile, enumIndex(kind), sessionSerial_ };
     length = std::min(length, kMaxPathSize - 1);
     std::memcpy(request.path, path, length);
     request.path[length] = '\0';
