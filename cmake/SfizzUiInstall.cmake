@@ -6,6 +6,7 @@ include(GNUInstallDirs)
 if(APPLE)
     set(_audio "$ENV{HOME}/Library/Audio/Plug-Ins")
     set(AU_PLUGIN_INSTALL_DIR "${_audio}/Components" CACHE STRING "Install destination of the AU plugin")
+    set(STANDALONE_INSTALL_DIR "$ENV{HOME}/Applications" CACHE STRING "Install destination of the standalone application")
     set(_clap "${_audio}/CLAP")
     set(_lv2 "${_audio}/LV2")
     set(_pd "$ENV{HOME}/Library/Pd")
@@ -27,12 +28,15 @@ set(VST3_PLUGIN_INSTALL_DIR "${_vst3}" CACHE STRING "Install destination of the 
 #   COMPONENT    Name of the component of the installation
 #   PATH         What to install
 #   DESTINATION  The folder where it goes
+# At the end, PROGRAM or FILE unless it is a folder
 function(sfizz_ui_install COMPONENT PATH DESTINATION)
     if(MSVC)
         return()
     endif()
     if("${ARGN}" STREQUAL "PROGRAM")
         install(PROGRAMS "${PATH}" DESTINATION "${DESTINATION}" COMPONENT "${COMPONENT}")
+    elseif("${ARGN}" STREQUAL "FILE")
+        install(FILES "${PATH}" DESTINATION "${DESTINATION}" COMPONENT "${COMPONENT}")
     else()
         install(DIRECTORY "${PATH}" DESTINATION "${DESTINATION}" COMPONENT "${COMPONENT}" USE_SOURCE_PERMISSIONS)
     endif()

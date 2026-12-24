@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=sfizz
+GenericName=SFZ Sampler
+Comment=Play SFZ instruments
+Exec=sfizz %f
+Icon=sfizz
+Terminal=false
+StartupWMClass=sfizz
+Categories=AudioVideo;Audio;Midi;Music;

@@ -79,7 +79,7 @@ namespace {
             nullptr,
         };
         static const LV2_Midnam_Interface midnam = {
-            [](LV2_Handle handle) { return mallocCopy(self(handle).noteNames()); },
+            [](LV2_Handle handle) { return mallocCopy(self(handle).midnam()); },
             [](LV2_Handle handle) { return mallocCopy(self(handle).midnamModel()); },
             [](char* text) { std::free(text); },
         };
