@@ -11,8 +11,11 @@ on:
       - '**'
   # Manual builds in all branches
   workflow_dispatch:
-    branches:
-      - '*'
+    inputs:
+      nightly:
+        description: Publish the nightly release (only from develop)
+        type: boolean
+        default: false
 
 # A new push to a pull request cancels its previous run. The other runs, for
 # branches and tags, have a group of their own and always complete.
@@ -22,6 +25,8 @@ concurrency:
 
 env:
   build_type: Release
+  # In the names of the packages
+  release_name: ${{ inputs.nightly && 'nightly' || github.ref_name }}
   SFIZZ_COMMIT: ${{ github.event.pull_request.head.sha }}
   clap_validator_url: https://github.com/free-audio/clap-validator.git
   clap_validator_version: 0.4.1
@@ -180,15 +185,15 @@ jobs:
       env:
         MAX_SYSTEM: '2.28' # glibc
       run: scripts/check-dependencies.sh build/linux/sfizz{,.clap,.lv2,.vst3}
-    - name: Upload the plugins and the application
+    - name: Create the archive
+      run: |
+        echo "install_name=sfizz-${release_name//\//-}-linux" >> "$GITHUB_ENV"
+        scripts/package-linux.sh build/linux "sfizz-${release_name//\//-}-linux.tar.gz"
+    - name: Upload
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz (Linux)
-        path: |
-          build/linux/sfizz
-          build/linux/sfizz.clap
-          build/linux/sfizz.lv2
-          build/linux/sfizz.vst3
+        name: Linux package
+        path: ${{ env.install_name }}.tar.gz
 
   check_linux_portable:
     name: Linux portable on Ubuntu 22.04
@@ -199,17 +204,16 @@ jobs:
       uses: actions/checkout@v7
     - name: Install a display and a Vulkan driver
       run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
-    - name: Download the plugins and the application
+    - name: Download the package
       uses: actions/download-artifact@v8
       with:
-        name: sfizz (Linux)
-        path: portable
+        name: Linux package
+    - name: Extract the package
+      run: mkdir portable && tar -C portable --strip-components=1 -xzf sfizz-*-linux.tar.gz
     - name: Load the CLAP and LV2 plugins
       run: scripts/check-loading.py portable
     - name: Check the standalone application
-      run: |
-        chmod +x portable/sfizz # artifacts don't keep the permissions
-        xvfb-run scripts/check-standalone.sh portable/sfizz
+      run: xvfb-run scripts/check-standalone.sh portable/sfizz
     - name: Validate VST3
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
@@ -223,7 +227,7 @@ jobs:
     - name: Set install_name
       run: |
         # macOS has bash 3.2, where quotes in ${name//'/'/'-'} are not removed
-        ref_name=$(echo "$GITHUB_REF_NAME" | tr / -)
+        ref_name=$(echo "$release_name" | tr / -)
         echo "install_name=sfizz-$ref_name-macos" >> "$GITHUB_ENV"
     - name: Show summary
       run: |
@@ -307,10 +311,8 @@ jobs:
           build/macos-universal/sfizz.lv2
           build/macos-universal/sfizz.vst3
     - name: Create installer
-      if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       run: ./scripts/package-osx-bundles.sh build/macos-universal "build/macos-universal/${{ env.install_name }}.pkg"
     - name: Upload
-      if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
         name: macOS package
@@ -337,7 +339,7 @@ jobs:
     steps:
     - name: Set install name
       run: |
-        $stripped_name="${{ github.ref_name }}".replace('/', '-')
+        $stripped_name="${env:release_name}".replace('/', '-')
         echo "install_name=sfizz-$stripped_name-win${{ matrix.bits }}" >> "${env:GITHUB_ENV}"
     - name: Show summary
       run: |
@@ -425,22 +427,20 @@ jobs:
           build/${{ matrix.preset }}/sfizz.lv2
           build/${{ matrix.preset }}/sfizz.vst3
     - name: Create installer
-      if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}
       run: iscc /O"." /F"${{ env.install_name }}" /dARCH="${{ matrix.platform }}" innosetup.iss
     - name: Upload
-      if: github.ref_type == 'tag' || github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.pkg_platform }} installer
         path: "${{ github.workspace }}/build/${{ matrix.preset }}/${{ env.install_name }}.exe"
 
   archive_source_code:
-    if: ${{ github.ref_type == 'tag' }}
+    if: github.ref_type == 'tag' || (inputs.nightly && github.ref_name == 'develop')
     name: Source code archive
     runs-on: ubuntu-26.04
     env:
-      install_name: sfizz-${{ github.ref_name }}
+      install_name: sfizz-${{ inputs.nightly && 'nightly' || github.ref_name }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -457,38 +457,34 @@ jobs:
         name: Source code tarball
         path: "${{ github.workspace }}/${{ env.install_name }}.tar.gz"
 
+  # A tag with a dash, such as 2.0.0-rc1, is for a version before the release
   deploy:
-    if: ${{ github.ref_type == 'tag' }}
+    if: github.ref_type == 'tag' || (inputs.nightly && github.ref_name == 'develop')
     runs-on: ubuntu-26.04
     needs:
+      - build_for_linux
+      - check_linux_portable
       - build_for_macos
       - build_for_windows
       - archive_source_code
+    permissions:
+      contents: write
     steps:
-      - name: macOS download
-        uses: actions/download-artifact@v8
-        with:
-          name: macOS package
+      - name: Checkout
+        uses: actions/checkout@v7
 
-      - name: Windows 32 download
+      - name: Download the packages
         uses: actions/download-artifact@v8
         with:
-          name: Win32 installer
-
-      - name: Windows 64 download
-        uses: actions/download-artifact@v8
-        with:
-          name: Win64 installer
-
-      - name: Source code download
-        uses: actions/download-artifact@v8
-        with:
-          name: Source code tarball
+          pattern: '*{package,installer,tarball}'
+          path: packages
+          merge-multiple: true
 
       - name: Display file information
-        run: ls -lR
+        run: ls -lR packages
 
       - name: Release
+        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -496,12 +492,18 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: Release ${{ github.ref_name }}
           draft: false
-          prerelease: false
-          files: |
-            sfizz-${{ github.ref_name }}-*
-            sfizz-${{ github.ref_name }}.*
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: packages/*
+
+      - name: Nightly release
+        if: inputs.nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/publish-nightly.sh "$GITHUB_SHA" packages/*
+
   update_website:
-    if:      github.ref_type == 'tag'
+    if:      github.ref_type == 'tag' && !contains(github.ref_name, '-')
     name:    Update website
     needs:   deploy
     runs-on: ubuntu-latest

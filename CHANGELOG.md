@@ -16,6 +16,7 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   `sfizz-lv2` plugin. The previous URIs still work, for existing projects.
 - New user interface, the same in all the plugins, which can be resized.
 - File dialogs of the desktop portal on Linux.
+- Releases have an archive for Linux, and there is a nightly release.
 - Standalone application, with the same user interface. It plays from MIDI devices
   and opens again with the last session. A click on the count of voices stops all
   the notes.
