@@ -20,8 +20,13 @@ set(SFIZZ2_BUNDLE_DIR "${PROJECT_BINARY_DIR}/sfizz.lv2")
 # --- Plugin
 
 add_library(sfizz2_lv2 MODULE
-    Lv2Plugin.cpp
+    Lv2Entry.cpp
     Lv2Ids.h
+    Lv2Output.cpp
+    Lv2Plugin.cpp
+    Lv2Plugin.h
+    Lv2State.cpp
+    Lv2Uris.h
     Ports.h
     InlineDisplay.cpp
     InlineDisplay.h

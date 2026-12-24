@@ -62,6 +62,14 @@ const ControlSpec& controlSpec(Control control);
 /// The nearest value which the control accepts
 float validValue(Control control, float value);
 
+/**
+ * @brief Default value of a controller which the instrument does not use.
+ *
+ * The synth has the expression at its maximum. Whether it is used depends on the
+ * legacy levels, which must not change its value.
+ */
+constexpr float unusedControllerDefault(int cc) { return cc == 11 ? 1.0f : 0.0f; }
+
 /// The value of all the controls, and of what else a host can set
 struct Settings {
     float controls[kNumControls];
