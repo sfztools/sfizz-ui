@@ -183,23 +183,8 @@ void Core::applyMappingControls()
 // when it next calls the synth, and lets the notes of the previous one end.
 bool Core::loadInstrument(const char* path)
 {
-    const auto load = [&] {
-        return path[0] == '\0' ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
-                               : sfizz_load_or_import_file(synth_, path, nullptr);
-    };
-    const sfz::Instrument* const previous = &synth_->synth.getInstrument();
-    if (load())
-        return true;
-    if (&synth_->synth.getInstrument() != previous)
-        return false;
-
-    // The synth refuses to load while too many of the previous instruments
-    // still play: stop them.
-    {
-        std::lock_guard<SpinMutex> lock(synthMutex_);
-        sfizz_all_sound_off(synth_);
-    }
-    return load();
+    return path[0] == '\0' ? sfizz_load_string(synth_, "default.sfz", kDefaultSfz)
+                           : sfizz_load_or_import_file(synth_, path, nullptr);
 }
 
 bool Core::loadContents(FileKind kind, const char* path, bool sameFile)

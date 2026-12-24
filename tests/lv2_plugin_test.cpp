@@ -415,7 +415,7 @@ int test_load_while_playing(const Library& lib, const TempDir& dir)
     host.run(128);
     CHECK(host.rms(128) > 0.01);
 
-    // Loads are not refused, however many instruments have notes
+    // Loads work, however many instruments have notes
     for (int i = 0; i < 10; ++i) {
         const std::string path = dir.write("held" + std::to_string(i) + ".sfz", "<region> sample=*sine\n");
         host.set_sfz(path);
