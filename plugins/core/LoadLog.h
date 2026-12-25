@@ -7,11 +7,13 @@
 #pragma once
 #include "Host.h"
 #include <sfizz.h>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_set>
 #include <vector>
 
@@ -36,10 +38,14 @@ public:
 
     LoadLog();
 
-    // The synth must not render between these two. It waits for the threads
-    // which read samples when it loads an instrument, so none is left at the end.
+    // The synth waits for the threads which read samples when it loads an
+    // instrument, so none is left at the end.
     void begin(sfizz_synth_t* synth);
     void end(sfizz_synth_t* synth);
+
+    /// The one which renders meanwhile, whose messages are not about the load. It
+    /// must not wait nor allocate.
+    void setAudioThread(std::thread::id id) { audioThread_.store(id, std::memory_order_relaxed); }
 
     // From the last load, without duplicates
     const std::vector<Problem>& problems() const { return problems_; }
@@ -52,6 +58,7 @@ private:
         void operator()(sfizz_client_t* client) const { sfizz_delete_client(client); }
     };
     std::unique_ptr<sfizz_client_t, Deleter> client_;
+    std::atomic<std::thread::id> audioThread_ {};
     std::mutex mutex_; // the threads which read the samples can log too
     std::vector<Problem> problems_;
     std::unordered_set<std::string> known_; // only while loading

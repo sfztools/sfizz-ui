@@ -7,6 +7,7 @@
 #pragma once
 #include "InstrumentDescription.h"
 #include "Types.h"
+#include "sfizz/SfzHelpers.h"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -18,7 +19,8 @@ namespace sfizz2 {
  * @brief The values of all the controllers, for the host and the UI, since the
  *        synth can't be asked at any time. Also which ones have to be notified.
  *
- * Any thread can use it.
+ * Any thread can use it. When the host sets a controller, its bit is written before
+ * its value: whoever reads the new value also finds that the host has set it.
  */
 class ControllerValues {
 public:
@@ -29,34 +31,56 @@ public:
     }
 
     float get(int cc) const { return values_[cc].load(std::memory_order_relaxed); }
-    void set(int cc, float value) { values_[cc].store(value, std::memory_order_relaxed); }
+    /// As the synth when the host sends a controller
+    void set(int cc, float value)
+    {
+        setByHost_[cc / 64].fetch_or(bitOf(cc), std::memory_order_relaxed);
+        values_[cc].store(value, std::memory_order_release);
+    }
+
+    bool isSetByHost(int cc) const { return setByHost_[cc / 64].load(std::memory_order_relaxed) & bitOf(cc); }
+    /// Call a function with each controller set by the host, and its value
+    template <class F>
+    void forEachSetByHost(F&& function) const
+    {
+        for (int cc = 0; cc < kNumCCs; ++cc) {
+            if (isSetByHost(cc))
+                function(cc, get(cc));
+        }
+    }
+    /// The next instrument sets all of them
+    void forgetHost()
+    {
+        for (std::atomic<uint64_t>& bits : setByHost_)
+            bits.store(0, std::memory_order_relaxed);
+    }
 
     /// As the synth does with the MIDI event which resets all the controllers
     void reset()
     {
+        forgetHost();
         for (int cc = 0; cc < kNumCCs; ++cc)
-            set(cc, defaults_[cc].load(std::memory_order_relaxed));
-    }
-
-    /// Forget the instrument and what was set
-    void clear()
-    {
-        for (int cc = 0; cc < kNumCCs; ++cc)
-            set(cc, unusedControllerDefault(cc));
+            values_[cc].store(defaults_[cc].load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
 
     /**
      * @brief Take the values of an instrument which was loaded, and notify them
-     * @param sameFile whether it is the same file as before. The synth then
-     *        keeps what the host set.
+     *
+     * As in the synth, those which the host has set stay. The extended controllers, such as the velocity, don't have
+     * a default value unless the instrument sets it.
+     * @param setByFile Those which the instrument sets
      */
-    void instrumentLoaded(const InstrumentDescription& instrument, bool sameFile)
+    void instrumentLoaded(const InstrumentDescription& instrument, const BitArray<sfz::config::numCCs>& setByFile)
     {
         for (int cc = 0; cc < kNumCCs; ++cc) {
             const bool used = instrument.ccUsed.test(cc);
-            if (used || !sameFile)
-                set(cc, used ? instrument.ccValue[cc] : unusedControllerDefault(cc));
-            defaults_[cc].store(used ? instrument.ccDefault[cc] : unusedControllerDefault(cc), std::memory_order_relaxed);
+            // The audio thread can set it meanwhile: its value must then win
+            float value = values_[cc].load(std::memory_order_acquire);
+            const float fallback = used ? instrument.ccDefault[cc] : unusedControllerDefault(cc);
+            const bool hasDefault = setByFile.test(cc) || !sfz::isExtendedCC(cc);
+            if (hasDefault && !isSetByHost(cc))
+                values_[cc].compare_exchange_strong(value, fallback, std::memory_order_relaxed);
+            defaults_[cc].store(fallback, std::memory_order_relaxed);
             if (used)
                 used_[cc / 64].fetch_or(bitOf(cc), std::memory_order_acq_rel);
             else
@@ -94,6 +118,7 @@ private:
     std::atomic<float> values_[kNumCCs];
     std::atomic<float> defaults_[kNumCCs];
     // One bit for each controller
+    std::atomic<uint64_t> setByHost_[(kNumCCs + 63) / 64] {};
     std::atomic<uint64_t> used_[(kNumCCs + 63) / 64] {};
     std::atomic<uint64_t> changed_[(kNumCCs + 63) / 64] {};
 };

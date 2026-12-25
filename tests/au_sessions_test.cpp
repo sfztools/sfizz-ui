@@ -80,18 +80,25 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    CFPropertyListRef saved = nullptr;
-    UInt32 size = sizeof(saved);
-    status = AudioUnitGetProperty(unit, kAudioUnitProperty_ClassInfo,
-        kAudioUnitScope_Global, 0, &saved, &size);
-    if (status != noErr || !saved) {
-        std::printf("FAIL: cannot save the session (%d)\n", int(status));
-        return 1;
-    }
-
+    // The plugin loads the files in the background
     const void* expected = readData("vst3/version5.resaved");
-    const void* actual = CFDictionaryGetValue(static_cast<CFDictionaryRef>(saved), CFSTR("data"));
-    const bool same = expected && actual && CFEqual(expected, actual);
+    CFPropertyListRef saved = nullptr;
+    bool same = false;
+    for (int i = 0; i < 1000 && !same; ++i) {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
+        if (saved)
+            CFRelease(saved);
+        saved = nullptr;
+        UInt32 size = sizeof(saved);
+        status = AudioUnitGetProperty(unit, kAudioUnitProperty_ClassInfo,
+            kAudioUnitScope_Global, 0, &saved, &size);
+        if (status != noErr || !saved) {
+            std::printf("FAIL: cannot save the session (%d)\n", int(status));
+            return 1;
+        }
+        const void* actual = CFDictionaryGetValue(static_cast<CFDictionaryRef>(saved), CFSTR("data"));
+        same = expected && actual && CFEqual(expected, actual);
+    }
     std::printf("%s: session.aupreset\n", same ? "ok" : "FAIL");
     if (!same) {
         std::printf("  the session saved again is different, got:\n");

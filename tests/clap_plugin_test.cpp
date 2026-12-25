@@ -13,6 +13,9 @@
 #include "platform/Portal.h"
 #include <sys/xattr.h>
 #endif
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include <clap/factory/preset-discovery.h>
 #include <algorithm>
 #include <atomic>
@@ -100,9 +103,9 @@ public:
         plugin->destroy(plugin);
     }
 
-    void activate(uint32_t maxFrames = 8192)
+    void activate(uint32_t maxFrames = 8192, double sampleRate = 48000.0)
     {
-        plugin->activate(plugin, 48000.0, 1, maxFrames);
+        plugin->activate(plugin, sampleRate, 1, maxFrames);
         plugin->start_processing(plugin);
         active_ = true;
     }
@@ -197,9 +200,27 @@ public:
         return false;
     }
 
+    // `load` and `restore` wait until the files are loaded. The other two return
+    // at once, as the plugin.
     bool load(const std::string& path)
     {
+        callbackRequested = false;
+        return beginLoad(path) && waitForCallback();
+    }
+    bool beginLoad(const std::string& path)
+    {
         return presetLoad->from_location(plugin, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path.c_str(), nullptr);
+    }
+    bool waitForCallback()
+    {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!callbackRequested.exchange(false)) {
+            if (std::chrono::steady_clock::now() > end)
+                return false;
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        plugin->on_main_thread(plugin);
+        return true;
     }
     std::string save()
     {
@@ -211,6 +232,11 @@ public:
         return state->save(plugin, &stream) ? data : std::string();
     }
     bool restore(const std::string& data)
+    {
+        callbackRequested = false;
+        return beginRestore(data) && waitForCallback();
+    }
+    bool beginRestore(const std::string& data)
     {
         std::string left = data;
         const clap_istream stream = { &left, [](const clap_istream* s, void* buffer, uint64_t size) {
@@ -538,6 +564,116 @@ bool testPedal()
     return true;
 }
 
+bool testOtherSession()
+{
+    // What is not in a session must not come from the one which was open before
+    const std::string a = writeFile("session-a.sfz", "<control> set_hdcc21=0.25\n<region> sample=*sine volume_oncc20=-40 volume_oncc21=-10\n");
+    const std::string b = writeFile("session-b.sfz", "<region> sample=*sine volume_oncc20=-40 volume_oncc21=-10\n");
+    std::string clean[2];
+    double level[2];
+    for (int i = 0; i < 2; ++i) {
+        Host host(sfizz2::kClapFormat, kStereo);
+        CHECK(host.load(i == 0 ? a : b));
+        clean[i] = host.save();
+        host.note(0, 60, 1.0);
+        host.process(4096);
+        level[i] = host.process(4096);
+    }
+
+    Host host(sfizz2::kClapFormat, kStereo);
+    for (const int i : { 0, 1, 1, 0, 0 }) {
+        CHECK(host.restore(clean[i]));
+        CHECK(host.value(kCC0 + 20) == 0.0 && host.value(kCC0 + 21) == (i == 0 ? 0.25 : 0.0));
+        CHECK(host.save() == clean[i]);
+        host.note(0, 60, 1.0);
+        host.process(4096);
+        CHECK(std::abs(host.process(4096) / level[i] - 1.0) < 0.01);
+        host.param(0, kCC0 + 20, 1.0); // for the next one
+        host.param(0, kCC0 + 21, 1.0);
+        host.process(4096);
+        CHECK(host.process(4096) < 0.1 * level[i]);
+    }
+    return true;
+}
+
+bool testNamesChangeWhenTold()
+{
+    const std::string sfz = writeFile("told.sfz", "<control> label_cc20=Vibrato set_cc20=127 label_key60=Bell\n<region> sample=*sine volume_oncc20=-6\n");
+    Host host(sfizz2::kClapFormat, kStereo);
+    clap_param_info before;
+    CHECK(host.info(kCC0 + 20, before));
+
+    // The instrument is loaded, but the host was not told to read them again
+    host.callbackRequested = false;
+    CHECK(host.beginLoad(sfz));
+    for (int i = 0; i < 2000 && !host.callbackRequested; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    CHECK(host.callbackRequested);
+    clap_param_info info;
+    CHECK(host.info(kCC0 + 20, info));
+    CHECK(!std::strcmp(info.name, before.name) && info.default_value == before.default_value && info.flags == before.flags);
+    CHECK(host.noteName->count(host.plugin) == 0);
+
+    CHECK(host.waitForCallback());
+    CHECK(host.info(kCC0 + 20, info));
+    CHECK(!std::strcmp(info.name, "Vibrato (CC 20)") && info.default_value == 1.0);
+    CHECK(host.noteName->count(host.plugin) == 1);
+    return true;
+}
+
+#ifndef _WIN32
+bool testLoadInBackground()
+{
+    // The synth reads this file until the test writes it
+    const std::string part = writeFile("slow-part.sfz", "");
+    const std::string sfz = writeFile("slow.sfz", "<region> sample=*sine volume_oncc20=-40\n#include \"slow-part.sfz\"\n");
+    Host host(sfizz2::kClapFormat, kStereo);
+    CHECK(host.load(sfz));
+    host.note(0, 60, 1.0);
+    host.process(4096);
+    const double level = host.process(4096);
+    host.param(0, kCC0 + 20, 0.5);
+    host.process();
+    const std::string saved = host.save();
+    CHECK(host.load(sineSfz()));
+
+    fs::remove(utf8ToPath(part));
+    CHECK(mkfifo(part.c_str(), 0600) == 0);
+    CHECK(host.beginRestore(saved));
+
+    // This doesn't wait for the file either, or the test would stop here
+    host.plugin->stop_processing(host.plugin);
+    host.plugin->deactivate(host.plugin);
+    host.activate(16384, 44100.0);
+
+    // The host already gets the session, but nothing plays
+    CHECK(host.value(kCC0 + 20) == 0.5);
+    CHECK(host.save() == saved);
+    host.process(4096);
+    host.note(0, 60, 1.0);
+    CHECK(host.process(4096) < 1e-4);
+    host.note(0, 60, 0.0);
+    host.param(0, kCC0 + 20, 0.0);
+    host.process();
+    const std::string changed = host.save();
+    CHECK(changed != saved);
+
+    std::ofstream(part) << "\n";
+    CHECK(host.waitForCallback());
+    fs::remove(utf8ToPath(part));
+    CHECK(host.value(kCC0 + 20) == 0.0);
+    host.process(4096);
+    host.note(0, 60, 1.0);
+    host.process(4096);
+    CHECK(std::abs(host.process(4096) / level - 1.0) < 0.01);
+
+    // What was saved in the meantime has the change too
+    CHECK(host.restore(changed));
+    CHECK(host.value(kCC0 + 20) == 0.0);
+    return true;
+}
+#endif
+
 bool testMissingFile()
 {
     Host host(sfizz2::kClapFormat, kStereo);
@@ -800,7 +936,7 @@ bool testAuFormat()
 bool testNoteNames()
 {
     const std::string sfz = writeFile("switches.sfz", "<control> label_key60=Middle\n"
-        "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
+                                                      "<global> sw_lokey=24 sw_hikey=25\n<region> sw_last=24 sw_label=Sustain sample=*sine\n");
     for (const sfizz2::Format* format : { &sfizz2::kClapFormat, &sfizz2::kVst3Format }) {
         Host host(*format, kStereo);
         CHECK(host.load(sfz));
@@ -862,11 +998,10 @@ bool testHiddenParameters()
         clap_param_info info;
         CHECK(!shown(host, kCC0 + 11));
         CHECK(host.info(kCC0 + 11, info) && info.default_value == 1.0 && host.value(kCC0 + 11) == 1.0);
-        const int loads = host.loads;
+        host.callbackRequested = false;
         host.param(0, kLegacyLevels, 1.0);
         host.process();
-        for (int i = 0; i < 500 && host.loads == loads; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(host.waitForCallback());
         CHECK(shown(host, kCC0 + 11));
         CHECK(host.info(kCC0 + 11, info) && info.default_value == 1.0 && host.value(kCC0 + 11) == 1.0);
 
@@ -1014,17 +1149,18 @@ bool testThreads()
         const std::string saved = host.save();
         ok = ok && !saved.empty();
         if (i % 3 == 0)
-            ok = ok && host.load(sfz);
+            ok = ok && host.beginLoad(sfz);
         else if (i % 3 == 1)
-            ok = ok && host.restore(saved);
+            ok = ok && host.beginRestore(saved);
         else
-            ok = ok && host.restore(initial);
+            ok = ok && host.beginRestore(initial);
         for (uint32_t id = kCC0; id < kCC0 + 128; ++id)
             host.value(id);
         host.noteName->count(host.plugin);
         host.render->set(host.plugin, i % 5 == 0 ? CLAP_RENDER_OFFLINE : CLAP_RENDER_REALTIME);
-        if (host.callbackRequested.exchange(false))
-            host.plugin->on_main_thread(host.plugin);
+        // Some of the loads overlap
+        if (i % 4 != 0)
+            ok = ok && host.waitForCallback();
     }
     stop = true;
     audio.join();
@@ -1074,7 +1210,12 @@ int main()
         { "reset", testReset },
         { "idle", testIdle },
         { "transport", testTransport },
+        { "session after another", testOtherSession },
+#ifndef _WIN32
+        { "load in the background", testLoadInBackground },
+#endif
         { "missing file", testMissingFile },
+        { "names change when the host is told", testNamesChangeWhenTold },
         { "parameters without processing", testFlushWithoutProcessing },
         { "offline rendering", testOffline },
         { "VST3 format", testVst3Format },

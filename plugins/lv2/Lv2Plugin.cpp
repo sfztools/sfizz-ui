@@ -20,7 +20,9 @@ namespace {
 
     constexpr float kDisplayPeriod = 1.0f / 15; // seconds between Inline Display redraws, at least
     constexpr float kHmiPeriod = 1.0f / 10; // seconds between MOD HMI updates, at least
-    constexpr uint32_t kUpdateHmi = Core::kFirstHostWork; // work which is not for the core
+    // Work which is not for `Core::work`
+    constexpr uint32_t kUpdateHmi = Core::kFirstHostWork;
+    constexpr uint32_t kLoadSession = Core::kFirstHostWork + 1;
 
     struct HostOptions {
         double sampleRate = 0.0; // 0 if not given
@@ -119,7 +121,9 @@ void Lv2Plugin::run(uint32_t frames)
     const bool outOpen = buffers.out && lv2_atom_forge_sequence_head(&forge_, &outFrame, 0);
 
     // An export must not go on while an instrument loads
-    core_->beginCycle(core_->control(Control::Freewheeling) != 0.0f);
+    const bool offline = core_->control(Control::Freewheeling) != 0.0f;
+    loadSession(offline);
+    core_->beginCycle(offline);
     renderCycle(buffers, frames);
     core_->endCycle(frames);
 
@@ -134,6 +138,17 @@ void Lv2Plugin::run(uint32_t frames)
         features_.midnam->update(features_.midnam->handle);
     midnamChanged_ = false;
     updateDisplays(frames);
+}
+
+// Has the files loaded for the last session that the host restored
+void Lv2Plugin::loadSession(bool offline)
+{
+    if (!sessionToLoad_.exchange(false))
+        return;
+    if (offline)
+        core_->finishState();
+    else if (!scheduleWork(&kLoadSession, sizeof(kLoadSession)))
+        sessionToLoad_ = true; // again in the next cycle
 }
 
 // Renders in blocks which the core accepts, each after its events
@@ -477,6 +492,8 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
         hmiPending_ = false;
         if (hmi_)
             hmi_->update(hmiStatus(), core_->loadSerial(), core_->files());
+    } else if (type == kLoadSession) {
+        core_->finishState();
     } else {
         core_->work(data, size);
     }

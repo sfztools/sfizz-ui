@@ -40,7 +40,7 @@ set(_enable_lto "${ENABLE_LTO}")
 CPMAddPackage(
     NAME sfizz
     GITHUB_REPOSITORY sfztools/sfizz
-    GIT_TAG 8f58bd979305f454989c9c783c6ec0a21fe8dc41 # develop, 2026-12-20
+    GIT_TAG 00edc1ef73601dfc7b34dbb4dd25ce60e97a7042 # develop, 2026-12-25
     EXCLUDE_FROM_ALL YES
     SYSTEM YES
     OPTIONS

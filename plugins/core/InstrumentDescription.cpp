@@ -14,6 +14,8 @@
 #include <cstring>
 #include <cstdint>
 
+namespace sfizz2 {
+
 /**
  * Simple matcher for message handling in O(N)
  * @param[in] pattern  Pattern to match, where '&' characters match positive integer numbers
@@ -129,8 +131,6 @@ InstrumentDescription parseDescriptionBlob(absl::string_view blob)
             desc.ccLabel[indices[0]] = args[0].s;
         else if (matchOSC("/cc&/default", path, indices) && !strcmp(sig, "f"))
             desc.ccDefault[indices[0]] = args[0].f;
-        else if (matchOSC("/cc&/value", path, indices) && !strcmp(sig, "f"))
-            desc.ccValue[indices[0]] = args[0].f;
         else if (matchOSC("/problem", path, indices) && !strcmp(sig, "s"))
             desc.problems.push_back(args[0].s);
         else if (matchOSC("/num_problems", path, indices) && isCount(sig))
@@ -233,3 +233,5 @@ std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc)
 
     return os;
 }
+
+} // namespace sfizz2

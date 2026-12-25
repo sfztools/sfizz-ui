@@ -110,10 +110,13 @@ bool testPlaying(const std::string& sine)
     app.start(sine);
     CHECK(app.audioRunning());
     CHECK(app.audioStatus().find("Null") == 0);
-    CHECK(app.editorHost().file(FileKind::Sfz) == sine);
+    CHECK(waitFor(app, [&] { return app.editorHost().file(FileKind::Sfz) == sine; }));
 
-    sendMidi(app, 0x90, 69, 127);
-    CHECK(waitFor(app, [&] { return isPlaying(app) && app.editorHost().keyDown(69); }));
+    // There is no sound until the instrument is loaded
+    CHECK(waitFor(app, [&] {
+        sendMidi(app, 0x90, 69, 127);
+        return isPlaying(app) && app.editorHost().keyDown(69);
+    }));
     sendMidi(app, 0x80, 69, 0);
     CHECK(waitFor(app, [&] { return !isPlaying(app) && !app.editorHost().keyDown(69); }));
 
@@ -212,7 +215,7 @@ bool testSession(const std::string& sine, const std::string& other)
     {
         App app(silentDevice(), session);
         app.start("");
-        CHECK(app.editorHost().file(FileKind::Sfz) == sine);
+        CHECK(waitFor(app, [&] { return app.editorHost().file(FileKind::Sfz) == sine; }));
         CHECK(app.editorHost().value(paramOf(Control::Polyphony)) == 32.0f);
         CHECK(app.editorHost().value(paramOfController(20)) == 0.25f);
         // Just before it quits, with a device then without
@@ -230,9 +233,9 @@ bool testSession(const std::string& sine, const std::string& other)
         // Another instrument has its own controllers, but keeps the settings
         App app(silentDevice(), session);
         app.start(other);
-        CHECK(app.editorHost().file(FileKind::Sfz) == other);
+        CHECK(waitFor(app, [&] { return app.editorHost().file(FileKind::Sfz) == other; }));
         CHECK(app.editorHost().value(paramOf(Control::Polyphony)) == 32.0f);
-        CHECK(app.editorHost().value(paramOfController(20)) == 0.5f);
+        CHECK(waitFor(app, [&] { return app.editorHost().value(paramOfController(20)) == 0.5f; }));
         // Saved while it runs too
         CHECK(waitFor(app, [&] {
             std::ifstream stream(utf8ToPath(session), std::ios::binary);

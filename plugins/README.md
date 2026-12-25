@@ -46,7 +46,11 @@ messages through the host (see `lv2/Lv2Ids.h`).
 
 - The audio thread doesn't allocate, use files, or wait. It only tries to take a
   lock, and does without it if it fails. Offline rendering is the exception.
-- `Core::loadMutex_` is taken before `Core::synthMutex_`.
+- Of the functions of `sfizz.h`, those marked RT are for the audio thread, and those
+  marked CT for the thread which holds `Core::loadMutex_`. The two can run at the same
+  time. The sample rate and the block size only need the audio thread to be stopped.
+- The main thread of a host must not wait for files: `ClapPlugin` opens sessions and
+  presets in its `Worker`, and `Lv2Plugin` in the worker of the host.
 - Never change the parameter IDs, the LV2 port order, the plugin IDs, or how an
   existing version of a session is read. `tests/README.md` tells how this is checked.
 - The core and the LV2 plugin stay in C++17, for the toolchain of MOD devices. The

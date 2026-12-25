@@ -35,8 +35,9 @@ LoadLog::LoadLog()
     : client_(sfizz_create_client(this))
 {
     sfizz_set_receive_callback(client_.get(), [](void* data, int, const char* path, const char* sig, const sfizz_arg_t* args) {
-        if (sig[0] == 's')
-            static_cast<LoadLog*>(data)->add(std::strcmp(path, SFIZZ_PATH_LOG_ERROR) ? LogLevel::Warning : LogLevel::Error, args[0].s);
+        LoadLog& self = *static_cast<LoadLog*>(data);
+        if (sig[0] == 's' && std::this_thread::get_id() != self.audioThread_.load(std::memory_order_relaxed))
+            self.add(std::strcmp(path, SFIZZ_PATH_LOG_ERROR) ? LogLevel::Warning : LogLevel::Error, args[0].s);
     });
 }
 

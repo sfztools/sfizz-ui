@@ -5,7 +5,9 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "KeyMap.h"
-#include <absl/strings/str_cat.h>
+#include <sfizz/Instrument.h>
+#include <sfizz/Layer.h>
+#include <sfizz/Region.h>
 #include <algorithm>
 #include <array>
 #include <set>
@@ -14,55 +16,9 @@
 #include <utility>
 #include <vector>
 
+namespace sfizz2 {
+
 namespace {
-
-/// Reads the values of the regions, from the replies to its messages
-class RegionReader {
-public:
-    explicit RegionReader(sfz::Sfizz& synth)
-        : synth_(synth)
-        , client_(synth.createClient(this))
-    {
-        synth_.setReceiveCallback(*client_, [](void* data, int, const char*, const char* sig, const sfizz_arg_t* args) {
-            static_cast<RegionReader*>(data)->receive(sig, args);
-        });
-    }
-
-    void select(unsigned region) { prefix_ = absl::StrCat("/region", region, "/"); }
-
-    /// Ask for a value, whose types are returned
-    const std::string& ask(const char* name)
-    {
-        path_.assign(prefix_).append(name);
-        sig_.clear();
-        synth_.sendMessage(*client_, 0, path_.c_str(), "", nullptr);
-        return sig_;
-    }
-    /// Ask for a value, and tell if it has these types
-    bool ask(const char* name, const char* sig) { return ask(name) == sig; }
-
-    // Values of the last reply
-    int integer(size_t index) const { return args_[index].i; }
-    float real(size_t index) const { return args_[index].f; }
-    const std::string& text() const { return text_; }
-
-private:
-    void receive(const char* sig, const sfizz_arg_t* args)
-    {
-        sig_ = sig;
-        std::copy_n(args, std::min(sig_.size(), args_.size()), args_.begin());
-        if (sig_ == "s")
-            text_ = args[0].s;
-    }
-
-    sfz::Sfizz& synth_;
-    sfz::ClientPtr client_;
-    std::string prefix_;
-    std::string path_;
-    std::string sig_;
-    std::string text_;
-    std::array<sfizz_arg_t, 2> args_ {};
-};
 
 using Alternative = std::tuple<int, float, float>; // position in the sequence, random range
 
@@ -76,48 +32,43 @@ struct Region {
 };
 
 /// Tells if notes make it play, whether it is a sample or not
-bool readSpan(RegionReader& reader, KeySpan& span)
+bool readSpan(const sfz::Region& region, KeySpan& span)
 {
-    if (reader.ask("trigger_on_note", "F") || !reader.ask("key_range", "ii"))
+    if (!region.triggerOnNote)
         return false;
-    span.low = std::max(0, reader.integer(0));
-    span.high = std::min(127, reader.integer(1));
+    span.low = region.keyRange.getStart();
+    span.high = std::min<int>(127, region.keyRange.getEnd());
     if (span.low > span.high)
         return false;
 
-    const std::string& keyswitchTypes = reader.ask("sw_last");
-    if (keyswitchTypes == "ii") {
-        span.keyswitchLow = reader.integer(0);
-        span.keyswitchHigh = reader.integer(1);
+    if (region.lastKeyswitch) {
+        span.keyswitchLow = span.keyswitchHigh = *region.lastKeyswitch;
+    } else if (region.lastKeyswitchRange) {
+        span.keyswitchLow = region.lastKeyswitchRange->getStart();
+        span.keyswitchHigh = region.lastKeyswitchRange->getEnd();
         if (span.keyswitchLow > span.keyswitchHigh) // never plays
             return false;
-    } else if (keyswitchTypes == "i") {
-        span.keyswitchLow = span.keyswitchHigh = reader.integer(0);
     }
     return true;
 }
 
 /// Tells if it is a sample which plays when a key is pressed
-bool readRegion(RegionReader& reader, Region& region)
+bool readRegion(const sfz::Region& source, Region& region)
 {
-    if (!reader.ask("sample", "s") || reader.text().empty() || reader.text()[0] == '*') // a generator
+    const std::string& sample = source.sampleId.filename();
+    if (sample.empty() || sample[0] == '*') // a generator
         return false;
-    if (reader.ask("trigger", "s") && reader.text().compare(0, 7, "release") == 0)
+    if (source.isRelease())
         return false;
 
     KeySpan& span = region.span;
-    if (reader.ask("pitch_keycenter", "i") && reader.integer(0) >= span.low && reader.integer(0) <= span.high)
-        span.root = reader.integer(0);
+    if (source.pitchKeycenter >= span.low && source.pitchKeycenter <= span.high)
+        span.root = source.pitchKeycenter;
 
-    if (reader.ask("vel_range", "ff")) {
-        region.velocityLow = reader.real(0);
-        region.velocityHigh = reader.real(1);
-    }
     // Layers which are crossfaded change in the middle
-    if (reader.ask("xfin_vel_range", "ff"))
-        region.velocityLow = std::max(region.velocityLow, 0.5f * (reader.real(0) + reader.real(1)));
-    if (reader.ask("xfout_vel_range", "ff"))
-        region.velocityHigh = std::min(region.velocityHigh, 0.5f * (reader.real(0) + reader.real(1)));
+    const auto middle = [](const auto& range) { return 0.5f * (range.getStart() + range.getEnd()); };
+    region.velocityLow = std::max(source.velocityRange.getStart(), middle(source.crossfadeVelInRange));
+    region.velocityHigh = std::min(source.velocityRange.getEnd(), middle(source.crossfadeVelOutRange));
 
     // No note has the velocity 0, so a region from 0 is the same as one from 1.
     // The end of the others is just before the next velocity: do so for 127.
@@ -125,15 +76,14 @@ bool readRegion(RegionReader& reader, Region& region)
     if (region.velocityHigh >= 1.0f)
         region.velocityHigh = 128.0f / 127.0f;
 
-    if (reader.ask("seq_length", "i") && reader.integer(0) > 1) {
+    if (source.sequenceLength > 1) {
         region.alternates = true;
-        if (reader.ask("seq_position", "i"))
-            std::get<0>(region.alternative) = reader.integer(0);
+        std::get<0>(region.alternative) = source.sequencePosition;
     }
-    if (reader.ask("rand_range", "ff") && (reader.real(0) > 0.0f || reader.real(1) < 1.0f)) {
+    if (source.randRange.getStart() > 0.0f || source.randRange.getEnd() < 1.0f) {
         region.alternates = true;
-        std::get<1>(region.alternative) = reader.real(0);
-        std::get<2>(region.alternative) = reader.real(1);
+        std::get<1>(region.alternative) = source.randRange.getStart();
+        std::get<2>(region.alternative) = source.randRange.getEnd();
     }
     return true;
 }
@@ -194,21 +144,19 @@ void removeDuplicates(std::vector<KeySpan>& spans)
 
 } // namespace
 
-KeyMap getKeyMap(sfz::Sfizz& synth)
+KeyMap getKeyMap(const sfz::Instrument& instrument)
 {
     std::vector<Region> regions;
-    const int numRegions = synth.getNumRegions();
-    regions.reserve(static_cast<size_t>(std::max(0, numRegions)));
+    regions.reserve(instrument.layers.size());
     KeyMap map;
-    map.played.reserve(regions.capacity());
-    RegionReader reader(synth);
-    for (int i = 0; i < numRegions; ++i) {
-        reader.select(static_cast<unsigned>(i));
+    map.played.reserve(instrument.layers.size());
+    for (const auto& layer : instrument.layers) {
+        const sfz::Region& source = layer->getRegion();
         Region region;
-        if (!readSpan(reader, region.span))
+        if (!readSpan(source, region.span))
             continue;
         map.played.push_back(region.span);
-        if (readRegion(reader, region))
+        if (readRegion(source, region))
             regions.push_back(region);
     }
 
@@ -257,3 +205,5 @@ KeyMap getKeyMap(sfz::Sfizz& synth)
     }
     return map;
 }
+
+} // namespace sfizz2

@@ -365,17 +365,11 @@ namespace {
     constexpr float kKeysTop = 4.0f;
     // Lines above the keys, for the ranges of the samples
     constexpr size_t kMaxRows = 3;
-    constexpr float kRowPitch = 3.0f;
     constexpr float kRowHeight = 2.0f;
+    constexpr float kRowGap = 1.0f;
+    constexpr float kRowsBottom = 10.0f;
     constexpr float kKeysTopWithRanges = 12.0f;
-    constexpr int kWhitesBefore[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 };
-
-    bool isBlack(int key)
-    {
-        const int note = key % 12;
-        return note == 1 || note == 3 || note == 6 || note == 8 || note == 10;
-    }
-    int whitesBelow(int key) { return key / 12 * 7 + kWhitesBefore[key % 12]; }
+    constexpr float kBlackKeyHeight = 44.0f / 72.0f; // of the white ones
 
     std::string counted(int count, const char* name)
     {
@@ -481,40 +475,20 @@ std::string Keyboard::tooltip()
 visage::Bounds Keyboard::tooltipArea() const
 {
     const int key = keyAt(pointer_);
-    return { key < 0 ? 0.0f : keyLeft(key), 0, whiteWidth(), h() };
+    if (key < 0)
+        return { 0, 0, 0, h() };
+    const KeyboardLayout keys = keyLayout();
+    return { keys.left(key), 0, keys.width(key), h() };
 }
 
-float Keyboard::whiteWidth() const
+KeyboardLayout Keyboard::keyLayout() const
 {
-    return w() / static_cast<float>(whitesBelow(endKey_) - whitesBelow(firstKey_));
-}
-
-float Keyboard::keyLeft(int key) const
-{
-    return static_cast<float>(whitesBelow(key) - whitesBelow(firstKey_)) * whiteWidth() - (isBlack(key) ? 0.3f * whiteWidth() : 0.0f);
-}
-
-/// Where a key starts at the top of the keyboard, between the black ones. It can
-/// be the one after the last.
-float Keyboard::slotLeft(int key) const
-{
-    if (key >= endKey_)
-        return w();
-    return !isBlack(key) && key > 0 && isBlack(key - 1) ? keyLeft(key - 1) + 0.6f * whiteWidth() : keyLeft(key);
+    return { firstKey_, endKey_, w(), context_.zoom * dpiScale() };
 }
 
 int Keyboard::keyAt(Point point) const
 {
-    for (const bool black : { true, false }) {
-        if (black && point.y > keysTop() + (h() - keysTop()) * 44.0f / 72.0f)
-            continue;
-        for (int key = firstKey_; key < endKey_; ++key) {
-            const float left = keyLeft(key);
-            if (isBlack(key) == black && point.x >= left && point.x < left + whiteWidth() * (black ? 0.6f : 1.0f))
-                return key;
-        }
-    }
-    return -1;
+    return keyLayout().keyAt(point.x, point.y <= keysTop() + (h() - keysTop()) * kBlackKeyHeight);
 }
 
 void Keyboard::paint(Canvas& canvas)
@@ -532,42 +506,48 @@ void Keyboard::paint(Canvas& canvas)
             return key == current_ ? KeyRole::Active : KeyRole::Keyswitch;
         return playable_.test(index) ? KeyRole::Playable : KeyRole::Unused;
     };
-    const float white = whiteWidth();
+    const KeyboardLayout keys = keyLayout();
     const float top = keysTop();
     const float height = h() - top;
     paintRanges(canvas);
     for (int key = firstKey_; key < endKey_; ++key) {
-        if (isBlack(key))
+        if (KeyboardLayout::isBlack(key))
             continue;
         const KeyRole role = roleOf(key);
         const Theme& t = theme();
         const uint32_t colors[] = { t.whiteKeyUnused, t.whiteKey, t.whiteKeyswitch, t.activeKeyswitch, t.pressedKey };
         canvas.setColor(colors[static_cast<int>(role)]);
-        canvas.fill(keyLeft(key) + 0.5f, top, white - 1, height);
+        canvas.fill(keys.left(key), top, keys.width(key), height);
         if (key % 12 == 0 && key >= 12) {
             const uint32_t texts[] = { t.octaveTextUnused, t.octaveText, t.octaveTextKeyswitch, t.octaveTextActive, t.octaveText };
             canvas.setColor(texts[static_cast<int>(role)]);
             // In the part which the black key leaves visible
-            drawText(canvas, std::to_string(key / 12 - 1), Weight::Regular, 9, Align::kCenter, keyLeft(key) - 1, top + 6, white * 0.7f + 2, 12);
+            drawText(canvas, std::to_string(key / 12 - 1), Weight::Regular, 9, Align::kCenter,
+                keys.left(key) - 1, top + 6, keys.left(key + 1) - keys.left(key) + 2, 12);
         }
     }
     for (int key = firstKey_; key < endKey_; ++key) {
-        if (!isBlack(key))
+        if (!KeyboardLayout::isBlack(key))
             continue;
         const Theme& t = theme();
         const uint32_t colors[] = { t.blackKeyUnused, t.blackKey, t.blackKeyswitch, t.activeKeyswitch, t.pressedKey };
         canvas.setColor(colors[static_cast<int>(roleOf(key))]);
-        canvas.fill(keyLeft(key), top, white * 0.6f, height * 44.0f / 72.0f);
+        canvas.fill(keys.left(key), top, keys.width(key), height * kBlackKeyHeight);
     }
 }
 
 void Keyboard::paintRanges(Canvas& canvas)
 {
+    const KeyboardLayout keys = keyLayout();
+    // On pixels as the keys, so that all the rows look the same
+    const float height = keys.snap(kRowHeight);
+    const float pitch = height + keys.snap(kRowGap);
     const auto paintLine = [&](int low, int high, size_t row, uint32_t color) {
-        const float left = slotLeft(low) + 0.5f;
+        const float left = keys.slotLeft(low);
         canvas.setColor(color);
         // The first row is the closest to the keys
-        canvas.fill(left, kKeysTopWithRanges - static_cast<float>(row + 1) * kRowPitch - 1.0f, slotLeft(high + 1) - 0.5f - left, kRowHeight);
+        const float top = keys.snap(kRowsBottom) - height - static_cast<float>(row) * pitch;
+        canvas.fill(left, top, keys.slotLeft(high + 1) - keys.gap() - left, height);
     };
     const int highlighted = highlightedKey();
     for (const Range& range : ranges_) {
@@ -623,7 +603,7 @@ void Keyboard::press(Point point)
     if (key == pressed_ || key < 0)
         return;
     release();
-    const float height = (h() - keysTop()) * (isBlack(key) ? 44.0f / 72.0f : 1.0f);
+    const float height = (h() - keysTop()) * (KeyboardLayout::isBlack(key) ? kBlackKeyHeight : 1.0f);
     pressed_ = key;
     context_.host.note(key, std::clamp((point.y - keysTop()) / height, 0.05f, 1.0f)); // louder at the bottom
     redraw();
