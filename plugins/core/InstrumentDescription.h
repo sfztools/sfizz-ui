@@ -13,6 +13,8 @@
 #include <iosfwd>
 #include <vector>
 
+namespace sfizz2 {
+
 /**
  * @brief Keys on which samples play, with their root key.
  *
@@ -67,7 +69,6 @@ struct InstrumentDescription {
     std::vector<KeySpan> playedKeys; // by samples or not, only if it depends on the key switch
     std::vector<KeyLayers> keyLayers;
     std::array<float, sfz::config::numCCs> ccDefault {};
-    std::array<float, sfz::config::numCCs> ccValue {};
     /// Errors and warnings of the last load, without duplicates. Only the first ones.
     std::vector<std::string> problems;
     uint32_t numProblems {}; // all of them
@@ -75,7 +76,7 @@ struct InstrumentDescription {
 };
 
 /**
- * @brief Extract the information from the OSC messages of `getDescriptionBlob`
+ * @brief Extract the information from the OSC messages of `makeDescriptionBlob`
  *        and rearrange it in a structured form.
  */
 InstrumentDescription parseDescriptionBlob(absl::string_view blob);
@@ -91,3 +92,5 @@ bool isInstrumentControl(const InstrumentDescription& desc, int cc);
  * @brief Display the description in human-readable format.
  */
 std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc);
+
+} // namespace sfizz2

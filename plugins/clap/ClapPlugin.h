@@ -15,6 +15,8 @@
 #include <clap/helpers/plugin.hh>
 #include <atomic>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,7 +45,6 @@ private:
     // Plugin
     bool init() noexcept override;
     bool activate(double sampleRate, uint32_t minFrames, uint32_t maxFrames) noexcept override;
-    void deactivate() noexcept override;
     void reset() noexcept override;
     clap_process_status process(const clap_process* process) noexcept override;
     void onMainThread() noexcept override;
@@ -150,7 +151,9 @@ private:
     void beginCycle(bool offline);
     void handleEvent(int delay, const clap_event_header* event);
     void handleTransport(int delay, const clap_event_transport* transport);
+    void readInstrument();
     void instrumentChanged();
+    void tellLoadedPresets();
 
     const Format format_;
     const int numOutputs_; // stereo pairs
@@ -166,6 +169,12 @@ private:
     std::atomic<bool> setByHost_[kNumCCs] {};
     std::atomic<bool> offline_ { false };
 
+    // What the host knows of the instrument. The one of the core can be replaced by
+    // the worker at any time, but the parameters, the names and the pages which
+    // the host reads must not change before it is told. Main thread.
+    std::shared_ptr<const InstrumentDescription> instrument_;
+    FileStatus instrumentFile_;
+
     struct NoteName {
         int key;
         std::string name;
@@ -173,6 +182,14 @@ private:
     std::vector<NoteName> noteNames_; // main thread
 
     std::vector<clap_remote_controls_page> remotePages_; // main thread
+
+    struct PresetLoad {
+        std::string location;
+        std::optional<std::string> loadKey;
+        bool failed = false;
+    };
+    std::mutex presetsMutex_;
+    std::vector<PresetLoad> loadedPresets_; // by the worker, to tell the host
 
     std::vector<float> discardedOutputs_; // for the channels without a buffer
     std::unique_ptr<Core> core_;

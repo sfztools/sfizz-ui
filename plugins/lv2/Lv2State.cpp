@@ -144,7 +144,10 @@ LV2_State_Status Lv2Plugin::restore(LV2_State_Retrieve_Function retrieve, LV2_St
             state.controllers.emplace_back(cc, *static_cast<const float*>(value));
     }
 
-    core_->setState(state);
+    // Hosts can wait for this function to return, Ardour with its window: `run` has
+    // the worker load the files.
+    core_->beginState(state);
+    sessionToLoad_ = true;
     return status;
 }
 

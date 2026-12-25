@@ -6,8 +6,12 @@
 
 #pragma once
 #include "InstrumentDescription.h"
-#include <sfizz.hpp>
 #include <vector>
+namespace sfz {
+struct Instrument;
+}
+
+namespace sfizz2 {
 
 struct KeyMap {
     std::vector<KeySpan> spans;
@@ -21,4 +25,6 @@ struct KeyMap {
  * It only looks at those which play when a key is pressed. It reads all the
  * regions, and is not for the audio thread.
  */
-KeyMap getKeyMap(sfz::Sfizz& synth);
+KeyMap getKeyMap(const sfz::Instrument& instrument);
+
+} // namespace sfizz2

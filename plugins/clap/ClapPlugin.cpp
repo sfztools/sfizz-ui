@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #include "ClapPlugin.h"
+#include "../platform/Filesystem.h"
 #include "../platform/LocateFile.h"
 #include <clap/helpers/host-proxy.hh>
 #include <clap/helpers/host-proxy.hxx>
@@ -57,6 +58,7 @@ bool ClapPlugin::init() noexcept
     options.log = _host.canUseHostLog();
     try {
         core_ = std::make_unique<Core>(static_cast<Host&>(*this), options);
+        readInstrument();
         worker_ = std::make_unique<Worker>([this](const void* data, uint32_t size) {
             core_->work(data, size);
             if (core_->hasChanged())
@@ -75,11 +77,6 @@ bool ClapPlugin::activate(double sampleRate, uint32_t, uint32_t maxFrames) noexc
     discardedOutputs_.resize(static_cast<size_t>(2 * numOutputs_) * core_->maxBlockSize());
     core_->activate();
     return true;
-}
-
-void ClapPlugin::deactivate() noexcept
-{
-    core_->deactivate();
 }
 
 void ClapPlugin::reset() noexcept
@@ -301,12 +298,11 @@ bool ClapPlugin::notePortsInfo(uint32_t index, bool isInput, clap_note_port_info
 uint32_t ClapPlugin::noteNameCount() noexcept
 {
     noteNames_.clear();
-    const auto instrument = core_->description();
     for (unsigned key = 0; key < 128; ++key) {
-        const bool keyswitch = instrument->keyswitchUsed.test(key);
+        const bool keyswitch = instrument_->keyswitchUsed.test(key);
         if (!keyswitch && format_.keyswitchNamesOnly)
             continue;
-        const std::string& name = (keyswitch ? instrument->keyswitchLabel : instrument->keyLabel)[key];
+        const std::string& name = (keyswitch ? instrument_->keyswitchLabel : instrument_->keyLabel)[key];
         if (!name.empty())
             noteNames_.push_back({ static_cast<int>(key), name });
     }
@@ -343,7 +339,7 @@ std::string ClapPlugin::nameOf(const Parameter& parameter) const
     if (parameter.kind != Kind::Controller)
         return parameter.name;
     const std::string number = std::to_string(parameter.target);
-    const std::string label = core_->description()->ccLabel[static_cast<size_t>(parameter.target)];
+    const std::string label = instrument_->ccLabel[static_cast<size_t>(parameter.target)];
     return label.empty() ? "Controller " + number : label + " (CC " + number + ")";
 }
 
@@ -355,12 +351,10 @@ bool ClapPlugin::isHidden(const Parameter& parameter) const
     if (setByHost_[parameter.target].load(std::memory_order_relaxed))
         return false;
     // Nothing is known about the controllers of an instrument which is missing
-    const FileStatus file = core_->file(FileKind::Sfz);
-    if (file.failed || (file.path.empty() && !format_.hideControllersAtFirst))
+    if (instrumentFile_.failed || (instrumentFile_.path.empty() && !format_.hideControllersAtFirst))
         return false;
-    const auto instrument = core_->description();
     const auto cc = static_cast<size_t>(parameter.target);
-    return !instrument->ccUsed.test(cc) && !(cc < 128 && instrument->sustainOrSostenuto.test(cc));
+    return !instrument_->ccUsed.test(cc) && !(cc < 128 && instrument_->sustainOrSostenuto.test(cc));
 }
 
 double ClapPlugin::plainValue(const Parameter& parameter, double value) const
@@ -396,9 +390,8 @@ bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcep
     info->max_value = hostValue(parameter, parameter.max);
     double fallback = parameter.fallback;
     if (parameter.kind == Kind::Controller) {
-        const auto instrument = core_->description();
         const auto cc = static_cast<size_t>(parameter.target);
-        const float value = instrument->ccUsed.test(cc) ? instrument->ccDefault[cc] : unusedControllerDefault(parameter.target);
+        const float value = instrument_->ccUsed.test(cc) ? instrument_->ccDefault[cc] : unusedControllerDefault(parameter.target);
         fallback = std::clamp<double>(value, parameter.min, parameter.max);
     }
     info->default_value = hostValue(parameter, fallback);
@@ -498,15 +491,14 @@ void ClapPlugin::setParameter(int delay, const Parameter& parameter, double valu
 uint32_t ClapPlugin::remoteControlsPageCount() noexcept
 {
     constexpr size_t size = CLAP_REMOTE_CONTROLS_COUNT;
-    const auto instrument = core_->description();
     const auto controllerId = [&](int cc) {
-        const bool used = instrument->ccUsed.test(static_cast<size_t>(cc));
+        const bool used = instrument_->ccUsed.test(static_cast<size_t>(cc));
         return used ? kFirstControllerId + static_cast<clap_id>(cc) : CLAP_INVALID_ID;
     };
 
     std::vector<clap_id> ids;
     for (int cc = 0; cc < kNumCCs; ++cc) {
-        if (isInstrumentControl(*instrument, cc))
+        if (isInstrumentControl(*instrument_, cc))
             ids.push_back(controllerId(cc));
     }
 
@@ -557,7 +549,7 @@ bool ClapPlugin::remoteControlsPageGet(uint32_t index, clap_remote_controls_page
 // Called by the audio thread if the plugin is active, otherwise by the main one
 void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_events* out) noexcept
 {
-    beginCycle(offline_ || !isActive());
+    beginCycle(offline_);
     handleUiEvents(out);
     const uint32_t numEvents = in->size(in);
     for (uint32_t i = 0; i < numEvents; ++i)
@@ -567,8 +559,15 @@ void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_even
 
 // --- Session
 
+void ClapPlugin::readInstrument()
+{
+    instrument_ = core_->description();
+    instrumentFile_ = core_->file(FileKind::Sfz);
+}
+
 void ClapPlugin::instrumentChanged()
 {
+    readInstrument();
     if (_host.canUseParams())
         _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_INFO);
     if (_host.canUseNoteName())
@@ -584,6 +583,7 @@ void ClapPlugin::onMainThread() noexcept
         instrumentChanged();
     if (core_->takeStateChanged() && _host.canUseState())
         _host.stateMarkDirty();
+    tellLoadedPresets();
 }
 
 void ClapPlugin::storeValues(Session& session) const
@@ -609,11 +609,14 @@ bool ClapPlugin::stateSave(const clap_ostream* stream) noexcept
     session.state = core_->state(true);
     // The core leaves out the pedals, which should not be pressed when a session
     // opens. Except if this is what the host asked for.
+    // They are already there while the session which has them is loading.
     const auto instrument = core_->description();
+    std::vector<std::pair<int, float>>& controllers = session.state.controllers;
     for (unsigned cc = 0; cc < 128; ++cc) {
         const float value = core_->controllerValue(static_cast<int>(cc));
-        if (instrument->sustainOrSostenuto.test(cc) && setByParameter_[cc] && value != 0.0f)
-            session.state.controllers.emplace_back(static_cast<int>(cc), value);
+        if (instrument->sustainOrSostenuto.test(cc) && setByParameter_[cc] && value != 0.0f
+            && std::none_of(controllers.begin(), controllers.end(), [cc](const auto& saved) { return saved.first == static_cast<int>(cc); }))
+            controllers.emplace_back(static_cast<int>(cc), value);
     }
     storeValues(session);
 
@@ -677,11 +680,14 @@ bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
 
     for (std::string& file : session.state.files)
         locateFile(file);
-    worker_->wait(); // for what was asked before
-    core_->setState(session.state, &session);
-
-    core_->takeDescriptionChanged();
-    instrumentChanged();
+    // The files can take long: `onMainThread` tells the host once they are loaded
+    core_->beginState(session.state, &session);
+    worker_->post([this] {
+        core_->finishState();
+        _host.requestCallback();
+    });
+    if (_host.canUseParams())
+        _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES);
     return true;
 }
 
@@ -690,20 +696,42 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t kind, const char* location, con
     if (kind != CLAP_PRESET_DISCOVERY_LOCATION_FILE || !location)
         return false;
 
-    core_->setFile(FileKind::Sfz, location);
-    core_->takeDescriptionChanged();
-    instrumentChanged();
-    if (core_->takeStateChanged() && _host.canUseState())
-        _host.stateMarkDirty();
-
-    if (core_->file(FileKind::Sfz).failed) {
+    std::error_code error;
+    if (!fs::exists(utf8ToPath(location), error)) {
         if (_host.canUsePresetLoad())
-            _host.presetLoadOnError(kind, location, loadKey, 0, "Cannot load this instrument");
+            _host.presetLoadOnError(kind, location, loadKey, 0, "This file does not exist");
         return false;
     }
-    if (_host.canUsePresetLoad())
-        _host.presetLoadLoaded(kind, location, loadKey);
+
+    PresetLoad preset { location, loadKey ? std::optional<std::string>(loadKey) : std::nullopt };
+    worker_->post([this, preset = std::move(preset)]() mutable {
+        core_->setFile(FileKind::Sfz, preset.location);
+        preset.failed = core_->file(FileKind::Sfz).failed;
+        {
+            std::lock_guard<std::mutex> lock(presetsMutex_);
+            loadedPresets_.push_back(std::move(preset));
+        }
+        _host.requestCallback();
+    });
     return true;
+}
+
+void ClapPlugin::tellLoadedPresets()
+{
+    std::vector<PresetLoad> presets;
+    {
+        std::lock_guard<std::mutex> lock(presetsMutex_);
+        presets.swap(loadedPresets_);
+    }
+    if (!_host.canUsePresetLoad())
+        return;
+    for (const PresetLoad& preset : presets) {
+        const char* loadKey = preset.loadKey ? preset.loadKey->c_str() : nullptr;
+        if (preset.failed)
+            _host.presetLoadOnError(CLAP_PRESET_DISCOVERY_LOCATION_FILE, preset.location.c_str(), loadKey, 0, "Cannot load this instrument");
+        else
+            _host.presetLoadLoaded(CLAP_PRESET_DISCOVERY_LOCATION_FILE, preset.location.c_str(), loadKey);
+    }
 }
 
 } // namespace sfizz2

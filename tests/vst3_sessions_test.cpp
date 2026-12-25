@@ -21,6 +21,8 @@
 #include "pluginterfaces/vst/ivstnoteexpression.h"
 #include "pluginterfaces/vst/ivstunits.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -28,7 +30,14 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
+#if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#elif defined(_WIN32)
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 using namespace Steinberg;
 namespace fs = std::filesystem;
@@ -79,6 +88,62 @@ static std::string describeParameters(Vst::IEditController& controller, bool pla
     return out.str();
 }
 
+// Remembers what the plugin asks the host to read again
+class ComponentHandler : public Vst::IComponentHandler {
+public:
+    tresult PLUGIN_API beginEdit(Vst::ParamID) override { return kResultOk; }
+    tresult PLUGIN_API performEdit(Vst::ParamID, Vst::ParamValue) override { return kResultOk; }
+    tresult PLUGIN_API endEdit(Vst::ParamID) override { return kResultOk; }
+    tresult PLUGIN_API restartComponent(int32 flags) override
+    {
+        restarts |= flags;
+        return kResultOk;
+    }
+    tresult PLUGIN_API queryInterface(const TUID iid, void** object) override
+    {
+        QUERY_INTERFACE(iid, object, FUnknown::iid, Vst::IComponentHandler)
+        QUERY_INTERFACE(iid, object, Vst::IComponentHandler::iid, Vst::IComponentHandler)
+        *object = nullptr;
+        return kNoInterface;
+    }
+    uint32 PLUGIN_API addRef() override { return 1; } // on the stack
+    uint32 PLUGIN_API release() override { return 1; }
+
+    std::atomic<int32> restarts { 0 }; // clap-wrapper has its own main thread on Linux
+};
+
+constexpr int32 kFrames = 512;
+
+static bool activate(Vst::IComponent& component)
+{
+    FUnknownPtr<Vst::IAudioProcessor> processor(&component);
+    Vst::ProcessSetup setup { Vst::kRealtime, Vst::kSample32, kFrames, 48000.0 };
+    return processor && processor->setupProcessing(setup) == kResultOk && component.setActive(true) == kResultOk;
+}
+
+// The plugin loads the files of a session in the background, and tells the host
+// about the instrument from the event loop of the main thread, once it is active.
+static bool waitForInstrument(const ComponentHandler& handler)
+{
+    constexpr int32 expected = Vst::kParamTitlesChanged | Vst::kKeyswitchChanged;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while ((handler.restarts & expected) != expected) {
+        if (std::chrono::steady_clock::now() > end)
+            return false;
+#if defined(__APPLE__)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.005, false);
+#else
+#if defined(_WIN32)
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+            DispatchMessageW(&message);
+#endif
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+#endif
+    }
+    return true;
+}
+
 struct Result {
     bool loaded = false;
     std::string parameters;
@@ -118,6 +183,8 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
         controller = object;
     }
 
+    ComponentHandler handler;
+    controller->setComponentHandler(&handler);
     MemoryStream input(session.data(), TSize(session.size()));
     result.loaded = component->setState(&input) == kResultOk;
     input.seek(0, IBStream::kIBSeekSet, nullptr);
@@ -126,41 +193,22 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
     result.loaded = result.loaded && (controllerLoaded == kResultOk || (!separate && controllerLoaded == kNotImplemented));
 
     if (result.loaded) {
+        if (!separate && activate(*component)) { // sfizz 1 has loaded it already
+            waitForInstrument(handler);
+            component->setActive(false);
+        }
         result.parameters = describeParameters(*controller, separate); // clap-wrapper has no plain values
         MemoryStream output;
         if (component->getState(&output) == kResultOk)
             result.saved.assign(output.getData(), size_t(output.getSize()));
     }
 
+    controller->setComponentHandler(nullptr);
     if (separate)
         controller->terminate();
     component->terminate();
     return result;
 }
-
-// Remembers what the plugin asks the host to read again
-class ComponentHandler : public Vst::IComponentHandler {
-public:
-    tresult PLUGIN_API beginEdit(Vst::ParamID) override { return kResultOk; }
-    tresult PLUGIN_API performEdit(Vst::ParamID, Vst::ParamValue) override { return kResultOk; }
-    tresult PLUGIN_API endEdit(Vst::ParamID) override { return kResultOk; }
-    tresult PLUGIN_API restartComponent(int32 flags) override
-    {
-        restarts |= flags;
-        return kResultOk;
-    }
-    tresult PLUGIN_API queryInterface(const TUID iid, void** object) override
-    {
-        QUERY_INTERFACE(iid, object, FUnknown::iid, Vst::IComponentHandler)
-        QUERY_INTERFACE(iid, object, Vst::IComponentHandler::iid, Vst::IComponentHandler)
-        *object = nullptr;
-        return kNoInterface;
-    }
-    uint32 PLUGIN_API addRef() override { return 1; } // on the stack
-    uint32 PLUGIN_API release() override { return 1; }
-
-    int32 restarts = 0;
-};
 
 // Flags of the parameter of a controller, or -1. Its title ends with its number.
 static int32 controllerFlags(Vst::IEditController& controller, const std::string& cc)
@@ -191,7 +239,11 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
         return "cannot create the plugin";
     struct Terminate {
         Vst::IComponent& component;
-        ~Terminate() { component.terminate(); }
+        ~Terminate()
+        {
+            component.setActive(false);
+            component.terminate();
+        }
     } terminate { *component };
 
     FUnknownPtr<Vst::IEditController> controller(component);
@@ -208,7 +260,7 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
         handler.restarts = 0;
         MemoryStream input(const_cast<char*>(state.data()), TSize(state.size()));
         return component->setState(&input) == kResultOk
-            && (handler.restarts & Vst::kParamTitlesChanged) && (handler.restarts & Vst::kKeyswitchChanged);
+            && waitForInstrument(handler);
     };
 
     if (!isShown("20") || !isShown("22"))
@@ -223,6 +275,8 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
     std::string other = session;
     other.replace(position, name.size(), "strings.sfz");
 
+    if (!activate(*component))
+        return "cannot activate the plugin";
     if (!load(session))
         return "the host is not told about the instrument";
     // The session has a value for CC 300, which may be automated
@@ -254,6 +308,7 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
 static const char* checkMidi(const VST3::Hosting::PluginFactory& factory, const FUID& cid, std::string session)
 {
     Vst::HostApplication host;
+    ComponentHandler handler;
     TUID tuid;
     cid.toTUID(tuid);
     auto component = factory.createInstance<Vst::IComponent>(VST3::UID::fromTUID(tuid));
@@ -281,15 +336,16 @@ static const char* checkMidi(const VST3::Hosting::PluginFactory& factory, const 
         return "the session has no instrument";
     session.replace(position, name.size(), "program.sfz");
     MemoryStream input(session.data(), TSize(session.size()));
+    controller->setComponentHandler(&handler);
     if (component->setState(&input) != kResultOk)
         return "the session was rejected";
 
-    constexpr int32 kFrames = 512;
-    Vst::ProcessSetup setup { Vst::kRealtime, Vst::kSample32, kFrames, 48000.0 };
     component->activateBus(Vst::kEvent, Vst::kInput, 0, true);
     component->activateBus(Vst::kAudio, Vst::kOutput, 0, true);
-    if (processor->setupProcessing(setup) != kResultOk || component->setActive(true) != kResultOk)
+    if (!activate(*component))
         return "cannot activate the plugin";
+    if (!waitForInstrument(handler))
+        return "the host is not told about the instrument";
     processor->setProcessing(true);
 
     Vst::HostProcessData data;

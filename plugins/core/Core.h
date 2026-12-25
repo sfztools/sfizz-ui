@@ -20,6 +20,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,10 +33,10 @@ namespace sfizz2 {
  * Functions are grouped by the threads which may call them. Those of the audio
  * thread are in Core.cpp, and those which load files in CoreLoading.cpp.
  *
- * The synth is used by the audio thread, and by other threads which load files
- * or change settings. `synthMutex_` protects it. The audio thread never waits
- * for it, except offline: while another thread has it, the output is silent, and
- * the events which must not be lost are deferred to the next cycle which gets it.
+ * The audio thread plays while another one loads a file, or changes the polyphony
+ * or the preload size: the synth takes the result at its next call. Everything
+ * else, such as the events which restore a session, is only sent to the synth by
+ * the audio thread.
  *
  * What needs memory, files or time is not done by the audio thread. At the end
  * of a cycle, it sends this work to the host, which gives it back to `work` in
@@ -59,11 +60,10 @@ public:
     // --- Host thread, not during a cycle
 
     void activate();
-    void deactivate();
 
     // --- Audio thread
 
-    /// Cut the sound. Not during a cycle.
+    /// Cut the sound at the start of the next cycle. Not during a cycle.
     void reset();
 
     /**
@@ -81,8 +81,8 @@ public:
      * Then alternate between sending the events of a block, with their delay in
      * this block, and rendering it. Blocks are limited to `maxBlockSize()`.
      *
-     * If `wait` is set, wait for the synth instead of rendering silence while a
-     * file is loading. This is for offline rendering.
+     * If `wait` is set, wait for the files which are loading. This is for
+     * offline rendering.
      */
     void beginCycle(bool wait = false);
     void noteOn(int delay, int key, float velocity); // normalized velocities
@@ -182,6 +182,8 @@ public:
     static constexpr uint32_t kFirstHostWork = 0x100;
     void work(const void* data, uint32_t size);
 
+    // Not while the audio thread runs. They don't wait for the files which are
+    // loading.
     void setSampleRate(double sampleRate);
     void setMaxBlockSize(uint32_t maxBlockSize);
 
@@ -196,10 +198,18 @@ public:
     State state(bool unusedControllers = false) const;
     /**
      * @brief Restore what a session saved
-     * @param settings What the session has besides, if any. Set at the same time
-     *        because some controls would load the instrument again.
+     * @param settings What the session has besides, if any
      */
     void setState(const State& state, const Settings* settings = nullptr);
+    /**
+     * @brief The same in two parts: `beginState` returns at once, and
+     *        `finishState` loads the files, from another thread.
+     *
+     * In between, `state` and the values of the controllers are already those
+     * of the session, and the notes are not played.
+     */
+    void beginState(const State& state, const Settings* settings = nullptr);
+    void finishState();
 
     std::array<FileStatus, kNumFiles> files() const;
     FileStatus file(FileKind kind) const;
@@ -212,6 +222,8 @@ private:
         return flag.load(std::memory_order_relaxed) && flag.exchange(false, std::memory_order_acq_rel);
     }
 
+    static bool isWorkerControl(Control control);
+
     /// What the audio thread sends to `work`
     struct WorkHeader {
         enum Type : uint32_t {
@@ -221,6 +233,7 @@ private:
             NumTypes,
         } type;
         uint32_t target; // the file or the control
+        uint32_t session; // for a file: the request is dropped if a session is opened after it
     };
     /// Only the used part of the path is sent: some hosts have small ring
     /// buffers, such as 4096 bytes in jalv.
@@ -231,28 +244,16 @@ private:
         uint32_t size() const { return static_cast<uint32_t>(sizeof(header) + std::strlen(path) + 1); }
     };
 
-    struct DeferredEvent {
-        enum { Midi,
-            Controller,
-            PolyAftertouch,
-            ChannelAftertouch,
-            PitchBend } type;
-        uint8_t data[3];
-        uint8_t size;
-        int number; // the controller or the key
-        float value;
-    };
-
-    // Audio thread. Those which end with "Locked" need the synth.
-    void midiLocked(int delay, const uint8_t* data, uint32_t size);
-    void transportLocked(int delay, uint32_t parts);
+    // Audio thread
+    bool playsNotes() const { return !loadingSession_ && control(Control::Enabled) != 0.0f; }
+    void sendTransport(int delay, uint32_t parts);
+    void sendSession();
+    void restoreKeyswitch(int key);
     void setKeyDown(int key, bool down);
-    void applyControlsLocked();
-    void bypassLocked(float* const* outputs, uint32_t frames);
+    void applyControls();
+    void bypass(float* const* outputs, uint32_t frames);
     void measureLevels(float* const* outputs, uint32_t frames);
     void clearPeaks();
-    void defer(const DeferredEvent& event);
-    void sendDeferredLocked();
     void schedulePendingWork(uint32_t frames);
 
     // Non real-time threads
@@ -260,13 +261,12 @@ private:
     void pumpSynthLog();
     void setSynthControl(Control control, float value);
     void applyWorkerControl(Control control);
-    void setControlLocked(Control control, float value);
-    void applyMappingControls();
-    bool loadContents(FileKind kind, const char* path, bool sameFile);
-    void loadFile(FileKind kind, const std::string& path);
+    bool loadInstrument(const char* path);
+    bool loadContents(FileKind kind, const char* path, bool sameFile, bool keepControllers);
+    void loadFile(FileKind kind, const std::string& path, bool ofSession = false);
     void instrumentLoaded(bool ok, bool sameFile);
-    void restoreKeyswitch(int key);
     void reloadModifiedFiles();
+    bool stateWhileLoading(State& state) const;
     std::string path(FileKind kind) const;
 
     static void receive(void* data, int delay, const char* path, const char* sig, const sfizz_arg_t* args);
@@ -275,17 +275,15 @@ private:
     const Options options_;
     const int channels_;
     std::atomic<float> sampleRate_;
-    std::atomic<uint32_t> maxBlockSize_;
+    std::atomic<uint32_t> maxBlockSize_ { 0 };
 
     sfizz_synth_t* synth_ = nullptr;
     sfizz_client_t* client_ = nullptr;
-    SpinMutex synthMutex_;
 
-    LoadLog loadLog_; // of the instrument. Protected by `synthMutex_`.
-
-    // Serializes the threads which load files, and the checks for modified
-    // files. Taken before `synthMutex_`.
+    // Held by the threads which load files or change the synth, one at a time.
+    // The audio thread only waits for it offline.
     std::mutex loadMutex_;
+    LoadLog loadLog_; // of the instrument. Protected by `loadMutex_`.
 
     struct File {
         char path[kMaxPathSize] {}; // protected by `pathsMutex_`
@@ -295,22 +293,31 @@ private:
     File files_[kNumFiles];
     mutable SpinMutex pathsMutex_; // held briefly
 
-    // Tuning controls, which don't apply while a KBM file sets the mapping.
-    // Protected by `synthMutex_`.
-    float tuningFrequency_;
-    float scalaRootKey_;
-    bool kbmLoaded_ = false;
+    std::atomic<bool> kbmLoaded_ { false }; // it replaces the tuning controls
 
-    // Read by the host without waiting for the synth
+    // Read by the host without waiting for the files. All of them are protected by
+    // `descriptionMutex_`.
     mutable std::mutex descriptionMutex_;
     std::shared_ptr<const InstrumentDescription> description_;
     std::string descriptionBlob_;
     uint32_t descriptionSerial_ = 0;
     // Those of a session whose instrument could not be loaded, to save them again
     std::vector<std::pair<int, float>> missingControllers_;
+    std::optional<State> loadingState_; // from `beginState` to the end of `finishState`
 
     ControllerValues controllers_;
     std::atomic<int> lastKeyswitch_ { -1 };
+
+    // For the audio thread, at the start of its next cycle
+    std::atomic<bool> soundOff_ { false };
+    std::atomic<bool> sessionLoading_ { false };
+    std::atomic<bool> sessionLoaded_ { false };
+    // Or NaN if the session has none. Those received while it loads replace them.
+    std::atomic<float> sessionAftertouch_ { 0.0f };
+    std::atomic<float> sessionPitchBend_ { 0.0f };
+    std::atomic<int> keyswitchToRestore_ { -1 }; // or -1
+
+    std::atomic<uint32_t> sessionSerial_ { 0 }; // increases when a session is opened
     std::atomic<uint64_t> keysDown_[2] {};
     Counts counts_;
     std::atomic<uint32_t> loadSerial_ { 0 };
@@ -321,18 +328,17 @@ private:
 
     // --- Audio thread
 
-    bool synthAvailable_ = false; // the cycle holds `synthMutex_`
-    std::atomic<float> wanted_[kNumControls]; // also set by sessions
+    bool loadingSession_ = false; // during this cycle
+    // The audio thread applies those which differ at each cycle. The sessions
+    // also set both, from another thread.
+    std::atomic<float> wanted_[kNumControls];
     std::atomic<float> applied_[kNumControls]; // to the synth, or sent to the worker
     std::unique_ptr<FileRequest[]> pendingLoads_;
     bool pendingLoad_[kNumFiles] {};
-    std::vector<DeferredEvent> deferredEvents_;
     Transport transport_;
-    uint32_t deferredTransport_ = 0;
     uint32_t framesSinceFilesCheck_ = 0;
     int activeVoices_ = 0;
     bool uiActive_ = false;
-    bool resetPending_ = false;
     RMSFollower rms_;
     std::atomic<float> peaks_[kMaxChannels] {};
 

@@ -11,7 +11,9 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <functional>
+#include <mutex>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -19,7 +21,8 @@
 namespace sfizz2 {
 
 /**
- * @brief Thread which handles the messages of the audio thread, in order
+ * @brief Thread which handles the messages of the audio thread, in order, and
+ *        what the main thread does not want to wait for
  */
 class Worker {
 public:
@@ -56,10 +59,22 @@ public:
         return true;
     }
 
-    /// Wait until all the messages are handled
+    /// Run a function, before the messages which are not handled yet. Not for the
+    /// audio thread, unlike `send`.
+    void post(std::function<void()> task)
+    {
+        ++numTasks_; // first, so that `wait` can't miss it
+        {
+            std::lock_guard<std::mutex> lock(tasksMutex_);
+            tasks_.push_back(std::move(task));
+        }
+        semaphore_.post();
+    }
+
+    /// Wait until all the messages are handled, and all the functions called
     void wait() const
     {
-        while (read_.load(std::memory_order_acquire) != write_.load(std::memory_order_acquire))
+        while (numTasks_ > 0 || read_.load(std::memory_order_acquire) != write_.load(std::memory_order_acquire))
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
 
@@ -73,6 +88,8 @@ private:
             semaphore_.wait();
             if (quit_)
                 return;
+            if (runTask())
+                continue;
             // The position only moves once the message is handled, see `wait`
             const size_t read = read_.load(std::memory_order_relaxed);
             uint32_t size;
@@ -82,6 +99,21 @@ private:
             handler_(message.data(), size);
             read_.store(read + sizeof(size) + size, std::memory_order_release);
         }
+    }
+
+    bool runTask()
+    {
+        std::function<void()> task;
+        {
+            std::lock_guard<std::mutex> lock(tasksMutex_);
+            if (tasks_.empty())
+                return false;
+            task = std::move(tasks_.front());
+            tasks_.pop_front();
+        }
+        task();
+        --numTasks_;
+        return true;
     }
 
     void copyIn(size_t position, const void* data, size_t size)
@@ -103,6 +135,9 @@ private:
     std::vector<char> buffer_;
     std::atomic<size_t> write_ { 0 };
     std::atomic<size_t> read_ { 0 };
+    std::mutex tasksMutex_;
+    std::deque<std::function<void()>> tasks_;
+    std::atomic<int> numTasks_ { 0 }; // with the one which runs
     std::atomic<bool> quit_ { false };
     RTSemaphore semaphore_;
     std::thread thread_; // the last one, since it uses the others
