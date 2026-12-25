@@ -182,8 +182,8 @@ public:
     static constexpr uint32_t kFirstHostWork = 0x100;
     void work(const void* data, uint32_t size);
 
-    // Not while the audio thread runs. If they have something to change, they
-    // wait for the files which are loading.
+    // Not while the audio thread runs. They don't wait for the files which are
+    // loading.
     void setSampleRate(double sampleRate);
     void setMaxBlockSize(uint32_t maxBlockSize);
 

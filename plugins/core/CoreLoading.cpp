@@ -319,7 +319,6 @@ void Core::setSampleRate(double sampleRate)
     const float rate = static_cast<float>(sampleRate);
     if (rate == sampleRate_)
         return;
-    std::lock_guard<std::mutex> loadLock(loadMutex_);
     sampleRate_ = rate;
     sfizz_set_sample_rate(synth_, rate);
     rms_.init(rate);
@@ -331,7 +330,6 @@ void Core::setMaxBlockSize(uint32_t maxBlockSize)
     maxBlockSize = std::min<uint32_t>(maxBlockSize, sfz::config::maxBlockSize);
     if (maxBlockSize <= maxBlockSize_)
         return;
-    std::lock_guard<std::mutex> loadLock(loadMutex_);
     maxBlockSize_ = maxBlockSize;
     sfizz_set_samples_per_block(synth_, static_cast<int>(maxBlockSize));
 }
