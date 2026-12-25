@@ -151,6 +151,7 @@ private:
     void beginCycle(bool offline);
     void handleEvent(int delay, const clap_event_header* event);
     void handleTransport(int delay, const clap_event_transport* transport);
+    void readInstrument();
     void instrumentChanged();
     void tellLoadedPresets();
 
@@ -167,6 +168,12 @@ private:
     // They may be automated, so they stay shown.
     std::atomic<bool> setByHost_[kNumCCs] {};
     std::atomic<bool> offline_ { false };
+
+    // What the host knows of the instrument. The one of the core can be replaced by
+    // the worker at any time, but the parameters, the names and the pages which
+    // the host reads must not change before it is told. Main thread.
+    std::shared_ptr<const InstrumentDescription> instrument_;
+    FileStatus instrumentFile_;
 
     struct NoteName {
         int key;

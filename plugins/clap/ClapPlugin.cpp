@@ -58,6 +58,7 @@ bool ClapPlugin::init() noexcept
     options.log = _host.canUseHostLog();
     try {
         core_ = std::make_unique<Core>(static_cast<Host&>(*this), options);
+        readInstrument();
         worker_ = std::make_unique<Worker>([this](const void* data, uint32_t size) {
             core_->work(data, size);
             if (core_->hasChanged())
@@ -297,12 +298,11 @@ bool ClapPlugin::notePortsInfo(uint32_t index, bool isInput, clap_note_port_info
 uint32_t ClapPlugin::noteNameCount() noexcept
 {
     noteNames_.clear();
-    const auto instrument = core_->description();
     for (unsigned key = 0; key < 128; ++key) {
-        const bool keyswitch = instrument->keyswitchUsed.test(key);
+        const bool keyswitch = instrument_->keyswitchUsed.test(key);
         if (!keyswitch && format_.keyswitchNamesOnly)
             continue;
-        const std::string& name = (keyswitch ? instrument->keyswitchLabel : instrument->keyLabel)[key];
+        const std::string& name = (keyswitch ? instrument_->keyswitchLabel : instrument_->keyLabel)[key];
         if (!name.empty())
             noteNames_.push_back({ static_cast<int>(key), name });
     }
@@ -339,7 +339,7 @@ std::string ClapPlugin::nameOf(const Parameter& parameter) const
     if (parameter.kind != Kind::Controller)
         return parameter.name;
     const std::string number = std::to_string(parameter.target);
-    const std::string label = core_->description()->ccLabel[static_cast<size_t>(parameter.target)];
+    const std::string label = instrument_->ccLabel[static_cast<size_t>(parameter.target)];
     return label.empty() ? "Controller " + number : label + " (CC " + number + ")";
 }
 
@@ -351,12 +351,10 @@ bool ClapPlugin::isHidden(const Parameter& parameter) const
     if (setByHost_[parameter.target].load(std::memory_order_relaxed))
         return false;
     // Nothing is known about the controllers of an instrument which is missing
-    const FileStatus file = core_->file(FileKind::Sfz);
-    if (file.failed || (file.path.empty() && !format_.hideControllersAtFirst))
+    if (instrumentFile_.failed || (instrumentFile_.path.empty() && !format_.hideControllersAtFirst))
         return false;
-    const auto instrument = core_->description();
     const auto cc = static_cast<size_t>(parameter.target);
-    return !instrument->ccUsed.test(cc) && !(cc < 128 && instrument->sustainOrSostenuto.test(cc));
+    return !instrument_->ccUsed.test(cc) && !(cc < 128 && instrument_->sustainOrSostenuto.test(cc));
 }
 
 double ClapPlugin::plainValue(const Parameter& parameter, double value) const
@@ -392,9 +390,8 @@ bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcep
     info->max_value = hostValue(parameter, parameter.max);
     double fallback = parameter.fallback;
     if (parameter.kind == Kind::Controller) {
-        const auto instrument = core_->description();
         const auto cc = static_cast<size_t>(parameter.target);
-        const float value = instrument->ccUsed.test(cc) ? instrument->ccDefault[cc] : unusedControllerDefault(parameter.target);
+        const float value = instrument_->ccUsed.test(cc) ? instrument_->ccDefault[cc] : unusedControllerDefault(parameter.target);
         fallback = std::clamp<double>(value, parameter.min, parameter.max);
     }
     info->default_value = hostValue(parameter, fallback);
@@ -494,15 +491,14 @@ void ClapPlugin::setParameter(int delay, const Parameter& parameter, double valu
 uint32_t ClapPlugin::remoteControlsPageCount() noexcept
 {
     constexpr size_t size = CLAP_REMOTE_CONTROLS_COUNT;
-    const auto instrument = core_->description();
     const auto controllerId = [&](int cc) {
-        const bool used = instrument->ccUsed.test(static_cast<size_t>(cc));
+        const bool used = instrument_->ccUsed.test(static_cast<size_t>(cc));
         return used ? kFirstControllerId + static_cast<clap_id>(cc) : CLAP_INVALID_ID;
     };
 
     std::vector<clap_id> ids;
     for (int cc = 0; cc < kNumCCs; ++cc) {
-        if (isInstrumentControl(*instrument, cc))
+        if (isInstrumentControl(*instrument_, cc))
             ids.push_back(controllerId(cc));
     }
 
@@ -563,8 +559,15 @@ void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_even
 
 // --- Session
 
+void ClapPlugin::readInstrument()
+{
+    instrument_ = core_->description();
+    instrumentFile_ = core_->file(FileKind::Sfz);
+}
+
 void ClapPlugin::instrumentChanged()
 {
+    readInstrument();
     if (_host.canUseParams())
         _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_INFO);
     if (_host.canUseNoteName())

@@ -99,9 +99,9 @@ public:
         plugin->destroy(plugin);
     }
 
-    void activate(uint32_t maxFrames = 8192)
+    void activate(uint32_t maxFrames = 8192, double sampleRate = 48000.0)
     {
-        plugin->activate(plugin, 48000.0, 1, maxFrames);
+        plugin->activate(plugin, sampleRate, 1, maxFrames);
         plugin->start_processing(plugin);
         active_ = true;
     }
@@ -592,6 +592,31 @@ bool testOtherSession()
     return true;
 }
 
+bool testNamesChangeWhenTold()
+{
+    const std::string sfz = writeFile("told.sfz", "<control> label_cc20=Vibrato set_cc20=127 label_key60=Bell\n<region> sample=*sine volume_oncc20=-6\n");
+    Host host(sfizz2::kClapFormat, kStereo);
+    clap_param_info before;
+    CHECK(host.info(kCC0 + 20, before));
+
+    // The instrument is loaded, but the host was not told to read them again
+    host.callbackRequested = false;
+    CHECK(host.beginLoad(sfz));
+    for (int i = 0; i < 2000 && !host.callbackRequested; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    CHECK(host.callbackRequested);
+    clap_param_info info;
+    CHECK(host.info(kCC0 + 20, info));
+    CHECK(!std::strcmp(info.name, before.name) && info.default_value == before.default_value && info.flags == before.flags);
+    CHECK(host.noteName->count(host.plugin) == 0);
+
+    CHECK(host.waitForCallback());
+    CHECK(host.info(kCC0 + 20, info));
+    CHECK(!std::strcmp(info.name, "Vibrato (CC 20)") && info.default_value == 1.0);
+    CHECK(host.noteName->count(host.plugin) == 1);
+    return true;
+}
+
 #ifndef _WIN32
 bool testLoadInBackground()
 {
@@ -611,6 +636,11 @@ bool testLoadInBackground()
     fs::remove(utf8ToPath(part));
     CHECK(mkfifo(part.c_str(), 0600) == 0);
     CHECK(host.beginRestore(saved));
+
+    // This doesn't wait for the file either, or the test would stop here
+    host.plugin->stop_processing(host.plugin);
+    host.plugin->deactivate(host.plugin);
+    host.activate(16384, 44100.0);
 
     // The host already gets the session, but nothing plays
     CHECK(host.value(kCC0 + 20) == 0.5);
@@ -964,11 +994,10 @@ bool testHiddenParameters()
         clap_param_info info;
         CHECK(!shown(host, kCC0 + 11));
         CHECK(host.info(kCC0 + 11, info) && info.default_value == 1.0 && host.value(kCC0 + 11) == 1.0);
-        const int loads = host.loads;
+        host.callbackRequested = false;
         host.param(0, kLegacyLevels, 1.0);
         host.process();
-        for (int i = 0; i < 500 && host.loads == loads; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(host.waitForCallback());
         CHECK(shown(host, kCC0 + 11));
         CHECK(host.info(kCC0 + 11, info) && info.default_value == 1.0 && host.value(kCC0 + 11) == 1.0);
 
@@ -1161,6 +1190,7 @@ int main()
         { "load in the background", testLoadInBackground },
 #endif
         { "missing file", testMissingFile },
+        { "names change when the host is told", testNamesChangeWhenTold },
         { "parameters without processing", testFlushWithoutProcessing },
         { "offline rendering", testOffline },
         { "VST3 format", testVst3Format },
