@@ -34,9 +34,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   with the previous instrument until they end, and the new one starts with its own
   controller values. Changing the tuning, the polyphony or the preload size no longer
   cuts it either.
-- The host and the window no longer freeze while a session or a preset loads, except
-  with LV2, where it depends on the host. The notes are not played until the session
-  is loaded.
+- The host and the window no longer freeze while a session or a preset loads. The
+  notes are not played until the session is loaded.
 - Development versions show their commit, such as `2.0.0-dev-1a2b3c4`.
 - Avoid duplicated LV2 State Extension path mapping features (#124 by @rncbc).
 - The LV2 plugin is under the BSD 2-Clause license, as its source files and the

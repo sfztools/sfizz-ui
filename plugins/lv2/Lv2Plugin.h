@@ -88,6 +88,7 @@ private:
     };
     /// Also applies the values of the control ports
     Buffers readPorts();
+    void loadSession(bool offline);
     void renderCycle(const Buffers& buffers, uint32_t frames);
     void writeStatusPorts();
 
@@ -126,6 +127,8 @@ private:
 
     std::vector<void*> ports_;
     std::vector<float> unconnected_; // output of the channels which are not connected
+
+    std::atomic<bool> sessionToLoad_ { false }; // from `restore` to the next `run`
 
     // Audio thread
     bool sendDescription_ = false;

@@ -8,6 +8,10 @@
 
 #include "Lv2TestHost.h"
 
+#include <sys/stat.h>
+
+#include <fstream>
+
 using namespace lv2test;
 
 namespace {
@@ -203,6 +207,7 @@ int test_state_roundtrip(const Library& lib, const TempDir& dir)
     CHECK(store.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
     CHECK(store.absolute_calls == 1);
     CHECK(store.free_calls == 2);
+    host.run(128); // which has the files loaded
 
     host.note_on(0, 64);
     host.run(128);
@@ -289,6 +294,58 @@ int test_failed_load_keeps_requested_path(const Library& lib, const TempDir& dir
     return 0;
 }
 
+int test_restore_in_worker(const Library& lib, const TempDir& dir)
+{
+    // The synth reads this file until the test writes it
+    const std::string part = dir.write("slow-part.sfz", "");
+    const std::string sfz = dir.write("slow.sfz", "<region> sample=*sine\n#include \"slow-part.sfz\"\n");
+
+    for (const bool offline : { false, true }) {
+        std::filesystem::remove(part);
+        CHECK(mkfifo(part.c_str(), 0600) == 0);
+
+        InstanceConfig config;
+        config.threaded_worker = true;
+        Instance host(config);
+        CHECK(host.init(lib));
+        StateStore session;
+        session.set_path(host.urid(SFIZZ2__sfzFile), host.urid(LV2_ATOM__Path), sfz);
+        const float cc = 0.25f;
+        session.set(host.urid(SFIZZ2_URI "#cc020"), host.urid(LV2_ATOM__Float), &cc, sizeof(cc));
+        CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+
+        // The host can already save it again
+        StateStore resaved;
+        CHECK(resaved.save(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+        std::string saved;
+        CHECK(resaved.get_path(host.urid(SFIZZ2__sfzFile), &saved) && saved == sfz);
+        CHECK(resaved.get(host.urid(SFIZZ2_URI "#cc020")) != nullptr);
+
+        const auto finish = [&part] { std::ofstream(part) << "\n"; };
+        if (offline) {
+            // An export waits for the instrument, and has its first note
+            host.control(PORT_FREEWHEELING) = 1.0f;
+            std::thread writer(finish);
+            host.note_on(0, 60);
+            host.run(128);
+            writer.join();
+        } else {
+            host.note_on(0, 60);
+            host.run(128);
+            CHECK(host.worker.wait_busy());
+            host.run(128);
+            CHECK(host.rms(128) == 0.0);
+            CHECK(host.worker.busy());
+            finish();
+            CHECK(host.worker.wait_idle());
+            host.note_on(0, 60);
+            host.run(128);
+        }
+        CHECK(host.rms(128) > 0.05);
+    }
+    return 0;
+}
+
 int test_restore_missing_file(const Library& lib, const TempDir& dir)
 {
     // A session whose instrument is not available on this machine is restored, then saved
@@ -303,6 +360,7 @@ int test_restore_missing_file(const Library& lib, const TempDir& dir)
     session.set(host.urid(SFIZZ2_URI "#cc020"), host.urid(LV2_ATOM__Float), &cc, sizeof(cc));
     CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
 
+    host.run(128); // which has the files loaded
     host.run(128);
     CHECK(host.reported(SFIZZ2__sfzFile, missing));
 
@@ -372,6 +430,7 @@ int test_restore_moved_file(const Library& lib, const TempDir& dir)
         StateStore session;
         session.set_path(host.urid(SFIZZ2__sfzFile), host.urid(LV2_ATOM__Path), file.saved);
         CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+        host.run(128); // which has the files loaded
 
         host.note_on(0, 64);
         host.run(128);
@@ -594,6 +653,7 @@ int test_kbm(const Library& lib, const TempDir& dir)
         Instance restored;
         CHECK(restored.init(lib));
         CHECK(store.restore(restored.state_iface, restored.handle()) == LV2_STATE_SUCCESS);
+        restored.run(128); // which has the files loaded
         restored.run(128);
         CHECK(restored.reported(SFIZZ2__kbmFile, kbm));
         CHECK(near(restored.measure_frequency(69, 128), 432.0));
@@ -726,6 +786,7 @@ int test_scala_and_kbm(const Library& lib, const TempDir& dir)
     Instance host;
     CHECK(host.init(lib));
     CHECK(store.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+    host.run(128); // which has the files loaded
     CHECK(near(host.measure_frequency(69, 128), 432.0));
     CHECK(near(host.measure_frequency(81, 128), 432.0 * std::pow(2.0, 1.5), 1.0));
     return 0;
@@ -1586,6 +1647,7 @@ int test_sfizz1_state(const Library& lib, const TempDir& dir)
         session.set_path(host.urid(SFIZZ1__scalaFile), path, sfizz1 ? "/old/sfizz.lv2/Contents/Resources/DefaultScale.scl" : "C:\\old\\sfizz.lv2\\Contents\\Resources\\DefaultScale.scl");
         session.set(host.urid(SFIZZ1_URI "#cc200"), host.urid(LV2_ATOM__Float), &cc, sizeof(cc));
         CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+        host.run(128); // which has the files loaded
         host.note_on(0, 60);
         host.run(128);
         CHECK(host.rms(128) > 0.05);
@@ -1634,6 +1696,7 @@ int main(int argc, char** argv)
         // Before any other missing file, since the list of the folders is kept for 10 seconds
         { "restore of a file which has moved", &test_restore_moved_file },
 #endif
+        { "restore in the worker", &test_restore_in_worker },
         { "restore of a missing file", &test_restore_missing_file },
         { "small output buffer", &test_small_output_buffer },
         { "load while playing", &test_load_while_playing },

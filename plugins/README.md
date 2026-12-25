@@ -50,7 +50,7 @@ messages through the host (see `lv2/Lv2Ids.h`).
   marked CT for the thread which holds `Core::loadMutex_`. The two can run at the same
   time, except for the sample rate and the block size.
 - The main thread of a host must not wait for files: `ClapPlugin` opens sessions and
-  presets in its `Worker`. LV2 hosts choose the thread themselves.
+  presets in its `Worker`, and `Lv2Plugin` in the worker of the host.
 - Never change the parameter IDs, the LV2 port order, the plugin IDs, or how an
   existing version of a session is read. `tests/README.md` tells how this is checked.
 - The core and the LV2 plugin stay in C++17, for the toolchain of MOD devices. The
