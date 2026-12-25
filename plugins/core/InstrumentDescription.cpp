@@ -14,6 +14,8 @@
 #include <cstring>
 #include <cstdint>
 
+namespace sfizz2 {
+
 /**
  * Simple matcher for message handling in O(N)
  * @param[in] pattern  Pattern to match, where '&' characters match positive integer numbers
@@ -231,3 +233,5 @@ std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc)
 
     return os;
 }
+
+} // namespace sfizz2

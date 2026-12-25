@@ -7,9 +7,9 @@
 #pragma once
 #include <string>
 
-struct InstrumentDescription;
-
 namespace sfizz2 {
+
+struct InstrumentDescription;
 
 /**
  * @brief The names of the keys and controllers of an instrument, as a MIDI Name

@@ -11,6 +11,8 @@ namespace sfz {
 struct Instrument;
 }
 
+namespace sfizz2 {
+
 struct KeyMap {
     std::vector<KeySpan> spans;
     std::vector<KeySpan> played;
@@ -24,3 +26,5 @@ struct KeyMap {
  * regions, and is not for the audio thread.
  */
 KeyMap getKeyMap(const sfz::Instrument& instrument);
+
+} // namespace sfizz2

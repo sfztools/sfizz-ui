@@ -63,7 +63,7 @@ public:
     /// audio thread, unlike `send`.
     void post(std::function<void()> task)
     {
-        ++numTasks_;
+        ++numTasks_; // first, so that `wait` can't miss it
         {
             std::lock_guard<std::mutex> lock(tasksMutex_);
             tasks_.push_back(std::move(task));

@@ -13,6 +13,8 @@
 #include <iosfwd>
 #include <vector>
 
+namespace sfizz2 {
+
 /**
  * @brief Keys on which samples play, with their root key.
  *
@@ -90,3 +92,5 @@ bool isInstrumentControl(const InstrumentDescription& desc, int cc);
  * @brief Display the description in human-readable format.
  */
 std::ostream& operator<<(std::ostream& os, const InstrumentDescription& desc);
+
+} // namespace sfizz2

@@ -10,13 +10,14 @@
 namespace sfz {
 struct Instrument;
 }
+
 namespace sfizz2 {
+
 class LoadLog;
-}
 
 /// Read what the plugins and their UI show of an instrument, with the problems
 /// met while loading it
-InstrumentDescription describeInstrument(const sfz::Instrument& instrument, const sfizz2::LoadLog& loadLog);
+InstrumentDescription describeInstrument(const sfz::Instrument& instrument, const LoadLog& loadLog);
 
 /**
  * @brief Write a description as a concatenation of OSC messages.
@@ -25,3 +26,5 @@ InstrumentDescription describeInstrument(const sfz::Instrument& instrument, cons
  * `parseDescriptionBlob`.
  */
 std::string makeDescriptionBlob(const InstrumentDescription& desc);
+
+} // namespace sfizz2

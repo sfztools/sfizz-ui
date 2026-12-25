@@ -191,11 +191,12 @@ bool Core::loadContents(FileKind kind, const char* path, bool sameFile, bool kee
                          : sfizz_load_scala_file(synth_, path);
     case FileKind::Kbm:
         // The mapping follows the tuning controls unless there is a valid file:
-        // the audio thread then sets them again, which removes the file.
+        // the audio thread then sets them again, which removes the file. It must
+        // not do it as soon as the file is loaded, so this is set before.
         kbmLoaded_ = !isDefault;
         if (!isDefault)
             kbmLoaded_ = sfizz_load_kbm_file(synth_, path);
-        if (!kbmLoaded_) {
+        if (!kbmLoaded_) { // NaN differs from any value of the controls
             applied_[enumIndex(Control::ScalaRootKey)] = std::numeric_limits<float>::quiet_NaN();
             applied_[enumIndex(Control::TuningFrequency)] = std::numeric_limits<float>::quiet_NaN();
         }
@@ -275,7 +276,7 @@ void Core::instrumentLoaded(bool ok, bool sameFile)
     if (previousKeyswitch >= 0 && (!ok || description->keyswitchUsed.test(previousKeyswitch))) {
         keyswitchToRestore_ = previousKeyswitch;
     } else {
-        int defaultKeyswitch = -1;
+        int defaultKeyswitch = -1; // the last one, as in the synth
         for (const auto& layer : instrument.layers) {
             if (layer->getRegion().defaultSwitch)
                 defaultKeyswitch = *layer->getRegion().defaultSwitch;
@@ -353,7 +354,7 @@ bool Core::stateWhileLoading(State& state) const
             [cc](const std::pair<int, float>& controller) { return controller.first == cc; });
         if (saved != state.controllers.end())
             saved->second = value;
-        else if (cc != 64 && cc != 66) // the pedals are not saved
+        else if (cc != 64 && cc != 66) // the usual pedals, since the instrument is not known yet: see `state`
             state.controllers.emplace_back(cc, value);
     });
     return true;

@@ -132,8 +132,10 @@ void Core::setControl(Control control, float value)
 
 void Core::beginCycle(bool wait)
 {
+    // Wait for the file which is loading, if any. The lock doesn't protect the
+    // cycle: a load can start while it plays, and the next one waits for it.
     if (wait) {
-        std::lock_guard<std::mutex> loadLock(loadMutex_); // until the file is loaded
+        std::lock_guard<std::mutex> loadLock(loadMutex_);
     }
     loadLog_.setAudioThread(std::this_thread::get_id());
 

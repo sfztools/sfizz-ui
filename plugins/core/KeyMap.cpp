@@ -16,6 +16,8 @@
 #include <utility>
 #include <vector>
 
+namespace sfizz2 {
+
 namespace {
 
 using Alternative = std::tuple<int, float, float>; // position in the sequence, random range
@@ -203,3 +205,5 @@ KeyMap getKeyMap(const sfz::Instrument& instrument)
     }
     return map;
 }
+
+} // namespace sfizz2

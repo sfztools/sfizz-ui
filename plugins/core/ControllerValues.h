@@ -19,7 +19,8 @@ namespace sfizz2 {
  * @brief The values of all the controllers, for the host and the UI, since the
  *        synth can't be asked at any time. Also which ones have to be notified.
  *
- * Any thread can use it.
+ * Any thread can use it. When the host sets a controller, its bit is written before
+ * its value: whoever reads the new value also finds that the host has set it.
  */
 class ControllerValues {
 public:
@@ -33,11 +34,11 @@ public:
     /// As the synth when the host sends a controller
     void set(int cc, float value)
     {
-        setByHost_[cc / 64].fetch_or(bitOf(cc), std::memory_order_seq_cst);
-        values_[cc].store(value, std::memory_order_seq_cst);
+        setByHost_[cc / 64].fetch_or(bitOf(cc), std::memory_order_relaxed);
+        values_[cc].store(value, std::memory_order_release);
     }
 
-    bool isSetByHost(int cc) const { return setByHost_[cc / 64].load(std::memory_order_seq_cst) & bitOf(cc); }
+    bool isSetByHost(int cc) const { return setByHost_[cc / 64].load(std::memory_order_relaxed) & bitOf(cc); }
     /// Call a function with each controller set by the host, and its value
     template <class F>
     void forEachSetByHost(F&& function) const
@@ -51,7 +52,7 @@ public:
     void forgetHost()
     {
         for (std::atomic<uint64_t>& bits : setByHost_)
-            bits.store(0, std::memory_order_seq_cst);
+            bits.store(0, std::memory_order_relaxed);
     }
 
     /// As the synth does with the MIDI event which resets all the controllers
@@ -74,11 +75,11 @@ public:
         for (int cc = 0; cc < kNumCCs; ++cc) {
             const bool used = instrument.ccUsed.test(cc);
             // The audio thread can set it meanwhile: its value must then win
-            float value = values_[cc].load(std::memory_order_seq_cst);
+            float value = values_[cc].load(std::memory_order_acquire);
             const float fallback = used ? instrument.ccDefault[cc] : unusedControllerDefault(cc);
             const bool hasDefault = setByFile.test(cc) || !sfz::isExtendedCC(cc);
             if (hasDefault && !isSetByHost(cc))
-                values_[cc].compare_exchange_strong(value, fallback, std::memory_order_seq_cst);
+                values_[cc].compare_exchange_strong(value, fallback, std::memory_order_relaxed);
             defaults_[cc].store(fallback, std::memory_order_relaxed);
             if (used)
                 used_[cc / 64].fetch_or(bitOf(cc), std::memory_order_acq_rel);

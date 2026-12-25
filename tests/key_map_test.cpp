@@ -27,6 +27,9 @@ namespace {
 
 using sfizz2::Core;
 using sfizz2::FileKind;
+using sfizz2::InstrumentDescription;
+using sfizz2::KeyLayers;
+using sfizz2::KeySpan;
 
 struct Host : sfizz2::Host {
     bool scheduleWork(const void*, uint32_t) override { return true; }

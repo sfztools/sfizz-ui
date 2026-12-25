@@ -14,7 +14,9 @@
 #include <sfizz_message.h>
 #include <utility>
 
-InstrumentDescription describeInstrument(const sfz::Instrument& instrument, const sfizz2::LoadLog& loadLog)
+namespace sfizz2 {
+
+InstrumentDescription describeInstrument(const sfz::Instrument& instrument, const LoadLog& loadLog)
 {
     InstrumentDescription desc;
     desc.numRegions = static_cast<uint32_t>(instrument.layers.size());
@@ -54,7 +56,7 @@ InstrumentDescription describeInstrument(const sfz::Instrument& instrument, cons
     desc.keyLayers = std::move(keyMap.layers);
 
     desc.numProblems = loadLog.count();
-    for (const sfizz2::LoadLog::Problem& problem : loadLog.problems())
+    for (const LoadLog::Problem& problem : loadLog.problems())
         desc.problems.push_back(problem.text);
     desc.unsupportedOpcodes = instrument.unknownOpcodes;
     return desc;
@@ -157,3 +159,5 @@ std::string makeDescriptionBlob(const InstrumentDescription& desc)
         writer.write("/unsupported_opcode", opcode);
     return std::move(writer.blob);
 }
+
+} // namespace sfizz2
