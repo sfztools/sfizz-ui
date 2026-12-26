@@ -166,6 +166,9 @@ public:
     /// Memory used by the samples of all the plugins of the process, in bytes
     static size_t memory();
 
+    /// Whether a session is opened, but not all loaded yet
+    bool loadingSession() const { return sessionLoading_.load(std::memory_order_relaxed); }
+
     /// Increases whenever a file is loaded, or fails to
     uint32_t loadSerial() const { return loadSerial_.load(std::memory_order_acquire); }
 

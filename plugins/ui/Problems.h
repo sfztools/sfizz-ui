@@ -57,7 +57,6 @@ private:
     std::shared_ptr<const InstrumentDescription> instrument_;
     std::vector<Line> lines_;
     std::string text_; // to copy
-    float separator_ = 0.0f; // between the two parts, or 0
     float bottom_ = 0.0f; // of the contents
     Action hoveredAction_ = Action::None;
     long long copiedAt_ = 0; // milliseconds, or 0

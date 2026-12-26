@@ -7,13 +7,18 @@ set(SFIZZ2_UI_RESOURCES
 )
 add_embedded_resources(sfizz2_resources "sfizz2_resources.h" "resources" "${SFIZZ2_UI_RESOURCES}")
 
+find_package(Threads REQUIRED)
 add_library(sfizz2_ui STATIC EXCLUDE_FROM_ALL
+    Browser.cpp
+    Browser.h
     ControlsPanel.cpp
     Editor.cpp
     Editor.h
     EditorHost.h
     Files.cpp
     Files.h
+    InstrumentLibrary.cpp
+    InstrumentLibrary.h
     KeyboardLayout.h
     Keys.cpp
     Panels.h
@@ -37,4 +42,5 @@ target_link_libraries(sfizz2_ui
         sfizz2::desktop
         sfizz2_resources
         visage
+        Threads::Threads
 )

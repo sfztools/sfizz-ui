@@ -109,7 +109,7 @@ bool testPlaying(const std::string& sine)
     app.setEditorOpen(true);
     app.start(sine);
     CHECK(app.audioRunning());
-    CHECK(app.audioStatus().find("Null") == 0);
+    CHECK(app.audioStatus().find("Working") == 0 && app.audioDetails().find("Null") == 0);
     CHECK(waitFor(app, [&] { return app.editorHost().file(FileKind::Sfz) == sine; }));
 
     // There is no sound until the instrument is loaded
@@ -146,7 +146,7 @@ bool testWithoutDevice(const std::string& sine)
     App app(settings, "");
     app.start("");
     CHECK(!app.audioRunning());
-    CHECK(app.audioStatus() == "Missing is not available");
+    CHECK(app.audioStatus() == "Not working, trying again" && app.audioDetails() == "Missing is not available");
 
     // The window still works
     EditorHost& host = app.editorHost();
@@ -195,7 +195,7 @@ bool testSettings()
         App::Settings settings = silentDevice();
         settings.midiInput = id;
         App other(settings, "");
-        CHECK(other.currentName(Setting::MidiInput) == "All the devices");
+        CHECK(other.currentName(Setting::MidiInput) == "All MIDI keyboards");
     }
     return true;
 }

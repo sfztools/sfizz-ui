@@ -65,7 +65,6 @@ void ProblemsPopup::update()
     instrument_ = context_.instrument;
     lines_.clear();
     text_.clear();
-    separator_ = 0.0f;
     copiedAt_ = 0;
     bottom_ = kPadding;
 
@@ -79,21 +78,6 @@ void ProblemsPopup::update()
             add("And " + grouped(instrument_->numProblems - shown) + " more", Style::Text);
     }
 
-    std::string opcodes;
-    for (const std::string& opcode : instrument_->unsupportedOpcodes) {
-        if (!opcodes.empty())
-            opcodes += ", ";
-        opcodes += opcode;
-    }
-    if (!opcodes.empty()) {
-        const auto number = static_cast<unsigned>(instrument_->unsupportedOpcodes.size());
-        if (!lines_.empty()) {
-            separator_ = bottom_ + kGap * 0.5f;
-            bottom_ += 2.0f * kGap;
-        }
-        add(count(number, "unsupported opcode") + (number == 1 ? ", which is ignored" : ", which are ignored"), Style::Heading);
-        add(opcodes, Style::Text);
-    }
     bottom_ += kPadding - kGap;
 }
 
@@ -139,10 +123,6 @@ void ProblemsPopup::paint(Canvas& canvas)
         }
         canvas.setColor(heading ? theme().text : theme().popupLabel);
         drawText(canvas, line.text, heading ? Weight::Medium : Weight::Regular, 12, Align::kLeft, left, y, w() - kMargin - left, kLineHeight);
-    }
-    if (separator_ > 0.0f) {
-        canvas.setColor(theme().popupBorder);
-        canvas.fill(kMargin, separator_ - scroller_.position(), w() - 2 * kMargin, 1);
     }
     scroller_.paint(canvas, theme(), w());
     canvas.restoreState();

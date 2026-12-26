@@ -5,6 +5,7 @@
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
 #pragma once
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -35,9 +36,17 @@ public:
     virtual std::string currentName(Setting setting) = 0;
     virtual void choose(Setting setting, const std::string& id) = 0;
 
-    /// What is running, or what went wrong
+    virtual bool audioRunning() = 0;
+    /// What is running, or what went wrong. The details are more technical.
     virtual std::string audioStatus() = 0;
+    virtual std::string audioDetails() = 0;
+    /// Without waiting for the next time the application tries it
+    virtual void retryAudio() = 0;
+
     virtual std::string midiStatus() = 0;
+    virtual bool midiConnected() = 0;
+    /// Number of messages received, to show that there are new ones
+    virtual size_t midiMessages() = 0;
 
     /// Cut the sound, such as when a note off was lost
     virtual void stopNotes() = 0;

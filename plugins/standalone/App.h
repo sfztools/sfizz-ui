@@ -52,7 +52,6 @@ public:
     /// Save the session if it changed
     void save();
 
-    bool audioRunning() const { return audio_.running(); }
     MidiQueue& midiQueue() { return midiQueue_; }
 
     EditorHost& editorHost();
@@ -65,8 +64,13 @@ public:
     std::vector<Choice> choices(Setting setting) override;
     std::string currentName(Setting setting) override;
     void choose(Setting setting, const std::string& id) override;
-    std::string audioStatus() override { return audio_.status(); }
+    bool audioRunning() override { return audio_.running(); }
+    std::string audioStatus() override { return audio_.running() ? audio_.status() : "Not working, trying again"; }
+    std::string audioDetails() override { return audio_.details(); }
+    void retryAudio() override;
     std::string midiStatus() override { return midi_.status(); }
+    bool midiConnected() override { return midi_.connected(); }
+    size_t midiMessages() override { return midiQueue_.received(); }
     void stopNotes() override { stopWanted_ = true; }
 
 private:

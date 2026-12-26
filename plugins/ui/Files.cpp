@@ -25,6 +25,22 @@ std::string folderOf(const std::string& path)
     return pathToUtf8(utf8ToPath(path).parent_path());
 }
 
+std::string folderName(const std::string& folder)
+{
+    const size_t end = folder.find_last_not_of("/\\");
+    if (end == std::string::npos)
+        return folder;
+    const size_t separator = folder.find_last_of("/\\", end);
+    const size_t start = separator == std::string::npos ? 0 : separator + 1;
+    return folder.substr(start, end + 1 - start);
+}
+
+bool fileExists(const std::string& path)
+{
+    std::error_code ec;
+    return fs::exists(utf8ToPath(path), ec);
+}
+
 bool hasExtension(const std::string& path, const char* extension)
 {
     std::string own = pathToUtf8(utf8ToPath(path).extension());

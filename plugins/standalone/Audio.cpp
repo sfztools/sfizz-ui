@@ -95,10 +95,10 @@ bool AudioOutput::open(const Settings& settings)
         }
     }
 
-    status_ = settings.system.empty() ? "No audio system is available" : settings.system + " is not available";
+    details_ = settings.system.empty() ? "No audio system is available" : settings.system + " is not available";
     // Without a device, keep the first system, to list its devices
     std::unique_ptr<Impl> first;
-    std::string firstStatus;
+    std::string firstDetails;
     for (ma_backend backend : backends) {
         impl_ = std::make_unique<Impl>();
         ma_context_config config = ma_context_config_init();
@@ -112,12 +112,12 @@ bool AudioOutput::open(const Settings& settings)
             return true;
         if (!first) {
             first = std::move(impl_);
-            firstStatus = status_;
+            firstDetails = details_;
         }
     }
     impl_ = std::move(first);
     if (impl_)
-        status_ = firstStatus;
+        details_ = firstDetails;
     return false;
 }
 
@@ -171,15 +171,17 @@ bool AudioOutput::openDevice(const Settings& settings)
             close();
     }
     if (result != MA_SUCCESS) {
-        status_ = std::string(system) + ": " + ma_result_description(result);
+        details_ = std::string(system) + ": " + ma_result_description(result);
         return false;
     }
 
     const auto& playback = impl_->device.playback;
     const double latency = 1000.0 * playback.internalPeriodSizeInFrames * playback.internalPeriods / playback.internalSampleRate;
     char text[128];
-    std::snprintf(text, sizeof(text), "%s, %g kHz, %.0f ms latency", system, impl_->device.sampleRate / 1000.0, latency);
-    status_ = found ? text : "Not connected, using the default. " + std::string(text);
+    std::snprintf(text, sizeof(text), "%s, %g kHz", system, impl_->device.sampleRate / 1000.0);
+    details_ = text;
+    std::snprintf(text, sizeof(text), found ? "Working, %.0f ms delay" : "Not connected, using the default (%.0f ms delay)", latency);
+    status_ = text;
     return true;
 }
 

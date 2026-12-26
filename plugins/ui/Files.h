@@ -15,6 +15,9 @@ namespace sfizz2 {
 /// Name without the folder and the extension
 std::string stemOf(const std::string& path);
 std::string folderOf(const std::string& path);
+/// Name of a folder, without those which contain it
+std::string folderName(const std::string& folder);
+bool fileExists(const std::string& path);
 /// Whether the extension is this one, in lower case and with its dot
 bool hasExtension(const std::string& path, const char* extension);
 

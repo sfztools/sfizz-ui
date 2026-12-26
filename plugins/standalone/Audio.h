@@ -44,7 +44,7 @@ public:
     AudioOutput& operator=(const AudioOutput&) = delete;
 
     /// Open a device, after closing the previous one
-    /// @return false if there is none, see `status`
+    /// @return false if there is none, see `details`
     bool open(const Settings& settings);
     void close();
     /// False if it could not be opened, or if it stopped since then
@@ -53,8 +53,10 @@ public:
     static std::vector<std::string> systems();
     /// The devices of the current system
     std::vector<std::string> devices() const;
-    /// For the user
+    /// For the user, while it runs
     const std::string& status() const { return status_; }
+    /// More about it, or why it could not be opened
+    const std::string& details() const { return details_; }
 
 private:
     struct Impl;
@@ -66,6 +68,7 @@ private:
     // When the device last asked for something to play
     std::atomic<std::chrono::steady_clock::duration> lastRender_ {};
     std::string status_;
+    std::string details_;
 };
 
 } // namespace sfizz2

@@ -7,6 +7,7 @@
 #pragma once
 #include "KeyboardLayout.h"
 #include "Widgets.h"
+#include <bitset>
 
 namespace sfizz2 {
 
@@ -16,6 +17,7 @@ public:
     explicit TitleBar(Context& context);
     ~TitleBar() override;
     void refresh() override;
+    void openBrowser();
 
 protected:
     void paint(Canvas& canvas) override;
@@ -24,43 +26,29 @@ protected:
 private:
     class NameButton;
     class Tab;
-    class InfoButton;
     class ProblemsButton;
     class Logo;
 
-    std::string folder() const;
-    void step(int offset);
-    void openFiles();
     void openFileMenu();
+    void openDetails();
     void openAbout();
     void openProblems();
 
     std::string file_;
     bool failed_ = false;
+    bool loading_ = false;
+    InstrumentStatus status_ = InstrumentStatus::Loaded;
     std::string counts_;
     std::shared_ptr<const InstrumentDescription> instrument_;
-    IconButton previous_;
-    IconButton next_;
     IconButton fileMenu_;
+    IconButton info_;
     std::unique_ptr<Logo> logo_;
     std::unique_ptr<NameButton> name_;
-    std::unique_ptr<InfoButton> info_;
     std::unique_ptr<ProblemsButton> problems_;
     std::vector<std::unique_ptr<Tab>> tabs_;
 };
 
-/// Counts of the instrument, shown while hovering the info icon
-class InfoPanel : public Widget {
-public:
-    explicit InfoPanel(Context& context);
-    static constexpr float kWidth = 190.0f;
-    static constexpr float kHeight = 146.0f;
-
-protected:
-    void paint(Canvas& canvas) override;
-};
-
-/// High resolution toggle, volume, pan, voices, memory and levels
+/// Range of the controls, volume, pan, voices and levels
 class OutputRow : public Widget {
 public:
     explicit OutputRow(Context& context);
@@ -72,18 +60,39 @@ protected:
     void layout() override;
 
 private:
-    class HdButton;
-    class VoiceCounter;
+    class RangeButton;
 
-    std::unique_ptr<HdButton> hd_;
-    std::unique_ptr<VoiceCounter> voices_;
+    std::unique_ptr<RangeButton> range_;
+    IconButton stop_; // only in the standalone application
     Slider volume_;
     Slider pan_;
     std::shared_ptr<const InstrumentDescription> instrument_;
-    std::string memory_;
+    InstrumentStatus status_ = InstrumentStatus::Loaded;
+    bool hasControls_ = false;
+    int voices_ = -1;
     std::vector<float> levels_;
     std::vector<float> newLevels_;
     std::vector<long long> clippingUntil_; // time of each channel, or 0
+};
+
+/// Tells what to do when no instrument is loaded
+class StatusPanel : public Widget {
+public:
+    explicit StatusPanel(Context& context);
+    void refresh() override;
+
+protected:
+    void paint(Canvas& canvas) override;
+    void layout() override;
+
+private:
+    void update();
+    float top() const; // of the text
+
+    InstrumentStatus status_ = InstrumentStatus::Loaded;
+    std::string file_;
+    bool exists_ = false;
+    std::vector<std::unique_ptr<TextButton>> buttons_;
 };
 
 /// The controllers of the instrument, over its image
@@ -105,12 +114,16 @@ private:
     struct Background;
     void instrumentChanged();
     void editValue(int index);
+    float labelWidth() const;
 
     std::shared_ptr<const InstrumentDescription> instrument_;
     std::vector<std::unique_ptr<Slider>> sliders_;
     int columns_ = 1;
+    float longestLabel_ = 0.0f; // in the first column
     std::unique_ptr<Background> background_;
     Scroller scroller_;
+    StatusPanel status_;
+    std::unique_ptr<Widget> veil_; // while another instrument loads
 };
 
 /// The settings of the plugin, or the devices of the standalone application
@@ -123,19 +136,31 @@ public:
 protected:
     void paint(Canvas& canvas) override;
     void layout() override;
+    void mouseDown(const MouseEvent& event) override;
+    void mouseDrag(const MouseEvent& event) override;
+    void mouseUp(const MouseEvent& event) override;
+    bool mouseWheel(const MouseEvent& event) override;
 
 private:
     struct Row;
     struct Group;
     void addSettings();
     void addDevices();
+    bool isShown(const Group& group) const;
+    int numHiddenChanges() const;
 
     float fieldWidth_;
     std::vector<Group> groups_;
     float rowHeight_ = 0.0f;
+    TextButton more_; // or less
+    TextButton retry_;
+    const bool hasMore_;
+    bool noSound_ = false; // only for the devices
+    Scroller scroller_;
 };
 
-/// Key switches of the instrument
+/// Key switches of the instrument: all of them, or the first ones and a button
+/// which shows the others in a grid
 class KeyswitchStrip : public Widget {
 public:
     explicit KeyswitchStrip(Context& context);
@@ -143,36 +168,40 @@ public:
     void refresh() override;
     std::string tooltip() override;
     visage::Bounds tooltipArea() const override;
-    bool empty() const { return keys_.empty(); }
+    float preferredHeight() const;
 
 protected:
     void paint(Canvas& canvas) override;
+    void layout() override;
     void mouseDown(const MouseEvent& event) override;
+    void mouseDrag(const MouseEvent& event) override;
     void mouseUp(const MouseEvent& event) override;
+    bool mouseWheel(const MouseEvent& event) override;
     void hoverChanged() override;
     void hoverMoved(Point point) override;
 
 private:
-    class Grid;
-    static constexpr int kPageSize = 5;
+    // Buttons which are not the index of a key switch
     static constexpr int kNone = -1;
-    static constexpr int kPrevious = -2;
-    static constexpr int kNext = -3;
-    static constexpr int kAll = -4;
+    static constexpr int kMore = -2; // or less
 
-    bool paged() const { return keys_.size() > 6; }
-    int pages() const;
-    /// Position and width of a button, by its index or from the constants above
-    std::pair<float, float> bounds(int button) const;
+    bool paged() const;
+    bool expanded() const;
+    /// Position of the button of a key switch. It can be out of the grid.
+    visage::Bounds bounds(int button) const;
     int buttonAt(Point point) const;
-    int keyOf(int button) const { return keys_[static_cast<size_t>(button + (paged() ? page_ * kPageSize : 0))]; }
+    void setHoveredButton(int button);
+    void paintButton(Canvas& canvas, int button) const;
     void release();
 
     std::shared_ptr<const InstrumentDescription> instrument_;
     std::vector<int> keys_;
     int current_ = -1; // key
-    int page_ = 0;
+    int first_ = 0; // shown in the strip
+    bool expanded_ = false;
+    Scroller scroller_; // of the grid
     int hoveredButton_ = kNone;
+    int hoveredKey_ = -1; // in the keyboard
     int pressedKey_ = -1;
 };
 
@@ -190,6 +219,7 @@ protected:
     void mouseDrag(const MouseEvent& event) override;
     void mouseUp(const MouseEvent& event) override;
     void hoverMoved(Point point) override;
+    void hoverChanged() override;
 
 private:
     KeyboardLayout keyLayout() const;
@@ -198,6 +228,9 @@ private:
     void updateRanges();
     void paintRanges(Canvas& canvas);
     int highlightedKey() const;
+    void updateHoveredKey();
+    /// Whether nothing plays until a key switch is chosen
+    bool waiting() const;
     void press(Point point);
     void release();
 
@@ -205,6 +238,8 @@ private:
     int firstKey_ = 12;
     int endKey_ = 120;
     int current_ = -1; // key switch
+    int hoveredButton_ = -1; // key of the one of the strip
+    InstrumentStatus status_ = InstrumentStatus::Loaded;
     /// Of the samples which play with the current key switch
     struct Range {
         KeySpan span;
