@@ -69,6 +69,7 @@ void Core::pumpSynthLog()
 void Core::setSynthControl(Control control, float value)
 {
     const int integer = static_cast<int>(value);
+    const float whole = static_cast<float>(integer);
     switch (control) {
     case Control::Volume:
         sfizz_set_volume(synth_, value);
@@ -77,31 +78,31 @@ void Core::setSynthControl(Control control, float value)
         sfizz_set_num_voices(synth_, integer);
         break;
     case Control::SustainCancelsRelease:
-        sfizz_set_sustain_cancels_release(synth_, integer != 0);
+        sfizz_set_option(synth_, "/sustain_cancels_release", whole);
         break;
     case Control::PreloadSize:
         sfizz_set_preload_size(synth_, static_cast<unsigned>(integer));
         break;
     case Control::SampleQuality:
-        sfizz_set_sample_quality(synth_, SFIZZ_PROCESS_LIVE, integer);
+        sfizz_set_option(synth_, "/sample_quality", whole);
         break;
     case Control::OscillatorQuality:
-        sfizz_set_oscillator_quality(synth_, SFIZZ_PROCESS_LIVE, integer);
+        sfizz_set_option(synth_, "/oscillator_quality", whole);
         break;
     case Control::FreewheelingSampleQuality:
-        sfizz_set_sample_quality(synth_, SFIZZ_PROCESS_FREEWHEELING, integer);
+        sfizz_set_option(synth_, "/freewheeling_sample_quality", whole);
         break;
     case Control::FreewheelingOscillatorQuality:
-        sfizz_set_oscillator_quality(synth_, SFIZZ_PROCESS_FREEWHEELING, integer);
+        sfizz_set_option(synth_, "/freewheeling_oscillator_quality", whole);
         break;
     case Control::TuningFrequency:
-        sfizz_set_tuning_frequency(synth_, value);
+        sfizz_set_option(synth_, "/tuning_frequency", value);
         break;
     case Control::ScalaRootKey:
-        sfizz_set_scala_root_key(synth_, integer);
+        sfizz_set_option(synth_, "/scala_root_key", whole);
         break;
     case Control::StretchedTuning:
-        sfizz_load_stretch_tuning_by_ratio(synth_, value);
+        sfizz_set_option(synth_, "/stretch_tuning", value);
         break;
     case Control::Freewheeling:
         if (integer != 0)
@@ -110,7 +111,7 @@ void Core::setSynthControl(Control control, float value)
             sfizz_disable_freewheeling(synth_);
         break;
     case Control::LegacyLevels:
-        sfizz_set_legacy_levels(synth_, integer != 0);
+        sfizz_set_option(synth_, "/legacy_levels", whole);
         break;
     case Control::Enabled:
     case Control::VelocityCurve: // applied by the core
@@ -153,7 +154,9 @@ void Core::applyWorkerControl(Control control)
     const float value = wanted_[enumIndex(control)]; // it may have changed since the request
     // The connection of CC 11 only changes with the next file: load it again,
     // so that a session with legacy levels sounds as it did.
-    const bool reload = control == Control::LegacyLevels && sfizz_get_legacy_levels(synth_) != (value != 0.0f);
+    float legacyLevels = 0.0f;
+    sfizz_get_option(synth_, "/legacy_levels", &legacyLevels);
+    const bool reload = control == Control::LegacyLevels && (legacyLevels != 0.0f) != (value != 0.0f);
     setSynthControl(control, value);
     if (reload)
         loadFile(FileKind::Sfz, path(FileKind::Sfz));
