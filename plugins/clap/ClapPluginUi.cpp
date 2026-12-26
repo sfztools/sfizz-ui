@@ -186,6 +186,11 @@ bool ClapPlugin::fileFailed(FileKind kind)
     return !pending && ((core_->failedFiles() >> enumIndex(kind)) & 1);
 }
 
+bool ClapPlugin::loading()
+{
+    return core_->loadingSession() || uiQueue_.pendingFile(FileKind::Sfz, core_->loadSerial());
+}
+
 void ClapPlugin::levels(float* levels)
 {
     for (int c = 0; c < 2 * numOutputs_; ++c)

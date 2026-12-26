@@ -78,6 +78,15 @@ add_executable(keyboard_layout_test keyboard_layout_test.cpp)
 target_include_directories(keyboard_layout_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
 add_test(NAME keyboard_layout COMMAND keyboard_layout_test)
 
+find_package(Threads REQUIRED)
+add_executable(instrument_library_test instrument_library_test.cpp
+    "${PROJECT_SOURCE_DIR}/plugins/ui/Files.cpp"
+    "${PROJECT_SOURCE_DIR}/plugins/ui/InstrumentLibrary.cpp"
+)
+target_include_directories(instrument_library_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+target_link_libraries(instrument_library_test PRIVATE sfizz2::desktop Threads::Threads)
+add_test(NAME instrument_library COMMAND instrument_library_test)
+
 # --- CLAP --- #
 if(SFIZZ_UI_BUILD_CLAP)
     add_executable(clap_plugin_test clap_plugin_test.cpp)

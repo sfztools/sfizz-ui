@@ -7,7 +7,6 @@
 #pragma once
 #include "../core/InstrumentDescription.h"
 #include "../core/Types.h"
-#include <bitset>
 #include <memory>
 #include <string>
 
@@ -32,7 +31,8 @@ enum class Page {
 struct EditorState {
     Page page = Page::Controls;
     int zoom = 0; // in percent, or 0 for the default of the user
-    std::bitset<kNumCCs> highResolution; // controllers shown from 0 to 1
+    bool highResolution = false; // whether the controllers are shown from 0 to 1
+    bool allSettings = false; // or only the basic ones
 };
 
 /**
@@ -60,6 +60,7 @@ public:
     virtual std::string file(FileKind kind) = 0;
     virtual void setFile(FileKind kind, const std::string& path) = 0;
     virtual bool fileFailed(FileKind) { return false; } // whether it could not be loaded
+    virtual bool loading() { return false; } // whether the instrument is the previous one
 
     // Instrument, never null. It is another object when something changed.
     virtual std::shared_ptr<const InstrumentDescription> description() = 0;

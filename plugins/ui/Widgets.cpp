@@ -15,16 +15,20 @@ using visage::Font;
 
 const Icon kIconPrevious { "M10 3.5L5.5 8l4.5 4.5", 16 };
 const Icon kIconNext { "M6 3.5L10.5 8 6 12.5", 16 };
-const Icon kIconFolder { "M1.5 11.5v-9h4l1.5 2h5.5v7z", 14 };
+const Icon kIconMore { "M3.2 8h0.1M7.95 8h0.1M12.7 8h0.1", 16, 2.2f };
+const Icon kIconFolder { "M1.5 13V3h4.6l1.7 2.3h6.7V13z", 16 };
 const Icon kIconInfo { "M8 1.7a6.3 6.3 0 1 0 0 12.6a6.3 6.3 0 1 0 0-12.6M8 7.2v4M8 4.6v0.3", 16 };
 const Icon kIconWarning { "M8 2L14.5 13.5H1.5ZM8 6.2v3.6M8 11.6v0.3", 16 };
 const Icon kIconControls { "M1.5 5.5h7.2M13.3 5.5h3.2M11 2.7v5.6M1.5 12.5h3.2M9.3 12.5h7.2M7 9.7v5.6", 18 };
 const Icon kIconSettings { "M7.76 3.85L7.86 1.79L10.14 1.79L10.24 3.85L11.77 4.48L13.29 3.09L14.91 4.71L13.52 6.23L14.15 7.76L16.21 7.86L16.21 10.14L14.15 10.24L13.52 11.77L14.91 13.29L13.29 14.91L11.77 13.52L10.24 14.15L10.14 16.21L7.86 16.21L7.76 14.15L6.23 13.52L4.71 14.91L3.09 13.29L4.48 11.77L3.85 10.24L1.79 10.14L1.79 7.86L3.85 7.76L4.48 6.23L3.09 4.71L4.71 3.09L6.23 4.48ZM11.4 9a2.4 2.4 0 1 1-4.8 0a2.4 2.4 0 1 1 4.8 0Z", 18 };
 const Icon kIconDevices { "M2 6.8v4.4h2.8L8.6 14.4V3.6L4.8 6.8zM11.4 6.4a3.6 3.6 0 0 1 0 5.2M13.7 4.1a6.9 6.9 0 0 1 0 9.8", 18 };
+const Icon kIconStop { "M3 3h10v10H3z", 16 };
 const Icon kIconCheck { "M2 6.3l2.6 2.6L10 3.4", 12 };
-const Icon kIconDown { "M2 3.6l3 3 3-3", 10 };
-const Icon kIconUp { "M3 10l5-5 5 5", 16 };
-const Icon kIconReset { "M2 2l6 6M8 2l-6 6", 10 };
+const Icon kIconDown { "M1 3.2l4 4 4-4", 10 };
+const Icon kIconUp { "M4 10l4-4 4 4", 16 };
+const Icon kIconLess { "M4 6l4 4 4-4", 16 };
+const Icon kIconReset { "M2.4 4.65A3.9 3.9 0 1 1 2.1 6.75M2.25 1.95v2.85h2.85", 12 };
+const Icon kIconCross { "M2 2l6 6M8 2l-6 6", 10 };
 
 Font font(Weight weight, float size, float scale)
 {
@@ -286,7 +290,7 @@ void IconButton::paint(Canvas& canvas)
         canvas.fill(0, 0, w(), h());
     }
     canvas.setColor(dimmed_ ? theme().fieldHovered : theme().icon);
-    drawIcon(canvas, icon_, w() * 0.5f, h() * 0.5f);
+    drawIcon(canvas, icon_, w() * 0.5f, h() * 0.5f, icon_.thickness);
 }
 
 void IconButton::setDimmed(bool dimmed)
@@ -297,6 +301,42 @@ void IconButton::setDimmed(bool dimmed)
 }
 
 void IconButton::mouseDown(const MouseEvent& event)
+{
+    if (event.isLeftButton())
+        action_();
+}
+
+// --- TextButton
+
+TextButton::TextButton(Context& context, std::string text, float size, std::function<void()> action)
+    : Widget(context)
+    , text_(std::move(text))
+    , size_(size)
+    , action_(std::move(action))
+{
+}
+
+void TextButton::setText(const std::string& text)
+{
+    if (text != text_)
+        redraw();
+    text_ = text;
+}
+
+float TextButton::preferredWidth() const
+{
+    return std::ceil(textWidth(text_, font(Weight::Regular, size_, 2.0f))) + 2.0f * (size_ + 3.0f);
+}
+
+void TextButton::paint(Canvas& canvas)
+{
+    canvas.setColor(hovered() ? theme().fieldHovered : theme().field);
+    canvas.fill(0, 0, w(), h());
+    canvas.setColor(theme().text);
+    drawText(canvas, text_, Weight::Regular, size_, Align::kCenter, 0, 0, w(), h());
+}
+
+void TextButton::mouseDown(const MouseEvent& event)
 {
     if (event.isLeftButton())
         action_();
@@ -610,6 +650,7 @@ private:
 namespace {
     constexpr float kLabelSize = 13.0f;
     constexpr float kLabelMargin = 12.0f; // before the track
+    constexpr float kSliderRounding = 2.0f;
 }
 
 Slider::Slider(Context& context, SliderSpec spec)
@@ -630,21 +671,28 @@ std::string Slider::tooltip()
 {
     if (editing_)
         return {};
-    if (!valueHovered_ && spec_.tooltip.empty())
-        return labelHovered_ && labelElided() ? spec_.label : std::string();
-    if (!valueHovered_)
-        return spec_.tooltip;
-    if (!canBeHighResolution())
-        return "Click to type a value";
-    return highResolution() ? "Click to type a value, right-click to show it from 0 to 127"
-                            : "Click to type a value, right-click to show it from 0 to 1";
+    if (resetHovered_)
+        return "Reset to " + valueText(spec_.fallback, true);
+    if (valueHovered_)
+        return !isController() ? "Click to type a value" : context_.state.highResolution ? "Click to type a value from 0 to 1"
+                                                                                         : "Click to type a value from 0 to 127";
+    if (labelHovered_ && !spec_.labelTooltip.empty())
+        return spec_.labelTooltip;
+    return labelHovered_ && labelElided() ? spec_.label : spec_.tooltip;
 }
 
 visage::Bounds Slider::tooltipArea() const
 {
+    if (resetHovered_)
+        return { w() - kResetWidth, 0, kResetWidth, h() };
     if (valueHovered_)
         return { valueLeft(), 0, w() - valueLeft(), h() };
     return Widget::tooltipArea();
+}
+
+bool Slider::resettable() const
+{
+    return isController() && !editing_ && std::abs(value_ - spec_.fallback) > 1e-4f;
 }
 
 bool Slider::labelElided() const
@@ -661,16 +709,19 @@ void Slider::setFallback(float value)
 
 void Slider::hoverMoved(Point point)
 {
-    const bool overValue = point.x >= valueLeft();
-    if (overValue != valueHovered_)
+    const bool onReset = overReset(point);
+    const bool overValue = point.x >= valueLeft() && !onReset;
+    if (overValue != valueHovered_ || onReset != resetHovered_)
         redraw();
     valueHovered_ = overValue;
+    resetHovered_ = onReset;
     labelHovered_ = point.x < spec_.labelWidth - kLabelMargin;
 }
 
 void Slider::hoverChanged()
 {
     valueHovered_ = valueHovered_ && hovered();
+    resetHovered_ = resetHovered_ && hovered();
 }
 
 float Slider::position() const
@@ -689,35 +740,30 @@ void Slider::refresh()
     }
 }
 
-bool Slider::highResolution() const
-{
-    return canBeHighResolution() && context_.state.highResolution.test(static_cast<size_t>(controllerOf(spec_.param)));
-}
-
-std::string Slider::valueText(bool withUnit) const
+std::string Slider::valueText(float value, bool withUnit) const
 {
     switch (spec_.kind) {
     case Kind::Volume: {
         // The library applies the square of this controller
-        const std::string text = value_ > 0.0f ? decimal(40.0 * std::log10(value_), 1) : "-inf";
+        const std::string text = value > 0.0f ? decimal(40.0 * std::log10(value), 1) : "-inf";
         return withUnit ? text + " dB" : text;
     }
     case Kind::Pan: {
         // The center is 64 in MIDI, which is not quite the middle
-        const bool center = std::abs(value_ - 64.0f / 127.0f) < 1e-4f;
-        const long pan = center ? 0 : std::lround((value_ - 0.5f) * 200.0f);
+        const bool center = std::abs(value - 64.0f / 127.0f) < 1e-4f;
+        const long pan = center ? 0 : std::lround((value - 0.5f) * 200.0f);
         if (!withUnit)
             return std::to_string(pan);
         return pan == 0 ? "Center" : std::to_string(std::abs(pan)) + (pan < 0 ? "% L" : "% R");
     }
     case Kind::Percent:
-        return std::to_string(std::lround(value_ * 100.0f)) + (withUnit ? "%" : "");
+        return std::to_string(std::lround(value * 100.0f)) + (withUnit ? "%" : "");
     case Kind::Decibels:
-        return decimal(value_, 1) + (withUnit ? " dB" : "");
+        return decimal(value, 1) + (withUnit ? " dB" : "");
     case Kind::VelocityCurve:
-        return withUnit ? velocityCurveText(value_) : std::to_string(std::lround(value_ * 100.0f));
+        return withUnit ? velocityCurveText(value) : std::to_string(std::lround(value * 100.0f));
     default:
-        return highResolution() ? decimal(value_, 3) : std::to_string(std::lround(value_ * 127.0f));
+        return context_.state.highResolution ? decimal(value, 3) : std::to_string(std::lround(value * 127.0f));
     }
 }
 
@@ -774,7 +820,7 @@ void Slider::paint(Canvas& canvas)
     }
 
     canvas.setColor(theme().sliderTrack);
-    canvas.fill(left, top, width, 4);
+    canvas.roundedRectangle(left, top, width, 4, kSliderRounding);
 
     const float start = spec_.kind == Kind::Pan || spec_.kind == Kind::VelocityCurve ? left + width * 0.5f : left;
     if (std::abs(position - start) > 0.5f) {
@@ -782,14 +828,12 @@ void Slider::paint(Canvas& canvas)
         const visage::Color dark(theme().sliderFillStart);
         const visage::Color bright(theme().sliderFillEnd);
         canvas.setColor(visage::Brush::horizontal(reversed ? bright : dark, reversed ? dark : bright));
-        canvas.fill(std::min(start, position), top, std::abs(position - start), 4);
+        canvas.roundedRectangle(std::min(start, position), top, std::abs(position - start), 4, kSliderRounding);
     }
 
     const bool active = hovered() || dragging_;
-    if (active) {
-        canvas.setColor(theme().sliderDefault);
-        canvas.fill(left + width * (spec_.fallback - spec_.min) / (spec_.max - spec_.min) - 1, top + 8, 2, 3);
-    }
+    canvas.setColor(active ? theme().sliderDefault : 0x8c000000 | (theme().sliderDefault & 0xffffff));
+    canvas.fill(left + width * (spec_.fallback - spec_.min) / (spec_.max - spec_.min) - 1, top + 8, 2, 3);
 
     // The gap around the handle is transparent for the image behind, except
     // on the track itself
@@ -797,12 +841,20 @@ void Slider::paint(Canvas& canvas)
     canvas.setColor(theme().background);
     canvas.fill(position - 4, top, 8, 4);
     canvas.setColor(active ? theme().sliderHandleHovered : theme().sliderHandle);
-    canvas.fill(position - 2, top + 2 - handle * 0.5f, 4, handle);
+    canvas.roundedRectangle(position - 2, top + 2 - handle * 0.5f, 4, handle, kSliderRounding);
 
     if (editing_)
         return;
+    if (hovered()) { // it can be edited
+        canvas.setColor(theme().field);
+        canvas.fill(valueLeft(), std::round((h() - 22) * 0.5f), w() - valueLeft(), 22);
+        if (resettable()) {
+            canvas.setColor(resetHovered_ ? theme().text : theme().icon);
+            drawIcon(canvas, kIconReset, w() - kResetWidth * 0.5f, std::round(h() * 0.5f), 1.2f);
+        }
+    }
     canvas.setColor(valueHovered_ || dragging_ ? theme().valueHovered : theme().text);
-    drawText(canvas, valueText(true), Weight::Medium, 13, Align::kLeft, left + width + 12, 0, spec_.valueWidth, h());
+    drawText(canvas, valueText(value_, true), Weight::Medium, 13, Align::kLeft, left + width + 12, 0, spec_.valueWidth, h());
 }
 
 void Slider::mouseDown(const MouseEvent& event)
@@ -810,16 +862,18 @@ void Slider::mouseDown(const MouseEvent& event)
     const Point point = at(event);
     stopEditing(false);
     if (event.shouldTriggerPopup()) {
-        if (canBeHighResolution()) {
-            context_.state.highResolution.flip(static_cast<size_t>(controllerOf(spec_.param)));
-            redraw();
-        }
+        openMenu();
         return;
     }
     if (!event.isLeftButton() || dragging_)
         return;
     if (event.repeatClickCount() == 2 && point.x < valueLeft()) {
         commitValue(spec_.fallback);
+        return;
+    }
+    if (overReset(point)) {
+        commitValue(spec_.fallback);
+        hoverMoved(point);
         return;
     }
     if (point.x >= valueLeft()) {
@@ -858,7 +912,7 @@ bool Slider::mouseWheel(const MouseEvent& event)
     // macOS turns the wheel sideways with Shift
     const bool fine = event.isShiftDown();
     const float delta = fine && event.precise_wheel_delta_y == 0.0f ? event.precise_wheel_delta_x : event.precise_wheel_delta_y;
-    float step = highResolution() ? 0.01f : 1.0f / 127.0f;
+    float step = isController() && context_.state.highResolution ? 0.01f : 1.0f / 127.0f;
     float fineStep = 0.1f * step;
     if (spec_.kind == Kind::Decibels) {
         step = 0.5f;
@@ -902,9 +956,32 @@ void Slider::layout()
 {
     // The text of the field is at the same place as the value
     constexpr float margin = 6.0f;
-    const float left = std::round(spec_.labelWidth + trackWidth() + 12 - margin);
+    const float left = valueLeft();
     if (field_)
         field_->place(left, std::round((h() - 22) * 0.5f), w() - left, 22, margin);
+}
+
+void Slider::openMenu()
+{
+    // Another instrument can remove this slider while the menu is open
+    const auto unlessGone = [alive = aliveToken()](std::function<void()> action) {
+        return [alive, action = std::move(action)] {
+            if (!alive.expired())
+                action();
+        };
+    };
+    std::vector<Menu::Item> items;
+    items.push_back({ "Type a value", false, unlessGone([this] { editValue(); }) });
+    items.push_back({ "Reset to " + valueText(spec_.fallback, true), false, unlessGone([this] { commitValue(spec_.fallback); }) });
+    if (isController()) {
+        const std::string name = "CC " + std::to_string(controllerOf(spec_.param));
+        items.push_back({ "Copy \u201c" + name + "\u201d", false, unlessGone([this, name] { setClipboardText(name); }) });
+    }
+    constexpr float width = 164.0f;
+    const float height = Menu::heightFor(items.size());
+    const Point position = origin();
+    context_.overlay->open(std::make_unique<Menu>(context_, std::move(items)), position.x + valueLeft(),
+        position.y + std::round((h() + 22) * 0.5f) + 3, width, height);
 }
 
 void Slider::editValue()
@@ -917,8 +994,8 @@ void Slider::editValue()
         layout();
     }
     editing_ = true;
-    editedInHighResolution_ = highResolution();
-    editedText_ = valueText(false);
+    editedInHighResolution_ = context_.state.highResolution;
+    editedText_ = valueText(value_, false);
     field_->setVisible(true);
     field_->begin(editedText_);
     redraw();

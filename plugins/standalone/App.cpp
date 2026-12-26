@@ -232,6 +232,12 @@ void App::openAudio()
     nextRetry_ = Clock::now() + retryDelay_;
 }
 
+void App::retryAudio()
+{
+    retryDelay_ = kMinRetryDelay;
+    openAudio();
+}
+
 void App::prepareAudio(double sampleRate)
 {
     sampleRate_ = sampleRate;
@@ -329,11 +335,13 @@ std::string App::nameOf(Setting setting, const std::string& id)
     case Setting::System:
         return id.empty() ? "Automatic" : id;
     case Setting::Output:
-        return id.empty() ? "Default of the system" : id;
+        return id.empty() ? "System default" : id;
     case Setting::BufferSize:
-        return id == "0" ? "Automatic" : id + " samples";
+        return id == "0" ? "Automatic" : id + (id == "64" ? " samples, fastest, may crackle" : id == "2048" ? " samples, slowest, safest"
+                                                                                                            : " samples");
     case Setting::MidiInput:
-        return id == MidiInputs::kAll ? "All the devices" : id == MidiInputs::kNone ? "None" : MidiInputs::portOf(id);
+        return id == MidiInputs::kAll ? "All MIDI keyboards" : id == MidiInputs::kNone ? "None"
+                                                                                       : MidiInputs::portOf(id);
     }
     return {};
 }
@@ -397,8 +405,7 @@ void App::choose(Setting setting, const std::string& id)
     if (setting == Setting::MidiInput) {
         midi_.choose(id);
     } else {
-        retryDelay_ = kMinRetryDelay;
-        openAudio();
+        retryAudio();
     }
     if (onSettingsChanged)
         onSettingsChanged(settings_);

@@ -7,6 +7,7 @@
 #include "Editor.h"
 #include "../platform/Desktop.h"
 #include "Files.h"
+#include "InstrumentLibrary.h"
 #include "Panels.h"
 #include <visage/app.h>
 #include <algorithm>
@@ -21,9 +22,9 @@ namespace {
     constexpr float kHeight = 515.0f;
     constexpr float kTitleHeight = 48.0f;
     constexpr float kOutputHeight = 40.0f;
-    constexpr float kStripHeight = 32.0f;
     constexpr float kKeyboardHeight = 76.0f;
     constexpr int kTooltipDelay = 600; // milliseconds
+    constexpr int kLoadingDelay = 150; // before telling it
 
     class Tooltip final : public Widget {
     public:
@@ -61,25 +62,38 @@ namespace {
         Point anchor_;
     };
 
-    /// Border around the window while the user drags a file over it
-    class DropBorder final : public Widget {
+    /// Covers the window while the user drags a file over it
+    class DropTarget final : public Widget {
     public:
-        explicit DropBorder(Context& context)
+        explicit DropTarget(Context& context)
             : Widget(context)
         {
             setIgnoresMouseEvents(true, false);
             setOnTop(true);
         }
 
+        void show(const std::string& text)
+        {
+            text_ = text;
+            setVisible(true);
+            redraw();
+        }
+
     private:
         void paint(Canvas& canvas) override
         {
+            canvas.setColor(0xd1000000 | (theme().dropShade & 0xffffff));
+            canvas.fill(0, 0, w(), h());
             canvas.setColor(theme().accent);
             canvas.fill(0, 0, w(), 2);
             canvas.fill(0, h() - 2, w(), 2);
             canvas.fill(0, 0, 2, h());
             canvas.fill(w() - 2, 0, 2, h());
+            canvas.setColor(theme().text);
+            drawElidedText(canvas, text_, Weight::SemiBold, 15, Align::kCenter, 20, 0, w() - 40, h());
         }
+
+        std::string text_;
     };
 
     /// Closes with a click or Escape
@@ -121,18 +135,17 @@ namespace {
             , devices_(devices ? std::make_unique<SettingsPanel>(context_, Page::Devices) : nullptr)
             , strip_(context_)
             , keyboard_(context_)
-            , info_(context_)
             , tooltip_(context_)
-            , dropBorder_(context_)
+            , dropTarget_(context_)
         {
             context_.overlay = &overlay_;
             context_.chooseFile = [this](FileKind kind) { chooseFile(kind); };
             context_.createInstrument = [this] { createInstrument(); };
             context_.chooseUserFolder = [this] { chooseUserFolder(); };
             context_.showPage = [this](Page page) { showPage(page); };
-            context_.showInfo = [this](bool visible) { info_.setVisible(visible); };
+            context_.showBrowser = [this] { title_.openBrowser(); };
+            context_.library = &library_;
             context_.setZoom = [this](int zoom) { setZoom(zoom); };
-            context_.saveZoom = [this] { saveZoom(); };
             context_.setTheme = [this](const std::string& name) { setTheme(name); };
 
             addChild(title_);
@@ -144,9 +157,8 @@ namespace {
             addChild(strip_);
             addChild(keyboard_);
             addChild(overlay_, false);
-            addChild(info_, false);
             addChild(tooltip_, false);
-            addChild(dropBorder_, false);
+            addChild(dropTarget_, false);
             updatePalette();
             setPalette(&palette_);
             refresh();
@@ -174,21 +186,42 @@ namespace {
         {
             return context_.host.hasFile(FileKind::Kbm) ? R"(\.([sS][fF][zZ]|[sS][cC][lL]|[kK][bB][mM])$)" : R"(\.([sS][fF][zZ]|[sS][cC][lL])$)";
         }
-        void dragFilesEnter(const std::vector<std::string>&) override { dropBorder_.setVisible(true); }
-        void dragFilesExit() override { dropBorder_.setVisible(false); }
+        void dragFilesEnter(const std::vector<std::string>& paths) override
+        {
+            const std::vector<Dropped> files = usedFiles(paths);
+            static constexpr const char* names[kNumFiles] = { "", "the scale ", "the key mapping " };
+            std::string text = "Drop to load";
+            for (size_t i = 0; i < files.size(); ++i)
+                text += (i == 0 ? " " : " and ") + (names[enumIndex(files[i].kind)] + stemOf(files[i].path));
+            dropTarget_.show(text);
+        }
+        void dragFilesExit() override { dropTarget_.setVisible(false); }
         void dropFiles(const std::vector<std::string>& paths) override
         {
-            dropBorder_.setVisible(false);
-            for (FileKind kind : kAllFiles) {
-                static constexpr const char* extensions[kNumFiles] = { ".sfz", ".scl", ".kbm" };
-                for (const std::string& path : paths) {
-                    if (hasExtension(path, extensions[enumIndex(kind)]) && context_.host.hasFile(kind))
-                        context_.host.setFile(kind, path);
-                }
-            }
+            dropTarget_.setVisible(false);
+            for (const Dropped& file : usedFiles(paths))
+                context_.host.setFile(file.kind, file.path);
         }
 
     private:
+        struct Dropped {
+            FileKind kind;
+            std::string path;
+        };
+        /// The last one of each kind
+        std::vector<Dropped> usedFiles(const std::vector<std::string>& paths) const
+        {
+            static constexpr const char* extensions[kNumFiles] = { ".sfz", ".scl", ".kbm" };
+            std::vector<Dropped> files;
+            for (FileKind kind : kAllFiles) {
+                const auto isKind = [kind](const std::string& path) { return hasExtension(path, extensions[enumIndex(kind)]); };
+                const auto it = std::find_if(paths.rbegin(), paths.rend(), isKind);
+                if (it != paths.rend() && context_.host.hasFile(kind))
+                    files.push_back({ kind, *it });
+            }
+            return files;
+        }
+
         static Context& prepare(Context& context)
         {
             context.preferences.load();
@@ -222,19 +255,43 @@ namespace {
         void refresh()
         {
             context_.instrument = context_.host.description();
+            updateStatus();
             overlay_.refresh();
-            const bool hadStrip = strip_.isVisible();
             for (Widget* widget : std::initializer_list<Widget*> { &title_, &output_, shownPage(), &strip_, &keyboard_ })
                 widget->refresh();
-            if (strip_.empty() == hadStrip)
+            if (strip_.preferredHeight() != stripHeight_)
                 layout();
             updateTooltip();
+        }
+
+        /// Keep the previous status while an instrument loads
+        void updateStatus()
+        {
+            EditorHost& host = context_.host;
+            const long long now = visage::time::milliseconds();
+            if (host.loading()) {
+                if (loadingSince_ == 0)
+                    loadingSince_ = now;
+                context_.loading = now - loadingSince_ >= kLoadingDelay;
+                return;
+            }
+            loadingSince_ = 0;
+            context_.loading = false;
+            context_.status = host.file(FileKind::Sfz).empty() ? InstrumentStatus::None
+                : host.fileFailed(FileKind::Sfz)               ? InstrumentStatus::Failed
+                                                               : InstrumentStatus::Loaded;
         }
 
         void updateTooltip()
         {
             Widget* widget = context_.hovered;
-            const bool ready = widget && visage::time::milliseconds() - context_.hoveredSince > kTooltipDelay;
+            // It can disappear without the mouse moving
+            const auto shown = [](const visage::Frame* frame) {
+                while (frame && frame->isVisible())
+                    frame = frame->parent();
+                return !frame;
+            };
+            const bool ready = widget && shown(widget) && visage::time::milliseconds() - context_.hoveredSince > kTooltipDelay;
             const std::string text = ready ? widget->tooltip() : "";
             if (text.empty()) {
                 tooltip_.setVisible(false);
@@ -266,20 +323,19 @@ namespace {
             context_.zoom = static_cast<float>(context_.state.zoom) / 100.0f;
             const float w = width() / context_.zoom;
             const float h = height() / context_.zoom;
-            const float strip = strip_.empty() ? 0.0f : kStripHeight;
+            const float strip = stripHeight_ = strip_.preferredHeight();
             const float top = kTitleHeight + kOutputHeight;
-            strip_.setVisible(!strip_.empty());
+            strip_.setVisible(strip > 0.0f);
             title_.place(0, 0, w, kTitleHeight);
             output_.place(0, kTitleHeight, w, kOutputHeight);
             controls_.place(0, top, w, h - top - strip - kKeyboardHeight);
             settings_.place(0, top, w, h - top - strip - kKeyboardHeight);
             if (devices_)
                 devices_->place(0, top, w, h - top - strip - kKeyboardHeight);
-            strip_.place(0, h - kKeyboardHeight - strip, w, kStripHeight);
+            strip_.place(0, h - kKeyboardHeight - strip, w, strip);
             keyboard_.place(0, h - kKeyboardHeight, w, kKeyboardHeight);
-            overlay_.place(0, 0, w, h);
-            dropBorder_.place(0, 0, w, h);
-            info_.place(w - 20 - InfoPanel::kWidth, kTitleHeight - 6, InfoPanel::kWidth, InfoPanel::kHeight);
+            overlay_.place(0, 0, w, h - kKeyboardHeight); // the keys still play
+            dropTarget_.place(0, 0, w, h);
         }
 
         void updatePalette()
@@ -289,6 +345,7 @@ namespace {
             palette_.setColor(TextEditor::TextEditorBackground, visage::Color(theme.background));
             palette_.setColor(TextEditor::TextEditorBorder, visage::Color(theme.accent));
             palette_.setColor(TextEditor::TextEditorText, visage::Color(theme.text));
+            palette_.setColor(TextEditor::TextEditorDefaultText, visage::Color(theme.secondaryText));
             palette_.setColor(TextEditor::TextEditorCaret, visage::Color(theme.text));
             palette_.setColor(TextEditor::TextEditorSelection, visage::Color(theme.popupBorder));
             palette_.setValue(TextEditor::TextEditorRounding, 0.0f);
@@ -323,15 +380,11 @@ namespace {
                 showMessage({ "The host refuses this size." });
                 return;
             }
+            setDefaultZoom(zoom);
+            context_.preferences.zoom = zoom;
             // Even if the host keeps the same size
             layout();
             redrawAll();
-        }
-
-        void saveZoom()
-        {
-            setDefaultZoom(context_.state.zoom);
-            context_.preferences.zoom = context_.state.zoom;
         }
 
         void setTheme(const std::string& name)
@@ -358,7 +411,7 @@ namespace {
 
         void chooseFile(FileKind kind)
         {
-            static constexpr const char* titles[kNumFiles] = { "Load SFZ file", "Load Scala file", "Load keyboard mapping" };
+            static constexpr const char* titles[kNumFiles] = { "Open an SFZ file", "Open a Scala file", "Open a key mapping" };
             static constexpr const char* extensions[kNumFiles] = { "sfz", "scl", "kbm" };
             const auto index = enumIndex(kind);
             openDialog(FileDialog::Kind::Open, titles[index], context_.host.file(kind), extensions[index],
@@ -381,13 +434,16 @@ namespace {
 
         void chooseUserFolder()
         {
-            openDialog(FileDialog::Kind::Folder, "Choose your SFZ folder", "", "", [this](const std::string& path) {
+            openDialog(FileDialog::Kind::Folder, "Choose your instrument folder", "", "", [this](const std::string& path) {
                 setUserFolder(path);
                 context_.preferences.folder = userFolder();
             });
         }
 
         Context context_;
+        InstrumentLibrary library_;
+        long long loadingSince_ = 0; // milliseconds, or 0
+        float stripHeight_ = 0.0f;
         visage::Palette palette_;
         Overlay overlay_;
         TitleBar title_;
@@ -397,9 +453,8 @@ namespace {
         std::unique_ptr<SettingsPanel> devices_; // or null
         KeyswitchStrip strip_;
         Keyboard keyboard_;
-        InfoPanel info_;
         Tooltip tooltip_;
-        DropBorder dropBorder_;
+        DropTarget dropTarget_;
         std::unique_ptr<FileDialog> dialog_;
     };
 

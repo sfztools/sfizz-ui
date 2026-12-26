@@ -13,9 +13,10 @@ namespace sfizz2 {
 
 namespace {
 
-    constexpr float kFieldWidth = 148.0f;
+    constexpr float kFieldWidth = 168.0f;
     constexpr float kDeviceFieldWidth = 248.0f;
     constexpr float kFieldHeight = 25.0f;
+    constexpr float kCellGap = 4.0f;
 
     /// Something to click, with a text on the left and an icon on the right
     class Field final : public Widget {
@@ -80,7 +81,7 @@ namespace {
         bool failed_ = false;
     };
 
-    /// A text which changes on its own. It is in the tooltip if it is too long.
+    /// What a device does, with more about it in the tooltip
     class StatusText final : public Widget {
     public:
         StatusText(Context& context, std::function<std::string()> text)
@@ -88,27 +89,56 @@ namespace {
             , textFunction_(std::move(text))
         {
         }
-        std::string tooltip() override { return elided_ ? text_ : std::string(); }
+
+        std::function<std::string()> details = [] { return std::string(); };
+        std::function<bool()> failed = [] { return false; };
+        /// Counter of what makes a light blink, or empty when there is no light
+        std::function<std::optional<size_t>()> activity = [] { return std::optional<size_t>(); };
+
+        std::string tooltip() override
+        {
+            const std::string text = details();
+            return !text.empty() ? text : elided_ ? text_
+                                                  : std::string();
+        }
 
         void refresh() override
         {
+            const long long now = visage::time::milliseconds();
+            const std::optional<size_t> count = activity();
+            if (count && count_ && *count != *count_)
+                litUntil_ = now + 120;
             const std::string text = textFunction_();
-            if (text != text_) {
-                text_ = text;
+            const bool isLit = now < litUntil_;
+            const bool hasFailed = failed();
+            if (text != text_ || isLit != lit_ || hasFailed != failed_ || count.has_value() != count_.has_value())
                 redraw();
-            }
+            text_ = text;
+            lit_ = isLit;
+            failed_ = hasFailed;
+            count_ = count;
         }
 
     private:
         void paint(Canvas& canvas) override
         {
-            elided_ = textWidth(text_, font(Weight::Regular, 12, canvas.state()->scale)) > w();
-            canvas.setColor(theme().secondaryText);
-            drawElidedText(canvas, text_, Weight::Regular, 12, Align::kLeft, 0, 0, w(), h());
+            float left = 0.0f;
+            if (count_) {
+                canvas.setColor(lit_ ? theme().accent : theme().switchOff);
+                canvas.fill(0, std::round(h() * 0.5f) - 4, 8, 8);
+                left = 16.0f;
+            }
+            elided_ = textWidth(text_, font(Weight::Regular, 12, 2.0f)) > w() - left;
+            canvas.setColor(failed_ ? theme().warning : theme().secondaryText);
+            drawElidedText(canvas, text_, Weight::Regular, 12, Align::kLeft, left, 0, w() - left, h());
         }
 
         const std::function<std::string()> textFunction_;
         std::string text_;
+        std::optional<size_t> count_;
+        long long litUntil_ = 0;
+        bool lit_ = false;
+        bool failed_ = false;
         bool elided_ = false;
     };
 
@@ -204,18 +234,10 @@ namespace {
         Menu menu_;
     };
 
-    std::string folderName(std::string path)
-    {
-        const size_t end = path.find_last_not_of("/\\");
-        if (end == std::string::npos)
-            return path.empty() ? "None" : path;
-        path.resize(end + 1);
-        return path.substr(path.find_last_of("/\\") + 1);
-    }
-
     struct Choice {
         std::string text;
         float value;
+        std::string note = {}; // only in the menu
     };
 
     std::vector<Choice> numbered(std::initializer_list<const char*> names)
@@ -223,6 +245,8 @@ namespace {
         std::vector<Choice> choices;
         for (const char* name : names)
             choices.push_back({ name, static_cast<float>(choices.size()) });
+        choices.front().note = "rough";
+        choices.back().note = "best, heavy";
         return choices;
     }
 
@@ -232,14 +256,19 @@ struct SettingsPanel::Row {
     std::string label;
     struct Cell {
         std::unique_ptr<Widget> widget;
-        float width;
+        float width; // or 0 for what the others leave
+        std::function<bool()> shown = {}; // or always
+        bool isShown() const { return !shown || shown(); }
     };
     std::vector<Cell> cells;
 };
 
 struct SettingsPanel::Group {
     const char* name;
-    std::vector<Row> rows;
+    const char* scope;
+    int column;
+    bool basic; // or only shown with all the settings
+    std::vector<Row> rows = {};
     float x = 0.0f; // of the heading
     float y = 0.0f;
 };
@@ -247,6 +276,15 @@ struct SettingsPanel::Group {
 SettingsPanel::SettingsPanel(Context& context, Page page)
     : Widget(context)
     , fieldWidth_(page == Page::Devices ? kDeviceFieldWidth : kFieldWidth)
+    , more_(context, "Show more", 12, [this] {
+        context_.state.allSettings = !context_.state.allSettings;
+        scroller_ = {};
+        refresh();
+        layout();
+        redraw();
+    })
+    , retry_(context, "Try now", 13, [this] { context_.devices->retryAudio(); })
+    , hasMore_(page != Page::Devices)
 {
     if (page == Page::Devices)
         addDevices();
@@ -259,6 +297,29 @@ SettingsPanel::SettingsPanel(Context& context, Page page)
                 addChild(cell.widget.get());
         }
     }
+    addChild(more_, hasMore_);
+    addChild(retry_, false);
+}
+
+bool SettingsPanel::isShown(const Group& group) const
+{
+    return group.basic || context_.state.allSettings;
+}
+
+/// Settings which are not shown and have another value than the default one
+int SettingsPanel::numHiddenChanges() const
+{
+    static constexpr Control controls[] = { Control::ScalaRootKey, Control::StretchedTuning, Control::Polyphony, Control::PreloadSize,
+        Control::SampleQuality, Control::FreewheelingSampleQuality, Control::OscillatorQuality, Control::FreewheelingOscillatorQuality,
+        Control::LegacyLevels };
+    EditorHost& host = context_.host;
+    const auto changed = [&host](Control control) {
+        return host.hasControl(control) && std::abs(host.value(paramOf(control)) - controlSpec(control).fallback) > 1e-4f;
+    };
+    int count = static_cast<int>(std::count_if(std::begin(controls), std::end(controls), changed));
+    for (FileKind kind : { FileKind::Scala, FileKind::Kbm })
+        count += host.hasFile(kind) && !host.file(kind).empty();
+    return count;
 }
 
 void SettingsPanel::addSettings()
@@ -293,8 +354,15 @@ void SettingsPanel::addSettings()
             current,
             [set, control, choices, current] {
                 std::vector<Menu::Item> items;
-                for (const Choice& c : choices)
-                    items.push_back({ c.text, c.text == current(), [set, control, c] { set(control, c.value); } });
+                for (const Choice& c : choices) {
+                    std::string text = c.text;
+                    const bool isDefault = c.value == controlSpec(control).fallback;
+                    if (isDefault)
+                        text += c.note.empty() ? " (default)" : " (best, default)";
+                    else if (!c.note.empty())
+                        text += " (" + c.note + ")";
+                    items.push_back({ text, c.text == current(), [set, control, c] { set(control, c.value); } });
+                }
                 return items;
             },
             fieldWidth_, false));
@@ -313,100 +381,39 @@ void SettingsPanel::addSettings()
                 return path.empty() ? fallback : stemOf(path); },
             [this, kind](Field&) { context_.chooseFile(kind); });
         file->failed = [&host, kind] { return host.fileFailed(kind); };
-        file->tip = [&host, kind] { return (host.fileFailed(kind) ? "Can't load " : "") + host.file(kind); };
-        row.cells.push_back({ std::move(file), fieldWidth_ - 4 - kFieldHeight });
+        file->tip = [&host, kind] { return (host.fileFailed(kind) ? "Can\u2019t open " : "") + host.file(kind); };
+        row.cells.push_back({ std::move(file), 0 });
         auto reset = std::make_unique<Field>(
-            context_, &kIconReset, [] { return std::string(); }, [&host, kind](Field&) { host.setFile(kind, ""); });
-        reset->enabled = [&host, kind] { return !host.file(kind).empty(); };
-        reset->tip = [&host, kind] { return host.file(kind).empty() ? "" : "Use the default"; };
-        row.cells.push_back({ std::move(reset), kFieldHeight });
+            context_, &kIconCross, [] { return std::string(); }, [&host, kind](Field&) { host.setFile(kind, ""); });
+        reset->tip = [kind] { return kind == FileKind::Scala ? "Back to equal temperament" : "Back to none"; };
+        row.cells.push_back({ std::move(reset), kFieldHeight, [&host, kind] { return !host.file(kind).empty(); } });
         return row;
     };
 
-    // --- Engine
+    const char* const project = context_.devices ? "" : "saved in the project";
+    const char* const program = context_.devices ? "" : "for all projects";
+
+    // --- Playing
 
     constexpr float kValueWidth = 70.0f; // for "Hard 100"
-    Group engine { "Engine", {} };
+    Group playing { "Playing", project, 0, true };
     const ControlSpec& volumeSpec = controlSpec(Control::Volume);
     Row volume { "Master volume", {} };
-    volume.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Decibels, paramOf(Control::Volume), "", "Volume of the plugin, whatever the instrument. Double-click to reset", 0, kValueWidth, volumeSpec.fallback, -60.0f, volumeSpec.max }),
+    volume.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Decibels, paramOf(Control::Volume), "", "Volume of the plugin, whatever the instrument", 0, kValueWidth, volumeSpec.fallback, -60.0f, volumeSpec.max }),
         fieldWidth_ });
-    engine.rows.push_back(std::move(volume));
+    playing.rows.push_back(std::move(volume));
     if (host.hasControl(Control::VelocityCurve)) {
         const ControlSpec& curveSpec = controlSpec(Control::VelocityCurve);
         Row curve { "Velocity curve", {} };
-        curve.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::VelocityCurve, paramOf(Control::VelocityCurve), "", "Soft needs less force to play loud, and hard needs more. Double-click to reset", 0, kValueWidth, curveSpec.fallback, curveSpec.min, curveSpec.max }),
+        curve.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::VelocityCurve, paramOf(Control::VelocityCurve), "", "Soft: play loud with less force. Hard: play loud with more force", 0, kValueWidth, curveSpec.fallback, curveSpec.min, curveSpec.max }),
             fieldWidth_ });
-        engine.rows.push_back(std::move(curve));
+        playing.rows.push_back(std::move(curve));
     }
-    std::vector<Choice> preloads;
-    for (int frames = 1024; frames <= 65536; frames *= 2)
-        preloads.push_back({ std::to_string(frames * 4 / 1024) + " kB", static_cast<float>(frames) });
-    engine.rows.push_back(choice("Preload size", Control::PreloadSize, std::move(preloads)));
-    engine.rows.push_back(toggle("Sustain cancels release", Control::SustainCancelsRelease));
-    if (host.hasControl(Control::LegacyLevels))
-        engine.rows.push_back(toggle("Levels of sfizz 1", Control::LegacyLevels));
-    groups_.push_back(std::move(engine));
 
-    // --- Rendering
-
-    const std::vector<Choice> sampleQualities = numbered({ "Nearest", "Linear", "Polynomial", "Sinc 8", "Sinc 12",
-        "Sinc 16", "Sinc 24", "Sinc 36", "Sinc 48", "Sinc 60", "Sinc 72" });
-    const std::vector<Choice> oscillatorQualities = numbered({ "Nearest", "Linear", "High", "Dual-High" });
-    Group rendering { "Rendering", {} };
-    std::vector<Choice> voices;
-    for (int count : { 1, 2, 4, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256 })
-        voices.push_back({ std::to_string(count), static_cast<float>(count) });
-    rendering.rows.push_back(choice("Max voices", Control::Polyphony, std::move(voices)));
-    rendering.rows.push_back(choice("Sample quality", Control::SampleQuality, sampleQualities));
-    if (host.hasControl(Control::FreewheelingSampleQuality))
-        rendering.rows.push_back(choice("Sample quality, offline", Control::FreewheelingSampleQuality, sampleQualities));
-    rendering.rows.push_back(choice("Oscillator quality", Control::OscillatorQuality, oscillatorQualities));
-    if (host.hasControl(Control::FreewheelingOscillatorQuality))
-        rendering.rows.push_back(choice("Oscillator quality, offline", Control::FreewheelingOscillatorQuality, oscillatorQualities));
-    groups_.push_back(std::move(rendering));
-
-    // --- Tuning
-
-    Group tuning { "Tuning", {} };
-    tuning.rows.push_back(fileRow("Scala file", FileKind::Scala, "Equal temperament"));
-    if (host.hasFile(FileKind::Kbm))
-        tuning.rows.push_back(fileRow("Keyboard mapping", FileKind::Kbm, "None"));
-
-    // A mapping file sets these two instead
+    // A mapping file sets the pitch and the root key instead
     const auto withoutMapping = [&host] { return !host.hasFile(FileKind::Kbm) || host.file(FileKind::Kbm).empty(); };
 
-    const auto rootKey = [&host] { return std::clamp(static_cast<int>(std::lround(host.value(paramOf(Control::ScalaRootKey)))), 0, 127); };
-    Row root { "Root key", {} };
-    root.cells.push_back(dropdown(
-        [rootKey] { return std::string(pitchClassName(rootKey())); },
-        [set, rootKey] {
-            std::vector<Menu::Item> items;
-            for (int note = 0; note < 12; ++note) {
-                const int key = rootKey() / 12 * 12 + note;
-                if (key <= 127)
-                    items.push_back({ pitchClassName(note), note == rootKey() % 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
-            }
-            return items;
-        },
-        72, true));
-    root.cells.push_back(dropdown(
-        [rootKey] { return std::to_string(rootKey() / 12 - 1); },
-        [set, rootKey] {
-            std::vector<Menu::Item> items;
-            for (int octave = 0; octave <= 10; ++octave) {
-                const int key = octave * 12 + rootKey() % 12;
-                if (key <= 127)
-                    items.push_back({ std::to_string(octave - 1), octave == rootKey() / 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
-            }
-            return items;
-        },
-        72, true));
-    for (Row::Cell& cell : root.cells)
-        static_cast<Field&>(*cell.widget).enabled = withoutMapping;
-    tuning.rows.push_back(std::move(root));
-
-    Row frequency { "Frequency", {} };
+    Row frequency { "Concert pitch", {} };
     auto frequencyField = std::make_unique<Field>(
         context_, &kIconDown, [&host] { return decimal(host.value(paramOf(Control::TuningFrequency)), 1) + " Hz"; },
         [this, &host, set](Field& field) {
@@ -430,20 +437,59 @@ void SettingsPanel::addSettings()
                 items.push_back({ preset.text, std::abs(preset.value - value) < 0.05f, [setFrequency, &preset] { setFrequency(preset.value); } });
             const float height = 216.0f;
             context_.overlay->openAt(std::make_unique<FrequencyPopup>(context_, value, std::move(items), setFrequency),
-                field, FrequencyPopup::kWidth, height, true, true);
+                field, FrequencyPopup::kWidth, height, true, false);
         });
     frequencyField->enabled = withoutMapping;
     frequency.cells.push_back({ std::move(frequencyField), fieldWidth_ });
-    tuning.rows.push_back(std::move(frequency));
+    playing.rows.push_back(std::move(frequency));
+    playing.rows.push_back(toggle("Sustain cancels release", Control::SustainCancelsRelease));
+    groups_.push_back(std::move(playing));
+
+    // --- Tuning
+
+    Group tuning { "Tuning", project, 0, false };
+    tuning.rows.push_back(fileRow("Scale (.scl)", FileKind::Scala, "Equal temperament"));
+    if (host.hasFile(FileKind::Kbm))
+        tuning.rows.push_back(fileRow("Key mapping (.kbm)", FileKind::Kbm, "None"));
+
+    const auto rootKey = [&host] { return std::clamp(static_cast<int>(std::lround(host.value(paramOf(Control::ScalaRootKey)))), 0, 127); };
+    Row root { "Root key", {} };
+    root.cells.push_back(dropdown(
+        [rootKey] { return std::string(pitchClassName(rootKey())); },
+        [set, rootKey] {
+            std::vector<Menu::Item> items;
+            for (int note = 0; note < 12; ++note) {
+                const int key = rootKey() / 12 * 12 + note;
+                if (key <= 127)
+                    items.push_back({ pitchClassName(note), note == rootKey() % 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
+            }
+            return items;
+        },
+        82, true));
+    root.cells.push_back(dropdown(
+        [rootKey] { return std::to_string(rootKey() / 12 - 1); },
+        [set, rootKey] {
+            std::vector<Menu::Item> items;
+            for (int octave = 0; octave <= 10; ++octave) {
+                const int key = octave * 12 + rootKey() % 12;
+                if (key <= 127)
+                    items.push_back({ std::to_string(octave - 1), octave == rootKey() / 12, [set, key] { set(Control::ScalaRootKey, static_cast<float>(key)); } });
+            }
+            return items;
+        },
+        82, true));
+    for (Row::Cell& cell : root.cells)
+        static_cast<Field&>(*cell.widget).enabled = withoutMapping;
+    tuning.rows.push_back(std::move(root));
 
     Row stretch { "Stretch", {} };
-    stretch.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Percent, paramOf(Control::StretchedTuning), "", "Double-click to reset", 0, 46, 0.0f }), fieldWidth_ });
+    stretch.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Percent, paramOf(Control::StretchedTuning), "", "Widen the octaves, as piano tuners do", 0, 46, 0.0f }), fieldWidth_ });
     tuning.rows.push_back(std::move(stretch));
     groups_.push_back(std::move(tuning));
 
-    // --- Interface
+    // --- Program
 
-    Group display { "Interface", {} };
+    Group display { "Program", program, 1, true };
     Row theme { "Theme", {} };
     theme.cells.push_back(dropdown(
         [this] { return context_.preferences.theme; },
@@ -453,12 +499,15 @@ void SettingsPanel::addSettings()
                 items.push_back({ name, name == context_.preferences.theme, [this, name] { context_.setTheme(name); } });
             return items;
         },
-        fieldWidth_, true));
+        fieldWidth_, false));
     display.rows.push_back(std::move(theme));
 
-    Row folder { "User SFZ folder", {} };
+    Row folder { "Instrument folder", {} };
     auto folderField = std::make_unique<Field>(
-        context_, &kIconFolder, [this] { return folderName(context_.preferences.folder); }, [this](Field&) { context_.chooseUserFolder(); });
+        context_, &kIconFolder, [this] {
+        const std::string name = folderName(context_.preferences.folder);
+        return name.empty() ? "None" : name; },
+        [this](Field&) { context_.chooseUserFolder(); });
     folderField->tip = [this] { return context_.preferences.folder; };
     folder.cells.push_back({ std::move(folderField), fieldWidth_ });
     display.rows.push_back(std::move(folder));
@@ -472,18 +521,34 @@ void SettingsPanel::addSettings()
                 items.push_back({ std::to_string(percent) + "%", percent == context_.state.zoom, [this, percent] { context_.setZoom(percent); } });
             return items;
         },
-        fieldWidth_, true));
+        fieldWidth_, false));
     display.rows.push_back(std::move(zoom));
 
-    Row standard { "Default zoom", {} };
-    const auto zoomDiffers = [this] { return context_.preferences.zoom != context_.state.zoom; };
-    auto standardField = std::make_unique<Field>(
-        context_, nullptr, [this, zoomDiffers] { return zoomDiffers() ? "Use current" : std::to_string(context_.state.zoom) + "%, as now"; },
-        [this](Field&) { context_.saveZoom(); });
-    standardField->enabled = zoomDiffers;
-    standard.cells.push_back({ std::move(standardField), fieldWidth_ });
-    display.rows.push_back(std::move(standard));
     groups_.push_back(std::move(display));
+
+    // --- Engine
+
+    const std::vector<Choice> sampleQualities = numbered({ "Nearest", "Linear", "Polynomial", "Sinc 8", "Sinc 12",
+        "Sinc 16", "Sinc 24", "Sinc 36", "Sinc 48", "Sinc 60", "Sinc 72" });
+    const std::vector<Choice> oscillatorQualities = numbered({ "Nearest", "Linear", "High", "Dual-High" });
+    Group engine { "Engine", project, 1, false };
+    std::vector<Choice> voices;
+    for (int count : { 1, 2, 4, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256 })
+        voices.push_back({ std::to_string(count), static_cast<float>(count) });
+    engine.rows.push_back(choice("Max voices", Control::Polyphony, std::move(voices)));
+    std::vector<Choice> preloads;
+    for (int frames = 1024; frames <= 65536; frames *= 2)
+        preloads.push_back({ std::to_string(frames * 4 / 1024) + " kB", static_cast<float>(frames) });
+    engine.rows.push_back(choice("Preload size", Control::PreloadSize, std::move(preloads)));
+    engine.rows.push_back(choice("Sample quality", Control::SampleQuality, sampleQualities));
+    if (host.hasControl(Control::FreewheelingSampleQuality))
+        engine.rows.push_back(choice("\u2026 when exporting", Control::FreewheelingSampleQuality, sampleQualities));
+    engine.rows.push_back(choice("Oscillator quality", Control::OscillatorQuality, oscillatorQualities));
+    if (host.hasControl(Control::FreewheelingOscillatorQuality))
+        engine.rows.push_back(choice("\u2026 when exporting", Control::FreewheelingOscillatorQuality, oscillatorQualities));
+    if (host.hasControl(Control::LegacyLevels))
+        engine.rows.push_back(toggle("Levels of sfizz 1", Control::LegacyLevels));
+    groups_.push_back(std::move(engine));
 }
 
 void SettingsPanel::addDevices()
@@ -505,23 +570,25 @@ void SettingsPanel::addDevices()
         row.cells.push_back({ std::move(field), fieldWidth_ });
         return row;
     };
-    const auto status = [&](std::function<std::string()> text) {
-        Row row { "Status", {} };
-        row.cells.push_back({ std::make_unique<StatusText>(context_, std::move(text)), fieldWidth_ });
-        return row;
-    };
-
-    Group audio { "Audio", {} };
-    if (devices.choices(Setting::System).size() > 2) // the automatic one and another
-        audio.rows.push_back(choice("System", Setting::System));
+    Group audio { "Audio", "", 0, true };
     audio.rows.push_back(choice("Output", Setting::Output));
-    audio.rows.push_back(choice("Buffer size", Setting::BufferSize));
-    audio.rows.push_back(status([&devices] { return devices.audioStatus(); }));
+    audio.rows.push_back(choice("Response", Setting::BufferSize));
+    if (devices.choices(Setting::System).size() > 2) // the automatic one and another
+        audio.rows.push_back(choice("Audio driver", Setting::System));
+    auto audioStatus = std::make_unique<StatusText>(context_, [&devices] { return devices.audioStatus(); });
+    audioStatus->details = [&devices] { return devices.audioDetails(); };
+    audioStatus->failed = [&devices] { return !devices.audioRunning(); };
+    audio.rows.push_back({ "Status", {} });
+    audio.rows.back().cells.push_back({ std::move(audioStatus), fieldWidth_ });
     groups_.push_back(std::move(audio));
 
-    Group midi { "MIDI", {} };
-    midi.rows.push_back(choice("Input", Setting::MidiInput));
-    midi.rows.push_back(status([&devices] { return devices.midiStatus(); }));
+    Group midi { "MIDI", "", 1, true };
+    midi.rows.push_back(choice("Keyboard", Setting::MidiInput));
+    auto midiStatus = std::make_unique<StatusText>(context_, [&devices] { return devices.midiStatus(); });
+    midiStatus->activity = [&devices] { return devices.midiConnected() ? std::optional<size_t>(devices.midiMessages()) : std::nullopt; };
+    midiStatus->details = [&devices] { return devices.midiConnected() ? devices.midiStatus() + ". The light blinks when a message arrives." : std::string(); };
+    midi.rows.push_back({ "Status", {} });
+    midi.rows.back().cells.push_back({ std::move(midiStatus), fieldWidth_ });
     groups_.push_back(std::move(midi));
 }
 
@@ -529,63 +596,147 @@ SettingsPanel::~SettingsPanel() = default;
 
 void SettingsPanel::refresh()
 {
+    bool changed = false;
     for (Group& group : groups_) {
         for (Row& row : group.rows) {
-            for (Row::Cell& cell : row.cells)
-                cell.widget->refresh();
+            for (Row::Cell& cell : row.cells) {
+                const bool shown = isShown(group) && cell.isShown();
+                changed = changed || shown != cell.widget->isVisible();
+                cell.widget->setVisible(shown);
+                if (shown)
+                    cell.widget->refresh();
+            }
         }
+    }
+    const bool noSound = !hasMore_ && !context_.devices->audioRunning();
+    if (noSound != noSound_ || changed) {
+        noSound_ = noSound;
+        retry_.setVisible(noSound);
+        layout();
+        redraw();
+    }
+    if (hasMore_) {
+        const int hidden = context_.state.allSettings ? 0 : numHiddenChanges();
+        more_.setText(context_.state.allSettings ? "Show less" : hidden > 0 ? "Show more (" + std::to_string(hidden) + " changed)"
+                                                                            : "Show more");
+        more_.place(20, more_.y() / context_.zoom, more_.preferredWidth(), kFieldHeight);
     }
 }
 
 namespace {
+    constexpr float kTop = 16.0f;
+    constexpr float kRowHeight = 26.0f;
     constexpr float kHeading = 21.0f;
-    constexpr float kMinRowHeight = 26.0f;
-    constexpr float kMaxRowHeight = 29.0f;
     constexpr float kGroupGap = 14.0f;
     constexpr float kColumnGap = 56.0f;
+    constexpr float kButtonMargin = 6.0f;
+    constexpr float kNoSoundTop = 14.0f;
+    constexpr float kNoSoundHeight = 58.0f;
 }
 
 void SettingsPanel::layout()
 {
     const float column = (w() - 40 - kColumnGap) * 0.5f;
-    // Those of the longest group of a line
-    const auto rowsOf = [this](size_t line) {
-        size_t rows = 0;
-        for (size_t g = 2 * line; g < std::min(2 * line + 2, groups_.size()); ++g)
-            rows = std::max(rows, groups_[g].rows.size());
-        return static_cast<float>(rows);
-    };
-    // Closer rows if the key switches take some of the height
-    rowHeight_ = std::clamp((h() - 2 * kHeading - kGroupGap) / (rowsOf(0) + rowsOf(1)), kMinRowHeight, kMaxRowHeight);
-    const float upper = kHeading + rowHeight_ * rowsOf(0);
-    const float lower = groups_.size() > 2 ? kGroupGap + kHeading + rowHeight_ * rowsOf(1) : 0.0f;
-    const float top = std::max(0.0f, (h() - upper - lower) * 0.5f);
-    for (size_t g = 0; g < groups_.size(); ++g) {
-        groups_[g].x = 20 + static_cast<float>(g % 2) * (column + kColumnGap);
-        groups_[g].y = top + (g < 2 ? 0.0f : upper + kGroupGap);
-        float y = groups_[g].y + kHeading;
-        for (Row& row : groups_[g].rows) {
-            float x = groups_[g].x + column - fieldWidth_;
+    // The same with all the settings or not and at any height, so that nothing moves
+    const float top = noSound_ ? kNoSoundTop + kNoSoundHeight + 20 : kTop;
+
+    float bottoms[2] = { top, top }; // of the columns
+    for (const Group& group : groups_) {
+        float& bottom = bottoms[group.column];
+        if (isShown(group))
+            bottom += (bottom > top ? kGroupGap : 0.0f) + kHeading + kRowHeight * static_cast<float>(group.rows.size());
+    }
+    const float withButton = hasMore_ ? bottoms[0] + 2 * kButtonMargin + kFieldHeight : 0.0f;
+    scroller_.setSizes(std::max({ bottoms[0], bottoms[1], withButton }), h());
+    const float scroll = scroller_.position();
+    more_.place(20, std::max(h(), withButton) - kButtonMargin - kFieldHeight - scroll, more_.preferredWidth(), kFieldHeight);
+    retry_.place(w() - 20 - 16 - retry_.preferredWidth(), kNoSoundTop + 15 - scroll, retry_.preferredWidth(), 28);
+
+    float next[2] = { top - scroll, top - scroll };
+    for (Group& group : groups_) {
+        if (!isShown(group))
+            continue;
+        group.x = 20 + static_cast<float>(group.column) * (column + kColumnGap);
+        group.y = next[group.column];
+        float y = group.y + kHeading;
+        for (Row& row : group.rows) {
+            float left = fieldWidth_ + kCellGap; // for the cell without a width
+            for (const Row::Cell& cell : row.cells)
+                left -= cell.isShown() ? cell.width + kCellGap : 0.0f;
+            float x = group.x + column - fieldWidth_;
             for (Row::Cell& cell : row.cells) {
-                cell.widget->place(x, y + (rowHeight_ - kFieldHeight) * 0.5f, cell.width, kFieldHeight);
-                x += cell.width + 4;
+                if (!cell.isShown())
+                    continue;
+                const float width = cell.width > 0.0f ? cell.width : left;
+                cell.widget->place(x, y + (kRowHeight - kFieldHeight) * 0.5f, width, kFieldHeight);
+                x += width + kCellGap;
             }
-            y += rowHeight_;
+            y += kRowHeight;
         }
+        next[group.column] = y + kGroupGap;
     }
 }
 
 void SettingsPanel::paint(Canvas& canvas)
 {
     const float column = (w() - 40 - kColumnGap) * 0.5f;
+    if (noSound_) {
+        const float top = kNoSoundTop - scroller_.position();
+        const float width = w() - 40;
+        canvas.setColor(theme().warning);
+        canvas.fill(20, top, width, 1);
+        canvas.fill(20, top + kNoSoundHeight - 1, width, 1);
+        canvas.fill(20, top, 1, kNoSoundHeight);
+        canvas.fill(19 + width, top, 1, kNoSoundHeight);
+        drawText(canvas, "No sound: the audio output can\u2019t start", Weight::SemiBold, 13, Align::kLeft, 36, top + 10, width - 120, 19);
+        canvas.setColor(theme().label);
+        drawText(canvas, "It may be unplugged, or another program may be using it. sfizz keeps trying.", Weight::Regular, 13, Align::kLeft,
+            36, top + 29, width - 120, 19);
+    }
     for (const Group& group : groups_) {
-        canvas.setColor(theme().accent);
+        if (!isShown(group))
+            continue;
+        canvas.setColor(theme().text);
         drawText(canvas, group.name, Weight::SemiBold, 12, Align::kLeft, group.x, group.y, column, 18);
+        canvas.setColor(theme().secondaryText);
+        const float name = textWidth(group.name, font(Weight::SemiBold, 12, 2.0f));
+        drawText(canvas, group.scope, Weight::Regular, 12, Align::kLeft, group.x + name + 8, group.y, column - name - 8, 18);
         canvas.setColor(theme().label);
         for (size_t r = 0; r < group.rows.size(); ++r)
             drawText(canvas, group.rows[r].label, Weight::Regular, 13, Align::kLeft,
-                group.x, group.y + kHeading + static_cast<float>(r) * rowHeight_, column - fieldWidth_, rowHeight_);
+                group.x, group.y + kHeading + static_cast<float>(r) * kRowHeight, column - fieldWidth_, kRowHeight);
     }
+    scroller_.paint(canvas, theme(), w());
+}
+
+void SettingsPanel::mouseDown(const MouseEvent& event)
+{
+    if (scroller_.press(at(event), w())) {
+        layout();
+        redraw();
+    }
+}
+
+void SettingsPanel::mouseDrag(const MouseEvent& event)
+{
+    if (scroller_.drag(at(event))) {
+        layout();
+        redraw();
+    }
+}
+
+void SettingsPanel::mouseUp(const MouseEvent&)
+{
+    scroller_.release();
+}
+
+bool SettingsPanel::mouseWheel(const MouseEvent& event)
+{
+    if (!scroller_.wheel(event))
+        return false;
+    layout();
+    redraw();
+    return true;
 }
 
 } // namespace sfizz2

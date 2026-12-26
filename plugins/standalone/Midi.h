@@ -51,6 +51,9 @@ public:
         return true;
     }
 
+    /// Number of messages since the beginning
+    size_t received() const { return write_.load(std::memory_order_relaxed); }
+
 private:
     std::array<MidiMessage, 2048> messages_; // a power of 2, since positions wrap around
     std::mutex mutex_; // of the writers
@@ -87,8 +90,9 @@ public:
 
     /// The names of the ports, connected or not
     std::vector<std::string> ports() const;
-    /// For the user
+    /// For the user: the connected ports, or why there is none
     const std::string& status() const { return status_; }
+    bool connected() const;
 
 private:
     static constexpr const char* kPortPrefix = "port:";

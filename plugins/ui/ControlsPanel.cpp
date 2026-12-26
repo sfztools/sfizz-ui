@@ -4,6 +4,7 @@
 // license. You should have receive a LICENSE.md file along with the code.
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
+#include "../platform/Desktop.h"
 #include "Files.h"
 #include "Panels.h"
 #include "embedded/sfizz2_resources.h"
@@ -72,9 +73,115 @@ struct ControlsPanel::Background {
     }
 };
 
-ControlsPanel::ControlsPanel(Context& context)
+namespace {
+
+    constexpr float kValueWidth = 68.0f;
+    constexpr float kLabelMargin = 12.0f;
+
+    /// Covers the controls of the previous instrument while another loads
+    class Veil final : public Widget {
+    public:
+        using Widget::Widget;
+
+    private:
+        void paint(Canvas& canvas) override
+        {
+            canvas.setColor(0x99000000 | (theme().background & 0xffffff));
+            canvas.fill(0, 0, w(), h());
+        }
+    };
+
+} // namespace
+
+// --- StatusPanel
+
+StatusPanel::StatusPanel(Context& context)
     : Widget(context)
 {
+}
+
+void StatusPanel::refresh()
+{
+    const std::string file = context_.host.file(FileKind::Sfz);
+    if (status_ == context_.status && file == file_)
+        return;
+    status_ = context_.status;
+    file_ = file;
+    update();
+}
+
+void StatusPanel::update()
+{
+    exists_ = !file_.empty() && fileExists(file_);
+    buttons_.clear();
+    const auto add = [this](const char* text, std::function<void()> action) {
+        buttons_.push_back(std::make_unique<TextButton>(context_, text, 13, std::move(action)));
+        addChild(buttons_.back().get());
+    };
+    if (status_ == InstrumentStatus::None) {
+        add("Browse instruments", [this] { context_.showBrowser(); });
+        add("Open a file\u2026", [this] { context_.chooseFile(FileKind::Sfz); });
+    } else {
+        if (exists_)
+            add("Edit in text editor", [this] { openInEditor(file_); });
+        else
+            add("Find the file\u2026", [this] { context_.chooseFile(FileKind::Sfz); });
+        add("Try again", [this] {
+            exists_ = fileExists(file_);
+            context_.host.setFile(FileKind::Sfz, file_);
+        });
+        add("Choose another", [this] { context_.showBrowser(); });
+    }
+    layout();
+    redraw();
+}
+
+float StatusPanel::top() const
+{
+    return std::round(h() * 0.5f) - (status_ == InstrumentStatus::None ? 61 : 51);
+}
+
+void StatusPanel::layout()
+{
+    constexpr float gap = 8.0f;
+    float width = -gap;
+    for (const auto& button : buttons_)
+        width += button->preferredWidth() + gap;
+    float x = std::round((w() - width) * 0.5f);
+    for (const auto& button : buttons_) {
+        button->place(x, top() + (status_ == InstrumentStatus::None ? 59 : 72), button->preferredWidth(), 30);
+        x += button->preferredWidth() + gap;
+    }
+}
+
+void StatusPanel::paint(Canvas& canvas)
+{
+    const auto line = [&](const std::string& text, Weight weight, float size, uint32_t color, float y) {
+        canvas.setColor(color);
+        drawElidedText(canvas, text, weight, size, Align::kCenter, 20, top() + y, w() - 40, 20);
+    };
+    if (status_ == InstrumentStatus::None) {
+        line("No instrument loaded", Weight::SemiBold, 15, theme().text, 0);
+        line("The keys play a test tone.", Weight::Regular, 13, theme().secondaryText, 21);
+        line("or drop an .sfz file here", Weight::Regular, 13, theme().secondaryText, 102);
+    } else {
+        line("Can\u2019t open " + stemOf(file_), Weight::SemiBold, 15, theme().warning, 0);
+        line(exists_ ? "There is nothing to play in this file, or it can\u2019t be read." : "The file is no longer there. It may have been moved or renamed.",
+            Weight::Regular, 13, theme().label, 21);
+        line(file_, Weight::Regular, 12, theme().secondaryText, 38);
+    }
+}
+
+// --- ControlsPanel
+
+ControlsPanel::ControlsPanel(Context& context)
+    : Widget(context)
+    , status_(context)
+    , veil_(std::make_unique<Veil>(context))
+{
+    addChild(status_, false);
+    addChild(veil_.get(), false);
+    veil_->setOnTop(true);
 }
 
 ControlsPanel::~ControlsPanel() = default;
@@ -83,8 +190,15 @@ void ControlsPanel::refresh()
 {
     if (instrument_ != context_.instrument)
         instrumentChanged();
-    for (const auto& slider : sliders_)
+    const bool loaded = context_.status == InstrumentStatus::Loaded;
+    for (const auto& slider : sliders_) {
+        slider->setVisible(loaded);
         slider->refresh();
+    }
+    if (!loaded)
+        status_.refresh();
+    status_.setVisible(!loaded);
+    veil_->setVisible(context_.loading);
 }
 
 void ControlsPanel::instrumentChanged()
@@ -98,16 +212,21 @@ void ControlsPanel::instrumentChanged()
         if (isInstrumentControl(instrument, cc))
             controllers.push_back(cc);
     }
-    columns_ = controllers.size() <= 8 ? 1 : controllers.size() <= 12 ? 2 : 3;
-    const float labelWidth = columns_ == 1 ? 180.0f : columns_ == 2 ? 112.0f : 84.0f;
+    columns_ = controllers.size() <= 8 ? 1 : controllers.size() <= 12 ? 2
+                                                                      : 3;
+    longestLabel_ = 0.0f;
     for (int cc : controllers) {
         const auto index = static_cast<size_t>(cc);
         const std::string number = "CC " + std::to_string(cc);
         const std::string& label = instrument.ccLabel[index];
         SliderSpec spec { SliderSpec::Kind::Controller, paramOfController(cc), label.empty() ? number : label, "",
-            labelWidth, 56.0f, std::clamp(instrument.ccDefault[index], 0.0f, 1.0f) };
-        if (!label.empty())
+            labelWidth(), kValueWidth, std::clamp(instrument.ccDefault[index], 0.0f, 1.0f) };
+        if (!label.empty() && columns_ < 3)
             spec.detail = number;
+        else if (!label.empty())
+            spec.labelTooltip.append(label).append(", ").append(number);
+        if (sliders_.size() % static_cast<size_t>(columns_) == 0)
+            longestLabel_ = std::max(longestLabel_, std::min(textWidth(spec.label, font(Weight::Regular, 13, 2.0f)), labelWidth() - kLabelMargin));
         sliders_.push_back(std::make_unique<Slider>(context_, std::move(spec)));
         addChild(sliders_.back().get());
         sliders_.back()->onEditOther = [this, i = sliders_.size() - 1](int step) { editValue(static_cast<int>(i) + step); };
@@ -142,24 +261,41 @@ void ControlsPanel::editValue(int index)
     redraw();
 }
 
+float ControlsPanel::labelWidth() const
+{
+    return columns_ == 1 ? 180.0f : columns_ == 2 ? 112.0f
+                                                  : 84.0f;
+}
+
 void ControlsPanel::layout()
 {
+    status_.place(0, 0, w(), h());
+    veil_->place(0, 0, w(), h());
     if (sliders_.empty())
         return;
-    const float gap = columns_ == 3 ? 20.0f : 32.0f;
+    // With three columns, the last row is close to the edge without scrolling in
+    // the smallest window
+    const bool dense = columns_ == 3;
+    const float gap = dense ? 20.0f : 32.0f;
+    const float row = dense ? 26.0f : 36.0f;
     const int rows = (static_cast<int>(sliders_.size()) + columns_ - 1) / columns_;
-    // Rows spread out in a window higher than usual
-    const float row = std::clamp((h() - 8) / static_cast<float>(rows), columns_ == 3 ? 30.0f : 34.0f, columns_ == 3 ? 42.0f : 56.0f);
-    const float content = row * static_cast<float>(rows);
+    scroller_.setSizes(row * static_cast<float>(rows) + (dense ? 6 : 16), h());
+    const float top = (dense ? 3.0f : 8.0f) - scroller_.position();
 
-    scroller_.setSizes(content + 8, h());
-    const float top = scroller_.needed() ? 4 - scroller_.position() : (h() - content) * 0.5f;
     // A single column doesn't need the whole width
     const float total = columns_ == 1 ? std::min(w() - 40, 620.0f) : w() - 40;
-    const float left = std::round((w() - total) * 0.5f);
+    float left = 20.0f;
+    if (!dense) {
+        // Centered on what is visible, from the longest name to the widest value
+        const float value = textWidth("127", font(Weight::Medium, 13, 2.0f));
+        const float margin = labelWidth() - kLabelMargin - longestLabel_;
+        left = std::round((w() - margin - (total + 8 - kValueWidth + kLabelMargin + value)) * 0.5f);
+    }
     const float width = (total - gap * static_cast<float>(columns_ - 1)) / static_cast<float>(columns_);
     for (size_t i = 0; i < sliders_.size(); ++i) {
-        const auto [line, column] = std::div(static_cast<int>(i), columns_);
+        const int index = static_cast<int>(i);
+        const int line = dense ? index % rows : index / columns_;
+        const int column = dense ? index / rows : index % columns_;
         sliders_[i]->place(left + static_cast<float>(column) * (width + gap), top + static_cast<float>(line) * row, width + 8, row);
         sliders_[i]->wheelEnabled = !scroller_.needed();
     }
@@ -167,7 +303,8 @@ void ControlsPanel::layout()
 
 void ControlsPanel::paint(Canvas& canvas)
 {
-    if (background_) {
+    const bool loaded = context_.status == InstrumentStatus::Loaded;
+    if (background_ && loaded) {
         // As large as possible, but not enlarged
         const float width = static_cast<float>(background_->width);
         const float height = static_cast<float>(background_->height);
@@ -184,7 +321,8 @@ void ControlsPanel::paint(Canvas& canvas)
         canvas.setColor(0x0d000000 | (theme().text & 0xffffff));
         canvas.image(resources::flask_png, (w() - 270) * 0.5f, (h() - 270) * 0.5f, 270, 270);
     }
-    scroller_.paint(canvas, theme(), w());
+    if (loaded)
+        scroller_.paint(canvas, theme(), w());
 }
 
 void ControlsPanel::mouseDown(const MouseEvent& event)

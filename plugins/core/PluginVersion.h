@@ -17,6 +17,9 @@ extern "C" {
  */
 extern const char* const PluginVersion;
 
+/// Same for the sfizz library, the engine
+extern const char* const EngineVersion;
+
 #if defined(__cplusplus)
 } // extern "C"
 #endif
