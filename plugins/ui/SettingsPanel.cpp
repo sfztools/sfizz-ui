@@ -624,6 +624,8 @@ void SettingsPanel::refresh()
 }
 
 namespace {
+    constexpr float kTop = 16.0f;
+    constexpr float kRowHeight = 26.0f;
     constexpr float kHeading = 21.0f;
     constexpr float kGroupGap = 14.0f;
     constexpr float kColumnGap = 56.0f;
@@ -634,26 +636,20 @@ namespace {
 
 void SettingsPanel::layout()
 {
-    const bool all = hasMore_ && context_.state.allSettings;
     const float column = (w() - 40 - kColumnGap) * 0.5f;
-    rowHeight_ = all ? 26.0f : 29.0f; // they just fit in the smallest window
+    // The same with all the settings or not and at any height, so that nothing moves
+    const float top = noSound_ ? kNoSoundTop + kNoSoundHeight + 20 : kTop;
 
-    float columns[2] = {}; // their heights
+    float bottoms[2] = { top, top }; // of the columns
     for (const Group& group : groups_) {
-        float& height = columns[group.column];
+        float& bottom = bottoms[group.column];
         if (isShown(group))
-            height += (height > 0.0f ? kGroupGap : 0.0f) + kHeading + rowHeight_ * static_cast<float>(group.rows.size());
+            bottom += (bottom > top ? kGroupGap : 0.0f) + kHeading + kRowHeight * static_cast<float>(group.rows.size());
     }
-    const float button = hasMore_ ? kFieldHeight + kButtonMargin : 0.0f;
-
-    // All the settings have the same margin above and below them
-    const float margin = std::floor(std::min(h() - button - columns[0], h() - columns[1]) * 0.5f);
-    const float top = all ? std::max(margin, 1.0f) : noSound_ ? kNoSoundTop + kNoSoundHeight + 20
-                                                              : 24.0f;
-    const float height = top + std::max(columns[0] + (hasMore_ ? kButtonMargin : 0.0f) + button, columns[1]);
-    scroller_.setSizes(height, h());
+    const float withButton = hasMore_ ? bottoms[0] + 2 * kButtonMargin + kFieldHeight : 0.0f;
+    scroller_.setSizes(std::max({ bottoms[0], bottoms[1], withButton }), h());
     const float scroll = scroller_.position();
-    more_.place(20, std::max(h(), height) - kButtonMargin - kFieldHeight - scroll, more_.preferredWidth(), kFieldHeight);
+    more_.place(20, std::max(h(), withButton) - kButtonMargin - kFieldHeight - scroll, more_.preferredWidth(), kFieldHeight);
     retry_.place(w() - 20 - 16 - retry_.preferredWidth(), kNoSoundTop + 15 - scroll, retry_.preferredWidth(), 28);
 
     float next[2] = { top - scroll, top - scroll };
@@ -672,10 +668,10 @@ void SettingsPanel::layout()
                 if (!cell.isShown())
                     continue;
                 const float width = cell.width > 0.0f ? cell.width : left;
-                cell.widget->place(x, y + (rowHeight_ - kFieldHeight) * 0.5f, width, kFieldHeight);
+                cell.widget->place(x, y + (kRowHeight - kFieldHeight) * 0.5f, width, kFieldHeight);
                 x += width + kCellGap;
             }
-            y += rowHeight_;
+            y += kRowHeight;
         }
         next[group.column] = y + kGroupGap;
     }
@@ -708,7 +704,7 @@ void SettingsPanel::paint(Canvas& canvas)
         canvas.setColor(theme().label);
         for (size_t r = 0; r < group.rows.size(); ++r)
             drawText(canvas, group.rows[r].label, Weight::Regular, 13, Align::kLeft,
-                group.x, group.y + kHeading + static_cast<float>(r) * rowHeight_, column - fieldWidth_, rowHeight_);
+                group.x, group.y + kHeading + static_cast<float>(r) * kRowHeight, column - fieldWidth_, kRowHeight);
     }
     scroller_.paint(canvas, theme(), w());
 }

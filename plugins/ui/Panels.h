@@ -151,7 +151,6 @@ private:
 
     float fieldWidth_;
     std::vector<Group> groups_;
-    float rowHeight_ = 0.0f;
     TextButton more_; // or less
     TextButton retry_;
     const bool hasMore_;
