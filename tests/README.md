@@ -27,6 +27,10 @@ device, so it is skipped on Windows, and where there is no MIDI.
 keys, velocity layers and round robins. `keyboard_layout` checks that the keys are
 drawn with even gaps, at all the zooms.
 
+`file_dialog` checks on macOS that the file dialogs open above the window of the
+plugin, also when the host keeps it above the others. It needs a screen, and is
+skipped without one.
+
 ## Saved sessions
 
 These tests check that projects saved with released plugins still open. They
