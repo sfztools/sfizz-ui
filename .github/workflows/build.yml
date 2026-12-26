@@ -485,26 +485,107 @@ jobs:
         path: ${{ env.install_name }}.zip
 
   archive_source_code:
-    if: github.ref_type == 'tag' || (inputs.nightly && github.ref_name == 'develop')
     name: Source code archive
     runs-on: ubuntu-26.04
-    env:
-      install_name: sfizz-${{ inputs.nightly && 'nightly' || github.ref_name }}-source
     steps:
     - name: Checkout
       uses: actions/checkout@v7
+    - name: Install dependencies # which Visage looks for when it is downloaded
+      run: |
+        packages=(
+          libfontconfig1-dev
+          libx11-dev
+          libxcb-present-dev
+          libxcb1-dev
+          libxcursor-dev
+          libxrandr-dev
+        )
+        sudo apt-get update && sudo apt-get install -y ${packages[@]}
     - name: Archive source code
       run: |
-        git archive \
-          --format=tar.gz -9 \
-          --prefix="${{ env.install_name }}/" \
-          --output="${{ github.workspace }}/${{ env.install_name }}.tar.gz" \
-          HEAD
+        install_name="sfizz-${release_name//\//-}-source"
+        echo "install_name=$install_name" >> "$GITHUB_ENV"
+        scripts/package-source.sh "$install_name.tar.gz"
+        ls -l "$install_name.tar.gz"
     - name: Upload
       uses: actions/upload-artifact@v7
       with:
         name: Source code tarball
-        path: "${{ github.workspace }}/${{ env.install_name }}.tar.gz"
+        path: ${{ env.install_name }}.tar.gz
+
+  # The archive has the dependencies, so it must build without a network. They are all
+  # downloaded by the configuration, which is enough to check the other systems.
+  check_source_code_linux:
+    name: Source code without a network (Linux)
+    runs-on: ubuntu-26.04
+    needs: archive_source_code
+    steps:
+    - name: Install dependencies
+      run: |
+        packages=(
+          libasound2-dev
+          libdbus-1-dev
+          libfontconfig1-dev
+          libx11-dev
+          libxcb-present-dev
+          libxcb1-dev
+          libxcursor-dev
+          libxrandr-dev
+          ninja-build
+        )
+        sudo apt-get update && sudo apt-get install -y ${packages[@]}
+    - name: Download the archive
+      uses: actions/download-artifact@v8
+      with:
+        name: Source code tarball
+    - name: Extract the archive
+      run: mkdir source && tar -C source --strip-components=1 -xzf sfizz-*-source.tar.gz
+    - name: Build and test without a network
+      run: |
+        cat > build.sh << 'END'
+        set -e
+        if git ls-remote https://github.com/sfztools/sfizz.git HEAD; then
+          echo "There is still a network" >&2
+          exit 1
+        fi
+        cd source
+        cmake --preset linux -DPLUGIN_PUREDATA=ON -DSFIZZ_UI_TESTS=ON -DENABLE_LTO=OFF
+        cmake --build --preset linux-release --parallel 4
+        ctest --test-dir build/linux -C Release --output-on-failure
+        END
+        sudo unshare --net sudo -u "$USER" bash "$PWD/build.sh"
+
+  check_source_code:
+    name: Source code without a network (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    needs: archive_source_code
+    strategy:
+      matrix:
+        include:
+        - name: macOS
+          runner: macos-26
+          preset: macos-universal
+        - name: Windows
+          runner: windows-2025
+          preset: windows-x64
+    steps:
+    - name: Setup MSVC developer prompt
+      if: runner.os == 'Windows'
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: amd64
+    - name: Download the archive
+      uses: actions/download-artifact@v8
+      with:
+        name: Source code tarball
+    - name: Extract the archive
+      shell: bash
+      run: mkdir source && tar -C source --strip-components=1 -xzf sfizz-*-source.tar.gz
+    - name: Configure CMake
+      working-directory: source
+      env:
+        GIT_ALLOW_PROTOCOL: none # all the dependencies are downloaded with git
+      run: cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON
 
   # A tag with a dash, such as 2.0.0-rc1, is for a version before the release
   deploy:
@@ -515,7 +596,8 @@ jobs:
       - check_linux_portable
       - build_for_macos
       - build_for_windows
-      - archive_source_code
+      - check_source_code
+      - check_source_code_linux
     permissions:
       contents: write
     steps:

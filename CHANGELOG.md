@@ -54,7 +54,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - The Windows plugins don't need the runtime of Visual C++ to be installed.
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
-- The name of the source archive ends with `-source`.
+- The name of the source archive ends with `-source`. It has the dependencies, to build
+  without a network.
 
 ### Fixed
 

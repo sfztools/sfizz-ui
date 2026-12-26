@@ -1,13 +1,30 @@
 # The dependencies, which CPM downloads into CPM_SOURCE_CACHE if it is set
+
+# The archive of the source code has them already, see scripts/package-source.sh. It
+# comes before the environment variable CPM_SOURCE_CACHE, but not before the option.
+set(_bundle "${PROJECT_SOURCE_DIR}/external")
+if(NOT CPM_SOURCE_CACHE AND EXISTS "${_bundle}/cpm-cache")
+    message(STATUS "Using the dependencies in ${_bundle}")
+    set(CPM_SOURCE_CACHE "${_bundle}/cpm-cache" CACHE PATH "Directory to download CPM dependencies" FORCE)
+    # Those that Visage downloads itself
+    file(GLOB _names RELATIVE "${_bundle}/fetchcontent" "${_bundle}/fetchcontent/*")
+    foreach(_name ${_names})
+        string(TOUPPER "${_name}" _upper)
+        set(FETCHCONTENT_SOURCE_DIR_${_upper} "${_bundle}/fetchcontent/${_name}" CACHE PATH "")
+    endforeach()
+endif()
+
 include(CPM)
+
+# There is no Git repository in these, so CPM would warn that it can't check them
+if(CPM_SOURCE_CACHE STREQUAL "${_bundle}/cpm-cache")
+    function(cpm_check_git_working_dir_is_clean REPO_PATH GIT_TAG IS_CLEAN)
+        set(${IS_CLEAN} TRUE PARENT_SCOPE)
+    endfunction()
+endif()
 
 if(SFIZZ_USE_SYSTEM_DEPS)
     set(CPM_USE_LOCAL_PACKAGES ON)
-endif()
-
-# Propagate download-only mode to sfizz library's own CPM dependencies
-if(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
-    set(SFIZZ_DOWNLOAD_DEPENDENCIES_ONLY ON CACHE BOOL "" FORCE)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -86,7 +103,8 @@ macro(sfizz_ui_add_patched_package NAME REPOSITORY VERSION)
 endmacro()
 
 # SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY downloads the dependencies of all the
-# plugins. Otherwise, only download those of the enabled ones.
+# plugins. Otherwise, only download those of the enabled ones. It is not for the sfizz
+# library, which would download what its own tools need too, such as another miniaudio.
 
 # ---------------------------------------------------------------------------
 # LV2 headers (plugin specification)

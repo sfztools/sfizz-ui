@@ -38,6 +38,19 @@ Set `CPM_SOURCE_CACHE` in your environment so dependencies are downloaded once a
 export CPM_SOURCE_CACHE="${HOME}/.cache/CPM"
 ```
 
+### Building without a network
+
+The archives `sfizz-<version>-source.tar.gz` of the releases have the dependencies in the
+folder `external`, and use them by default: nothing is downloaded. The archives that GitHub
+makes ("Source code") don't have them. Two cases still need a network:
+
+- GCC 9, for which another version of Abseil is downloaded.
+- Cross-compiling with the UI, where Visage builds its shader compiler apart. Set
+  `VISAGE_SHADER_COMPILER` to one which is already built.
+
+`scripts/package-source.sh` makes this archive from the last commit, and the CI builds it
+without a network.
+
 ---
 
 ## 2. Standard Development (`CMakePresets.json`)
