@@ -1,47 +1,60 @@
-# Write the version into a C source file, which is not touched if it has not changed
+# Write the versions into a C source file, which is not touched if they have not changed
 #
 # Arguments:
-#   SOURCE_DIR   The root directory of the project, expected to be a Git repo
-#   OUTPUT_FILE  The file which gets written
-#   VERSION      The number of the version, which is also its tag. The tags of the
-#                release candidates have a suffix, such as 2.0.0-rc1.
+#   OUTPUT_FILE        The file which gets written
+#   SOURCE_DIR         The root directory of the project, expected to be a Git repo
+#   VERSION            The number of the version, which is also its tag. The tags of the
+#                      release candidates have a suffix, such as 2.0.0-rc1.
+#   ENGINE_SOURCE_DIR  The same for the sfizz library, or empty if it is installed
+#   ENGINE_VERSION
 #
-# The environment variable SFIZZ_COMMIT replaces the current commit, for the CI
-# which builds a temporary merge commit in the pull requests.
+# The environment variable SFIZZ_COMMIT replaces the current commit of the project,
+# for the CI which builds a temporary merge commit in the pull requests.
 
 cmake_minimum_required(VERSION 3.21)
 
 find_package(Git QUIET)
-if(GIT_FOUND)
-    execute_process(COMMAND "${GIT_EXECUTABLE}" "rev-parse" "--short" "HEAD"
-        WORKING_DIRECTORY "${SOURCE_DIR}"
-        OUTPUT_VARIABLE GIT_COMMIT_ID
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET)
-    execute_process(COMMAND "${GIT_EXECUTABLE}" "tag" "--points-at" "HEAD"
-        WORKING_DIRECTORY "${SOURCE_DIR}"
-        OUTPUT_VARIABLE GIT_TAGS
-        ERROR_QUIET)
-    string(REGEX REPLACE "[\r\n]+" ";" GIT_TAGS "${GIT_TAGS}")
-else()
-    set(GIT_COMMIT_ID "")
-    message("Git was not found, so the version has no commit")
+if(NOT GIT_FOUND)
+    message("Git was not found, so the versions have no commit")
 endif()
 
-if(GIT_COMMIT_ID AND NOT "$ENV{SFIZZ_COMMIT}" STREQUAL "")
-    string(SUBSTRING "$ENV{SFIZZ_COMMIT}" 0 7 GIT_COMMIT_ID)
-endif()
-if(GIT_COMMIT_ID AND NOT VERSION IN_LIST GIT_TAGS)
-    string(REPLACE "." "\\." _candidate "^${VERSION}-rc[0-9]+$")
-    list(FILTER GIT_TAGS INCLUDE REGEX "${_candidate}")
-    if(GIT_TAGS)
-        list(GET GIT_TAGS 0 VERSION)
-    else()
-        string(APPEND VERSION "-dev-${GIT_COMMIT_ID}")
+function(run_git SOURCE_DIR OUTPUT)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" ${ARGN}
+        WORKING_DIRECTORY "${SOURCE_DIR}"
+        OUTPUT_VARIABLE _output
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    set(${OUTPUT} "${_output}" PARENT_SCOPE)
+endfunction()
+
+# Add the commit to a version, unless it has its tag
+function(complete_version SOURCE_DIR VERSION COMMIT OUTPUT)
+    # Without its own repository, Git would find the one of a parent directory
+    if(GIT_FOUND AND SOURCE_DIR AND EXISTS "${SOURCE_DIR}/.git")
+        run_git("${SOURCE_DIR}" _commit "rev-parse" "--short=7" "HEAD")
+        run_git("${SOURCE_DIR}" _tags "tag" "--points-at" "HEAD")
+        string(REGEX REPLACE "[\r\n]+" ";" _tags "${_tags}")
+        if(_commit AND COMMIT)
+            string(SUBSTRING "${COMMIT}" 0 7 _commit)
+        endif()
+        if(_commit AND NOT VERSION IN_LIST _tags)
+            string(REPLACE "." "\\." _candidate "^${VERSION}-rc[0-9]+$")
+            list(FILTER _tags INCLUDE REGEX "${_candidate}")
+            if(_tags)
+                list(GET _tags 0 VERSION)
+            else()
+                string(APPEND VERSION "-dev-${_commit}")
+            endif()
+        endif()
     endif()
-endif()
+    set(${OUTPUT} "${VERSION}" PARENT_SCOPE)
+endfunction()
+
+complete_version("${SOURCE_DIR}" "${VERSION}" "$ENV{SFIZZ_COMMIT}" VERSION)
+complete_version("${ENGINE_SOURCE_DIR}" "${ENGINE_VERSION}" "" ENGINE_VERSION)
 
 file(CONFIGURE OUTPUT "${OUTPUT_FILE}" @ONLY CONTENT [[
 #include "PluginVersion.h"
 const char* const PluginVersion = "@VERSION@";
+const char* const EngineVersion = "@ENGINE_VERSION@";
 ]])

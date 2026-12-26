@@ -1,10 +1,17 @@
-# The version, with the commit in the development builds
+# The versions, with the commit in the development builds
+if(libsfizz_SOURCE_DIR)
+    get_directory_property(_engine_version DIRECTORY "${libsfizz_SOURCE_DIR}" DEFINITION PROJECT_VERSION)
+else() # installed
+    set(_engine_version "${sfizz_VERSION}")
+endif()
 add_custom_target(generate_plugins_version
     COMMAND
         "${CMAKE_COMMAND}"
         "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
         "-DOUTPUT_FILE=${PROJECT_BINARY_DIR}/PluginVersion.c"
         "-DVERSION=${PROJECT_VERSION}"
+        "-DENGINE_SOURCE_DIR=${libsfizz_SOURCE_DIR}"
+        "-DENGINE_VERSION=${_engine_version}"
         "-P" "${PROJECT_SOURCE_DIR}/cmake/PluginVersion.cmake"
     BYPRODUCTS
         "${PROJECT_BINARY_DIR}/PluginVersion.c"
