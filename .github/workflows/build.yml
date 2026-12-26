@@ -514,7 +514,8 @@ jobs:
         path: ${{ env.install_name }}.tar.gz
 
   # The archive has the dependencies, so it must build without a network. They are all
-  # downloaded by the configuration, which is enough to check the other systems.
+  # downloaded by the configuration, which is enough to check Windows. There is no job
+  # for macOS, whose machines are hard to get.
   check_source_code_linux:
     name: Source code without a network (Linux)
     runs-on: ubuntu-26.04
@@ -557,22 +558,12 @@ jobs:
         END
         sudo unshare --net sudo -u "$USER" bash "$PWD/build.sh"
 
-  check_source_code:
-    name: Source code without a network (${{ matrix.name }})
-    runs-on: ${{ matrix.runner }}
+  check_source_code_windows:
+    name: Source code without a network (Windows)
+    runs-on: windows-2025
     needs: archive_source_code
-    strategy:
-      matrix:
-        include:
-        - name: macOS
-          runner: macos-26
-          preset: macos-universal
-        - name: Windows
-          runner: windows-2025
-          preset: windows-x64
     steps:
     - name: Setup MSVC developer prompt
-      if: runner.os == 'Windows'
       uses: ilammy/msvc-dev-cmd@v1
       with:
         arch: amd64
@@ -587,7 +578,7 @@ jobs:
       working-directory: source
       env:
         GIT_ALLOW_PROTOCOL: none # all the dependencies are downloaded with git
-      run: cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON
+      run: cmake --preset windows-x64 -DSFIZZ_UI_TESTS=ON
 
   # A tag with a dash, such as 2.0.0-rc1, is for a version before the release
   deploy:
@@ -598,8 +589,8 @@ jobs:
       - check_linux_portable
       - build_for_macos
       - build_for_windows
-      - check_source_code
       - check_source_code_linux
+      - check_source_code_windows
     permissions:
       contents: write
     steps:
