@@ -526,11 +526,13 @@ jobs:
           libasound2-dev
           libdbus-1-dev
           libfontconfig1-dev
+          liblilv-dev
           libx11-dev
           libxcb-present-dev
           libxcb1-dev
           libxcursor-dev
           libxrandr-dev
+          mesa-vulkan-drivers
           ninja-build
         )
         sudo apt-get update && sudo apt-get install -y ${packages[@]}
