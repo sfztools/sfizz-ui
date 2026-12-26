@@ -31,6 +31,8 @@ env:
   clap_validator_url: https://github.com/free-audio/clap-validator.git
   clap_validator_version: 0.4.1
   pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
+  pluginval_source: https://github.com/Tracktion/pluginval.git
+  pluginval_version: v1.0.4 # the same one, where there is no binary
 
 # defaults:
 # shell: pwsh on windows, bash all the rest
@@ -139,9 +141,20 @@ jobs:
   # The binaries for the users, which run on the distributions with glibc 2.28 or
   # later (2018). The job above builds with the libraries of Ubuntu instead.
   build_for_linux_portable:
-    name: Linux portable
-    runs-on: ubuntu-26.04
+    name: Linux portable (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     container: almalinux:8
+    strategy:
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-26.04
+          platform: linux
+          package: Linux package
+        - arch: arm64
+          runner: ubuntu-26.04-arm
+          platform: linux-arm64
+          package: Linux arm64 package
     defaults:
       run:
         shell: bash
@@ -187,18 +200,28 @@ jobs:
       run: scripts/check-dependencies.sh build/linux/sfizz{,.clap,.lv2,.vst3}
     - name: Create the archive
       run: |
-        echo "install_name=sfizz-${release_name//\//-}-linux" >> "$GITHUB_ENV"
-        scripts/package-linux.sh build/linux "sfizz-${release_name//\//-}-linux.tar.gz"
+        install_name="sfizz-${release_name//\//-}-${{ matrix.platform }}"
+        echo "install_name=$install_name" >> "$GITHUB_ENV"
+        scripts/package-linux.sh build/linux "$install_name.tar.gz"
     - name: Upload
       uses: actions/upload-artifact@v7
       with:
-        name: Linux package
+        name: ${{ matrix.package }}
         path: ${{ env.install_name }}.tar.gz
 
   check_linux_portable:
-    name: Linux portable on Ubuntu 22.04
-    runs-on: ubuntu-22.04
+    name: Linux portable on Ubuntu 22.04 (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     needs: build_for_linux_portable
+    strategy:
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-22.04
+          package: Linux package
+        - arch: arm64
+          runner: ubuntu-22.04-arm
+          package: Linux arm64 package
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -207,18 +230,48 @@ jobs:
     - name: Download the package
       uses: actions/download-artifact@v8
       with:
-        name: Linux package
+        name: ${{ matrix.package }}
     - name: Extract the package
-      run: mkdir portable && tar -C portable --strip-components=1 -xzf sfizz-*-linux.tar.gz
+      run: mkdir portable && tar -C portable --strip-components=1 -xzf sfizz-*.tar.gz
     - name: Load the CLAP and LV2 plugins
       run: scripts/check-loading.py portable
     - name: Check the standalone application
       run: xvfb-run scripts/check-standalone.sh portable/sfizz
-    - name: Validate VST3
+    - name: Download pluginval
+      if: matrix.arch == 'x86_64'
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
         unzip -q pluginval.zip -d pluginval
-        xvfb-run scripts/validate-vst3.sh pluginval/pluginval portable/sfizz.vst3 2
+    - name: Cache pluginval
+      if: matrix.arch == 'arm64'
+      id: pluginval
+      uses: actions/cache@v6
+      with:
+        path: pluginval/pluginval
+        key: pluginval-${{ matrix.runner }}-${{ env.pluginval_version }}
+    - name: Build pluginval # its releases for Linux are only for x86_64
+      if: matrix.arch == 'arm64' && steps.pluginval.outputs.cache-hit != 'true'
+      run: |
+        packages=(
+          ladspa-sdk
+          libasound2-dev
+          libfreetype6-dev
+          libx11-dev
+          libxcomposite-dev
+          libxcursor-dev
+          libxinerama-dev
+          libxrandr-dev
+          ninja-build
+        )
+        sudo apt-get install -y ${packages[@]}
+        git clone --depth 1 -b ${{ env.pluginval_version }} --recurse-submodules --shallow-submodules \
+          ${{ env.pluginval_source }} pluginval-source
+        cmake -S pluginval-source -B pluginval-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build pluginval-build --target pluginval
+        mkdir -p pluginval
+        cp pluginval-build/pluginval_artefacts/Release/pluginval pluginval
+    - name: Validate VST3
+      run: xvfb-run scripts/validate-vst3.sh pluginval/pluginval portable/sfizz.vst3 2
 
   build_for_macos:
     name: macOS 26
