@@ -28,6 +28,13 @@ Built on $(date -u +%Y-%m-%d) from $commit.
 
 if gh release view nightly > /dev/null 2>&1; then
   gh release upload nightly --clobber "$@"
+  # Files which the build doesn't make anymore, or under another name
+  gh release view nightly --json assets --jq '.assets[].name' | while read -r name; do
+    for file in "$@"; do
+      if [ "$(basename "$file")" = "$name" ]; then continue 2; fi
+    done
+    gh release delete-asset nightly "$name" --yes < /dev/null
+  done
   gh release edit nightly --prerelease --title "Nightly build" --notes "$notes"
   # Last, so that the next night tries again if something fails before
   gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$commit" -F force=true --silent

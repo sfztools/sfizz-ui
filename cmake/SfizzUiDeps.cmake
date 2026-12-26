@@ -1,13 +1,30 @@
 # The dependencies, which CPM downloads into CPM_SOURCE_CACHE if it is set
+
+# The archive of the source code has them already, see scripts/package-source.sh. It
+# comes before the environment variable CPM_SOURCE_CACHE, but not before the option.
+set(_bundle "${PROJECT_SOURCE_DIR}/external")
+if(NOT CPM_SOURCE_CACHE AND EXISTS "${_bundle}/cpm-cache")
+    message(STATUS "Using the dependencies in ${_bundle}")
+    set(CPM_SOURCE_CACHE "${_bundle}/cpm-cache" CACHE PATH "Directory to download CPM dependencies" FORCE)
+    # Those that Visage downloads itself
+    file(GLOB _names RELATIVE "${_bundle}/fetchcontent" "${_bundle}/fetchcontent/*")
+    foreach(_name ${_names})
+        string(TOUPPER "${_name}" _upper)
+        set(FETCHCONTENT_SOURCE_DIR_${_upper} "${_bundle}/fetchcontent/${_name}" CACHE PATH "")
+    endforeach()
+endif()
+
 include(CPM)
+
+# There is no Git repository in these, so CPM would warn that it can't check them
+if(CPM_SOURCE_CACHE STREQUAL "${_bundle}/cpm-cache")
+    function(cpm_check_git_working_dir_is_clean REPO_PATH GIT_TAG IS_CLEAN)
+        set(${IS_CLEAN} TRUE PARENT_SCOPE)
+    endfunction()
+endif()
 
 if(SFIZZ_USE_SYSTEM_DEPS)
     set(CPM_USE_LOCAL_PACKAGES ON)
-endif()
-
-# Propagate download-only mode to sfizz library's own CPM dependencies
-if(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
-    set(SFIZZ_DOWNLOAD_DEPENDENCIES_ONLY ON CACHE BOOL "" FORCE)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -86,7 +103,8 @@ macro(sfizz_ui_add_patched_package NAME REPOSITORY VERSION)
 endmacro()
 
 # SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY downloads the dependencies of all the
-# plugins. Otherwise, only download those of the enabled ones.
+# plugins. Otherwise, only download those of the enabled ones. It is not for the sfizz
+# library, which would download what its own tools need too, such as another miniaudio.
 
 # ---------------------------------------------------------------------------
 # LV2 headers (plugin specification)
@@ -119,13 +137,12 @@ if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     )
     # Patches: every point of the automation and the sessions of the AU plugin as
     # in sfizz 1, default values and hidden parameters which follow the instrument,
-    # names of the key switches in VST3, and a build fix for 32-bit Windows
+    # and names of the key switches in VST3
     set(_wrapper_patches
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-defaults.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-keyswitches.patch"
-        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
-        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-win32-calling-convention.patch")
+        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch")
     sfizz_ui_add_patched_package(clap-wrapper free-audio/clap-wrapper
         c3a2531a5e66572b4246fc64271e2103d0de37bb # v0.18.0
         ${_wrapper_patches})

@@ -80,7 +80,8 @@ if(PLUGIN_AU)
     target_compile_definitions(sfizz2_auv2 PRIVATE SFIZZ2_FORMAT=kAuFormat)
 endif()
 
-# 32-bit Windows decorates the names of the exported functions without this
+# InitDll and ExitDll are in the static library of the VST3 SDK, from which the linker
+# only takes what something refers to
 if(WIN32 AND PLUGIN_VST3)
     target_sources(sfizz2_vst3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/vst3.def")
 endif()

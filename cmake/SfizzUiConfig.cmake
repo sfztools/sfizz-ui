@@ -72,8 +72,6 @@ if(WIN32)
     string(TOLOWER "${PROJECT_SYSTEM_PROCESSOR}" _arch)
     if(_arch MATCHES "^(x64|amd64|x86_64)$")
         set(VST3_PACKAGE_ARCHITECTURE "x86_64-win")
-    elseif(_arch MATCHES "^(x86|i.86)$")
-        set(VST3_PACKAGE_ARCHITECTURE "x86-win")
     else()
         set(VST3_PACKAGE_ARCHITECTURE "${_arch}-win") # arm64 and arm64ec
     endif()
