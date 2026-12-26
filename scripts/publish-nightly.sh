@@ -23,7 +23,8 @@ Built on $(date -u +%Y-%m-%d) from $commit.
   The one with \`arm64\` is for 64-bit ARM systems, such as those of the Raspberry Pi 4 and 5.
 - **macOS**: the installer is not signed. After trying to open it, allow it in
   System Settings > Privacy & Security.
-- **Windows**: the installer is not signed either, which SmartScreen may warn about."
+- **Windows**: the installer is not signed either, which SmartScreen may warn about.
+  The zip has the same files, to put them where you want: see its \`INSTALL.txt\`."
 
 if gh release view nightly > /dev/null 2>&1; then
   gh release upload nightly --clobber "$@"

@@ -28,6 +28,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
   mistakes with their line (#20). The details of the instrument list the unsupported
   opcodes.
 - Releases have archives for Linux, on x86_64 and arm64, and there is a nightly release.
+- Releases have an archive for Windows next to the installer, to put the plugins in any
+  folder (#165).
 - Standalone application, with the same user interface. It plays from MIDI devices
   and opens again with the last session. A button stops all the notes, and a
   light shows that MIDI messages arrive.
