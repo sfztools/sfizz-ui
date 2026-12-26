@@ -87,6 +87,15 @@ target_include_directories(instrument_library_test PRIVATE "${PROJECT_SOURCE_DIR
 target_link_libraries(instrument_library_test PRIVATE sfizz2::desktop Threads::Threads)
 add_test(NAME instrument_library COMMAND instrument_library_test)
 
+if(APPLE)
+    add_executable(file_dialog_test file_dialog_test.mm)
+    target_include_directories(file_dialog_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_compile_options(file_dialog_test PRIVATE -fobjc-arc)
+    target_link_libraries(file_dialog_test PRIVATE sfizz2::desktop "-framework AppKit")
+    add_test(NAME file_dialog COMMAND file_dialog_test)
+    set_tests_properties(file_dialog PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # --- CLAP --- #
 if(SFIZZ_UI_BUILD_CLAP)
     add_executable(clap_plugin_test clap_plugin_test.cpp)
