@@ -3,7 +3,9 @@
 name: Nightly
 on:
   schedule:
-    - cron: '17 3 * * *'
+    # The second one tries again if the first build failed, such as when GitHub has
+    # no machine available for macOS. GitHub may start both of them hours later.
+    - cron: '17 3,13 * * *'
   workflow_dispatch:
 
 permissions:
