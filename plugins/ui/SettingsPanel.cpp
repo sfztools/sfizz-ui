@@ -624,6 +624,10 @@ void SettingsPanel::refresh()
 }
 
 namespace {
+    constexpr float kTop = 24.0f;
+    constexpr float kMinTop = 10.0f; // before the rows get closer
+    constexpr float kRowHeight = 29.0f;
+    constexpr float kMinRowHeight = 26.0f;
     constexpr float kHeading = 21.0f;
     constexpr float kGroupGap = 14.0f;
     constexpr float kColumnGap = 56.0f;
@@ -636,20 +640,29 @@ void SettingsPanel::layout()
 {
     const bool all = hasMore_ && context_.state.allSettings;
     const float column = (w() - 40 - kColumnGap) * 0.5f;
-    rowHeight_ = all ? 26.0f : 29.0f; // they just fit in the smallest window
-    const float top = all ? 1.0f : noSound_ ? kNoSoundTop + kNoSoundHeight + 20
-                                            : 24.0f;
+    float top = noSound_ ? kNoSoundTop + kNoSoundHeight + 20 : kTop;
 
-    float bottoms[2] = { top, top }; // of the columns
-    for (const Group& group : groups_) {
-        float& bottom = bottoms[group.column];
-        if (isShown(group))
-            bottom += (bottom > top ? kGroupGap : 0.0f) + kHeading + rowHeight_ * static_cast<float>(group.rows.size());
+    const float withButton = hasMore_ ? 2 * kButtonMargin + kFieldHeight : 0.0f;
+    const auto heightBelowTop = [&] {
+        float columns[2] = {};
+        for (const Group& group : groups_) {
+            float& height = columns[group.column];
+            if (isShown(group))
+                height += (height > 0.0f ? kGroupGap : 0.0f) + kHeading + rowHeight_ * static_cast<float>(group.rows.size());
+        }
+        return std::max(columns[0] + withButton, columns[1]);
+    };
+    rowHeight_ = kRowHeight;
+    if (all) {
+        // Closer rows, then a smaller margin, when the window is too small
+        while (rowHeight_ > kMinRowHeight && kMinTop + heightBelowTop() > h())
+            rowHeight_ -= 1.0f;
+        top = std::clamp(h() - heightBelowTop(), 1.0f, kTop);
     }
-    const float withButton = hasMore_ ? bottoms[0] + 2 * kButtonMargin + kFieldHeight : 0.0f;
-    scroller_.setSizes(std::max({ bottoms[0], bottoms[1], withButton }), h());
+    const float height = top + heightBelowTop();
+    scroller_.setSizes(height, h());
     const float scroll = scroller_.position();
-    more_.place(20, std::max(h(), withButton) - kButtonMargin - kFieldHeight - scroll, more_.preferredWidth(), kFieldHeight);
+    more_.place(20, std::max(h(), height) - kButtonMargin - kFieldHeight - scroll, more_.preferredWidth(), kFieldHeight);
     retry_.place(w() - 20 - 16 - retry_.preferredWidth(), kNoSoundTop + 15 - scroll, retry_.preferredWidth(), 28);
 
     float next[2] = { top - scroll, top - scroll };
