@@ -12,10 +12,6 @@
 #cmakedefine01 PLUGIN_VST3
 #cmakedefine01 SFIZZ_UI_STANDALONE
 
-#ifndef Arch
-#define Arch "x64"
-#endif
-
 [Setup]
 AlwaysShowDirOnReadyPage=yes
 ; NOTE: The value of AppId uniquely identifies this application.
@@ -30,10 +26,8 @@ AppUpdatesURL={#MyAppURL}
 ;AppVerName={#MyAppName} {#MyAppVersion}
 AppVersion={#MyAppVersion}
 
-#if Arch=="x64"
 ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode={#Arch}
-#endif
+ArchitecturesInstallIn64BitMode=x64
 
 Compression=lzma
 SolidCompression=yes
@@ -41,7 +35,7 @@ DefaultDirName={commonpf}\{#MyAppName}
 DefaultGroupName={#MyAppPublisher}
 ;DisableDirPage=yes
 LicenseFile="LICENSE.txt"
-OutputBaseFileName={#MyAppName}-{#MyAppVersion}-msvc-{#Arch}-setup
+OutputBaseFileName={#MyAppName}-{#MyAppVersion}-msvc-x64-setup
 OutputDir=.
 UninstallFilesDir={app}
 WizardImageFile=compiler:WizClassicImage-IS.bmp

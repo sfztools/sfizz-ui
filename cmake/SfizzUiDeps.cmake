@@ -119,13 +119,12 @@ if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     )
     # Patches: every point of the automation and the sessions of the AU plugin as
     # in sfizz 1, default values and hidden parameters which follow the instrument,
-    # names of the key switches in VST3, and a build fix for 32-bit Windows
+    # and names of the key switches in VST3
     set(_wrapper_patches
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-automation.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-defaults.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-keyswitches.patch"
-        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch"
-        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-win32-calling-convention.patch")
+        "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch")
     sfizz_ui_add_patched_package(clap-wrapper free-audio/clap-wrapper
         c3a2531a5e66572b4246fc64271e2103d0de37bb # v0.18.0
         ${_wrapper_patches})

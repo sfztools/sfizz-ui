@@ -374,26 +374,11 @@ jobs:
   build_for_windows:
     name: Windows 2025
     runs-on: windows-2025
-    strategy:
-      matrix:
-        include:
-        - platform: x86
-          preset: windows-x86
-          build_preset: windows-x86-release
-          pkg_platform: Win32
-          msvc_arch: amd64_x86
-          bits: 32
-        - platform: x64
-          preset: windows-x64
-          build_preset: windows-x64-release
-          pkg_platform: Win64
-          msvc_arch: amd64
-          bits: 64
     steps:
     - name: Set install name
       run: |
         $stripped_name="${env:release_name}".replace('/', '-')
-        echo "install_name=sfizz-$stripped_name-win${{ matrix.bits }}" >> "${env:GITHUB_ENV}"
+        echo "install_name=sfizz-$stripped_name-win64" >> "${env:GITHUB_ENV}"
     - name: Show summary
       run: |
         echo "install_name: $env:install_name"
@@ -402,7 +387,7 @@ jobs:
     - name: Setup MSVC developer prompt
       uses: ilammy/msvc-dev-cmd@v1
       with:
-        arch: ${{ matrix.msvc_arch }}
+        arch: amd64
     - name: Ensure Ninja is installed
       run: |
         if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
@@ -415,26 +400,25 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+        key: cpm-v3-Windows-x64-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       run: |
-        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON
+        cmake --preset windows-x64 -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
-        cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
+        cmake --build --preset windows-x64-release --parallel 2 --verbose
     - name: Check the dependencies
       shell: bash
-      run: scripts/check-dependencies.sh build/${{ matrix.preset }}/{sfizz.exe,sfizz.clap,sfizz.lv2,sfizz.vst3,pd}
+      run: scripts/check-dependencies.sh build/windows-x64/{sfizz.exe,sfizz.clap,sfizz.lv2,sfizz.vst3,pd}
     - name: Run tests
-      run: ctest --test-dir build/${{ matrix.preset }} -C ${{ env.build_type }} --output-on-failure
+      run: ctest --test-dir build/windows-x64 -C ${{ env.build_type }} --output-on-failure
     - name: Check the standalone application
       shell: bash
-      run: scripts/check-standalone.sh build/${{ matrix.preset }}/sfizz.exe
+      run: scripts/check-standalone.sh build/windows-x64/sfizz.exe
     - name: Install pluginval
-      if: ${{ matrix.platform == 'x64' }}
       run: |
         Invoke-WebRequest `
           ${{ env.pluginval_url }}/pluginval_Windows.zip `
@@ -446,19 +430,17 @@ jobs:
           -Append
         pluginval\pluginval --version
     - name: Validate VST3
-      if: ${{ matrix.platform == 'x64' }}
       shell: bash # PowerShell does not wait for the end of pluginval
       run: |
-        scripts/validate-vst3.sh pluginval "build/${{ matrix.preset }}/sfizz.vst3" 2
+        scripts/validate-vst3.sh pluginval "build/windows-x64/sfizz.vst3" 2
     - name: Cache clap-validator
-      if: ${{ matrix.platform == 'x64' }}
       id: clap-validator
       uses: actions/cache@v6
       with:
         path: clap-validator/target/release/clap-validator.exe
         key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
     - name: Build clap-validator
-      if: ${{ matrix.platform == 'x64' && steps.clap-validator.outputs.cache-hit != 'true' }}
+      if: steps.clap-validator.outputs.cache-hit != 'true'
       run: |
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -466,30 +448,29 @@ jobs:
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
     - name: Validate CLAP
-      if: ${{ matrix.platform == 'x64' }}
       run: |
-        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz.clap
+        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\windows-x64\sfizz.clap
     - name: Upload the plugins and the application
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz (Windows ${{ matrix.platform }})
+        name: sfizz (Windows x64)
         path: |
-          build/${{ matrix.preset }}/sfizz.exe
-          build/${{ matrix.preset }}/sfizz.clap
-          build/${{ matrix.preset }}/sfizz.lv2
-          build/${{ matrix.preset }}/sfizz.vst3
+          build/windows-x64/sfizz.exe
+          build/windows-x64/sfizz.clap
+          build/windows-x64/sfizz.lv2
+          build/windows-x64/sfizz.vst3
     - name: Create installer
-      working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}
-      run: iscc /O"." /F"${{ env.install_name }}" /dARCH="${{ matrix.platform }}" innosetup.iss
+      working-directory: ${{ github.workspace }}/build/windows-x64
+      run: iscc /O"." /F"${{ env.install_name }}" innosetup.iss
     - name: Upload
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ matrix.pkg_platform }} installer
-        path: "${{ github.workspace }}/build/${{ matrix.preset }}/${{ env.install_name }}.exe"
+        name: Win64 installer
+        path: "${{ github.workspace }}/build/windows-x64/${{ env.install_name }}.exe"
     - name: Create the archive
       shell: bash
-      run: scripts/package-windows.sh "build/${{ matrix.preset }}" "$install_name.zip"
+      run: scripts/package-windows.sh "build/windows-x64" "$install_name.zip"
     - name: Check the archive
       shell: bash
       run: |
@@ -500,7 +481,7 @@ jobs:
     - name: Upload the archive
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ matrix.pkg_platform }} package
+        name: Win64 package
         path: ${{ env.install_name }}.zip
 
   archive_source_code:
@@ -508,7 +489,7 @@ jobs:
     name: Source code archive
     runs-on: ubuntu-26.04
     env:
-      install_name: sfizz-${{ inputs.nightly && 'nightly' || github.ref_name }}
+      install_name: sfizz-${{ inputs.nightly && 'nightly' || github.ref_name }}-source
     steps:
     - name: Checkout
       uses: actions/checkout@v7

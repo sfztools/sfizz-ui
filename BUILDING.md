@@ -12,7 +12,7 @@ This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, 
 | **C++ Standard** | **C++20** | Only **C++17**, with GCC 9 or later, for the LV2 plugin without its UI, since this is what the toolchain of MOD devices has. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
 | **Linux** | | See the packages below. The UI needs a Vulkan driver to run. |
 | **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). The UI needs the Metal compiler. |
-| **Windows** | **Windows 10+ (MSVC x64 & x86)** | Ninja Multi-Config generator recommended. |
+| **Windows** | **Windows 10+ (MSVC x64)** | Ninja Multi-Config generator recommended. |
 
 ### Dependency Management (`CPM.cmake`)
 
@@ -61,13 +61,12 @@ cmake --preset macos
 cmake --build --preset macos-release -j
 ```
 
-### Windows (MSVC + Ninja, x64 or x86)
+### Windows (MSVC + Ninja, x64)
 Run from a Visual Studio Developer Prompt (or after `vcvarsall.bat`):
 ```powershell
 cmake --preset windows-x64
 cmake --build --preset windows-x64-release --parallel
 ```
-*(Use `windows-x86` for 32-bit Win32 builds.)*
 
 ---
 

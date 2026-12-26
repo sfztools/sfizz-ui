@@ -14,7 +14,7 @@ Please check [our website] for more details, or [our wiki] for further informati
 Load the plugin in any host for [CLAP], VST3, AU or [LV2], such as [Ardour], [Carla] or REAPER,
 or play an instrument from a MIDI keyboard with the standalone application.
 Our [releases] have installers for Windows and macOS, and archives for Windows and Linux.
-The ones for Linux are for x86_64 and for 64-bit ARM, such as on the Raspberry Pi 4 and 5.
+The ones for Windows are 64-bit only. The ones for Linux are for x86_64 and for 64-bit ARM, such as on the Raspberry Pi 4 and 5.
 The [nightly release] has the same for the development version.
 Linux builds are available over at [OBS].
 On any operating system, you might prefer to [build from source]!
