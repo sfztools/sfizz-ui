@@ -49,6 +49,12 @@ FileDialog::FileDialog(const Request& request, std::function<void(const std::str
 #pragma clang diagnostic pop
     }
 
+    // Some hosts, such as Reaper, keep the windows of the plugins above the normal
+    // ones, and the dialog would open behind them
+    NSWindow* window = ((__bridge NSView*)request.window).window;
+    if (window && window.level > NSNormalWindowLevel)
+        impl_->panel.level = window.level + 1;
+
     Impl* impl = impl_.get();
     const std::weak_ptr<bool> alive = alive_;
     NSSavePanel* panel = impl_->panel;

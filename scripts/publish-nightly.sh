@@ -20,6 +20,7 @@ changes without notice. For anything else, use the [last release](https://github
 Built on $(date -u +%Y-%m-%d) from $commit.
 
 - **Linux**: extract the archive, and see its \`INSTALL.txt\`. It needs glibc 2.28 or later.
+  The one with \`arm64\` is for 64-bit ARM systems, such as those of the Raspberry Pi 4 and 5.
 - **macOS**: the installer is not signed. After trying to open it, allow it in
   System Settings > Privacy & Security.
 - **Windows**: the installer is not signed either, which SmartScreen may warn about.

@@ -141,9 +141,9 @@ sudo dnf install \
 
 The binaries need the glibc of the system which builds them, or a later one. To run on
 older distributions, the CI builds the ones for the users on AlmaLinux 8 (glibc 2.28) with
-GCC 14, see the job `build_for_linux_portable`. Leave `SFIZZ_USE_SYSTEM_DEPS` off for such
-builds. `scripts/check-dependencies.sh` checks that the plugins only need the libraries
-which come with the system, on the three systems.
+GCC 14, for x86_64 and arm64, see the job `build_for_linux_portable`. Leave
+`SFIZZ_USE_SYSTEM_DEPS` off for such builds. `scripts/check-dependencies.sh` checks that
+the plugins only need the libraries which come with the system, on the three systems.
 
 The file dialogs are those of the desktop portal (`xdg-desktop-portal`), or else
 `zenity` or `kdialog`. Without the headers of D-Bus, only the latter two are used.
