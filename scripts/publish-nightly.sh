@@ -22,7 +22,8 @@ Built on $(date -u +%Y-%m-%d) from $commit.
 - **Linux**: extract the archive, and see its \`INSTALL.txt\`. It needs glibc 2.28 or later.
 - **macOS**: the installer is not signed. After trying to open it, allow it in
   System Settings > Privacy & Security.
-- **Windows**: the installer is not signed either, which SmartScreen may warn about."
+- **Windows**: the installer is not signed either, which SmartScreen may warn about.
+  The zip has the same files, to put them where you want: see its \`INSTALL.txt\`."
 
 if gh release view nightly > /dev/null 2>&1; then
   gh release upload nightly --clobber "$@"

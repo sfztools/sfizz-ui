@@ -434,6 +434,21 @@ jobs:
       with:
         name: ${{ matrix.pkg_platform }} installer
         path: "${{ github.workspace }}/build/${{ matrix.preset }}/${{ env.install_name }}.exe"
+    - name: Create the archive
+      shell: bash
+      run: scripts/package-windows.sh "build/${{ matrix.preset }}" "$install_name.zip"
+    - name: Check the archive
+      shell: bash
+      run: |
+        cmake -E tar xf "$install_name.zip"
+        find "$install_name" -type f
+        scripts/check-dependencies.sh "$install_name"/{sfizz.exe,sfizz.clap,sfizz.lv2,sfizz.vst3,pd}
+        scripts/check-standalone.sh "$install_name/sfizz.exe"
+    - name: Upload the archive
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ matrix.pkg_platform }} package
+        path: ${{ env.install_name }}.zip
 
   archive_source_code:
     if: github.ref_type == 'tag' || (inputs.nightly && github.ref_name == 'develop')
