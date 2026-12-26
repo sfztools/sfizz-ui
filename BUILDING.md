@@ -23,7 +23,8 @@ Dependencies fetched via CPM:
 - **CLAP** and **clap-helpers**
 - **clap-wrapper**, with the patches of `cmake/patches`, which makes the VST3 and AU plugins from the CLAP one
 - **VST3 SDK** and **AudioUnitSDK**, for clap-wrapper
-- **Visage** and **FreeType** (UI)
+- **Visage** and **FreeType** (UI), and **glslang**, **SPIRV-Cross** and the **Vulkan headers**
+  (on Linux, unless they are installed), which Visage downloads itself
 - **miniaudio** and **libremidi** (audio and MIDI devices of the standalone application)
 - **LV2 headers** (plugin specification)
 - **PureData headers** (m_pd.h)
@@ -98,6 +99,7 @@ cmake --build --preset windows-x64-release --parallel
 | `SFIZZ_USE_SYSTEM_LV2` | `OFF` | Use system-installed LV2 headers instead of CPM |
 | `SFIZZ_USE_SYSTEM_DEPS` | `OFF` | Prefer system packages for CPM dependencies |
 | `SFIZZ_UI_TESTS` | `OFF` | Build the tests, see [tests/README.md](tests/README.md) |
+| `SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY` | `OFF` | Only download the dependencies of all the plugins, to fill `CPM_SOURCE_CACHE` |
 | `ENABLE_LTO` | `ON` | Enable Link Time Optimization for Release builds |
 
 ---
@@ -142,6 +144,8 @@ sudo apt-get install \
     libasound2-dev libdbus-1-dev libfontconfig1-dev libx11-dev libxcb1-dev \
     libxcb-present-dev libxcursor-dev libxrandr-dev
 ```
+
+The tests also need `liblilv-dev`, or `lilv-devel` on Fedora.
 
 On Fedora:
 ```bash
