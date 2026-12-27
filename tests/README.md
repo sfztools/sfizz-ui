@@ -25,6 +25,8 @@ it waits for it offline, and what it receives in the meantime wins.
 device which makes no sound. `midi_test` sends messages to it from a virtual MIDI
 device, so it is skipped on Windows, and where there is no MIDI.
 `scripts/check-standalone.sh` opens the window.
+`x11_event_race` does it on Linux where `xvfb-run` is installed, as if another thread
+took the events of the window, as those of the Vulkan driver can.
 
 `key_map` checks what the core tells the UI about the samples on the keyboard: their
 keys, velocity layers and round robins. `keyboard_layout` checks that the keys are

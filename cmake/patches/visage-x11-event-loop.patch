@@ -1,0 +1,17 @@
+diff --git a/visage_windowing/linux/windowing_x11.cpp b/visage_windowing/linux/windowing_x11.cpp
+--- a/visage_windowing/linux/windowing_x11.cpp
++++ b/visage_windowing/linux/windowing_x11.cpp
+@@ -2363,9 +2363,12 @@
+       FD_ZERO(&read_fds);
+       FD_SET(fd, &read_fds);
+ 
++      // The threads of the Vulkan driver read this connection too: one of them can take an event
++      // between these two calls, which select would then never see
++      timeval timeout { 0, 16000 };
+       int result = 0;
+       if (!XPending(display))
+-        result = select(fd + 1, &read_fds, nullptr, nullptr, nullptr);
++        result = select(fd + 1, &read_fds, nullptr, nullptr, &timeout);
+ 
+       if (result == -1 && errno != EINTR)
+         running = false;

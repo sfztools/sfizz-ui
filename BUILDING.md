@@ -23,7 +23,7 @@ Dependencies fetched via CPM:
 - **CLAP** and **clap-helpers**
 - **clap-wrapper**, with the patches of `cmake/patches`, which makes the VST3 and AU plugins from the CLAP one
 - **VST3 SDK** and **AudioUnitSDK**, for clap-wrapper
-- **Visage** and **FreeType** (UI), and **glslang**, **SPIRV-Cross** and the **Vulkan headers**
+- **Visage**, with a patch too, and **FreeType** (UI), and **glslang**, **SPIRV-Cross** and the **Vulkan headers**
   (on Linux, unless they are installed), which Visage downloads itself
 - **miniaudio** and **libremidi** (audio and MIDI devices of the standalone application)
 - **LV2 headers** (plugin specification)
