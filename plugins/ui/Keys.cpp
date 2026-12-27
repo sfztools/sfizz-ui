@@ -328,7 +328,7 @@ void Keyboard::refresh()
         status_ = context_.status;
         instrument_ = context_.instrument;
         const auto used = [this](int from, int to) {
-            if (status_ == InstrumentStatus::None) // the test tone has them all
+            if (status_ == InstrumentStatus::None || status_ == InstrumentStatus::Unknown) // the test tone has them all
                 return false;
             for (int key = from; key < to; ++key) {
                 if (instrument_->keyUsed.test(static_cast<size_t>(key)) || instrument_->keyswitchUsed.test(static_cast<size_t>(key)))
@@ -362,10 +362,13 @@ void Keyboard::updateRanges()
         const auto index = static_cast<size_t>(key);
         const auto plays = [this, key](const KeySpan& span) { return key >= span.low && key <= span.high && span.selectedBy(current_); };
         const bool playable = played.empty() ? instrument_->keyUsed.test(index) : std::any_of(played.begin(), played.end(), plays);
-        playable_.set(index, playable || status_ == InstrumentStatus::None); // all of them play the test tone
+        // All of them play the test tone, or may play what is loading
+        playable_.set(index, playable || status_ == InstrumentStatus::None || status_ == InstrumentStatus::Unknown);
     }
 
     ranges_.clear();
+    if (status_ == InstrumentStatus::Unknown)
+        return;
     for (const KeySpan& span : instrument_->keySpans) {
         if (span.selectedBy(current_))
             ranges_.push_back({ span, 0 });
@@ -404,6 +407,8 @@ std::string Keyboard::tooltip()
     std::string text = named(instrument_->keyLabel[index], key);
     if (status_ == InstrumentStatus::None)
         return text + ": test tone";
+    if (status_ == InstrumentStatus::Unknown)
+        return text;
     if (!playable_.test(index)) {
         if (waiting())
             return text + ": choose a key switch first";

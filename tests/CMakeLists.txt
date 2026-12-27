@@ -71,6 +71,12 @@ if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2)
     target_include_directories(key_map_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
     target_link_libraries(key_map_test PRIVATE sfizz2::core)
     add_test(NAME key_map COMMAND key_map_test)
+
+    find_package(Threads REQUIRED)
+    add_executable(session_loading_test session_loading_test.cpp)
+    target_include_directories(session_loading_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(session_loading_test PRIVATE sfizz2::core Threads::Threads)
+    add_test(NAME session_loading COMMAND session_loading_test)
 endif()
 
 # --- UI --- #
@@ -78,14 +84,16 @@ add_executable(keyboard_layout_test keyboard_layout_test.cpp)
 target_include_directories(keyboard_layout_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
 add_test(NAME keyboard_layout COMMAND keyboard_layout_test)
 
-find_package(Threads REQUIRED)
-add_executable(instrument_library_test instrument_library_test.cpp
-    "${PROJECT_SOURCE_DIR}/plugins/ui/Files.cpp"
-    "${PROJECT_SOURCE_DIR}/plugins/ui/InstrumentLibrary.cpp"
-)
-target_include_directories(instrument_library_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
-target_link_libraries(instrument_library_test PRIVATE sfizz2::desktop Threads::Threads)
-add_test(NAME instrument_library COMMAND instrument_library_test)
+if(TARGET sfizz2::desktop) # not for MOD devices
+    find_package(Threads REQUIRED)
+    add_executable(instrument_library_test instrument_library_test.cpp
+        "${PROJECT_SOURCE_DIR}/plugins/ui/Files.cpp"
+        "${PROJECT_SOURCE_DIR}/plugins/ui/InstrumentLibrary.cpp"
+    )
+    target_include_directories(instrument_library_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(instrument_library_test PRIVATE sfizz2::desktop Threads::Threads)
+    add_test(NAME instrument_library COMMAND instrument_library_test)
+endif()
 
 if(APPLE)
     add_executable(file_dialog_test file_dialog_test.mm)

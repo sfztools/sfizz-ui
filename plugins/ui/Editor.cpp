@@ -370,7 +370,7 @@ namespace {
                 devices_->setVisible(page == Page::Devices);
             if (page == Page::Settings)
                 context_.preferences.load(); // another plugin can have changed them
-            shownPage()->refresh();
+            refresh(); // the room of the key switches depends on the page
             redrawAll();
         }
 

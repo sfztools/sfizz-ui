@@ -162,9 +162,12 @@ public:
             thread_.join();
     }
 
-    // Synchronous mode only: run every queued request.
+    // Synchronous mode only: run every queued request, unless they are held.
+    bool held = false;
     void run_pending()
     {
+        if (held)
+            return;
         std::deque<std::vector<uint8_t>> jobs;
         {
             std::lock_guard<std::mutex> lock(mutex_);

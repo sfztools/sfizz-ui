@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <thread>
 
 namespace sfizz2 {
@@ -135,6 +136,9 @@ void Core::beginCycle(bool wait)
     // Wait for the file which is loading, if any. The lock doesn't protect the
     // cycle: a load can start while it plays, and the next one waits for it.
     if (wait) {
+        // The other thread may not have begun to load the session
+        while (loadingSession())
+            finishState();
         std::lock_guard<std::mutex> loadLock(loadMutex_);
     }
     loadLog_.setAudioThread(std::this_thread::get_id());
@@ -231,6 +235,7 @@ void Core::midi(int delay, const uint8_t* data, uint32_t size)
         sfizz_send_cc(synth_, delay, data[1], data[2]);
         if (data[1] == 121) { // reset all controllers
             controllers_.reset();
+            sessionAftertouch_ = sessionPitchBend_ = std::numeric_limits<float>::quiet_NaN();
         } else if (data[1] < 120) {
             controllers_.set(data[1], data[2] / 127.0f);
         }
@@ -239,10 +244,10 @@ void Core::midi(int delay, const uint8_t* data, uint32_t size)
         sfizz_send_program_change(synth_, delay, data[1]);
         break;
     case 0xd0:
-        sfizz_send_channel_aftertouch(synth_, delay, data[1]);
+        channelAftertouch(delay, data[1] / 127.0f);
         break;
     case 0xe0:
-        sfizz_send_pitch_wheel(synth_, delay, ((data[2] << 7) | data[1]) - 8192);
+        pitchBend(delay, static_cast<float>(((data[2] << 7) | data[1]) - 8192) / 8191.0f);
         break;
     }
 }

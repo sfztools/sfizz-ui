@@ -346,6 +346,31 @@ int test_restore_in_worker(const Library& lib, const TempDir& dir)
     return 0;
 }
 
+int test_restore_then_export(const Library& lib, const TempDir& dir)
+{
+    // The export begins after the plugin asked for the session, but before the worker
+    // loads it: it has its first note all the same
+    Instance host;
+    CHECK(host.init(lib));
+    StateStore session;
+    session.set_path(host.urid(SFIZZ2__sfzFile), host.urid(LV2_ATOM__Path), dir.write("export.sfz", "<region> sample=*sine\n"));
+    CHECK(session.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+    host.worker.held = true;
+    host.run(128);
+
+    host.control(PORT_FREEWHEELING) = 1.0f;
+    host.note_on(0, 60);
+    host.run(128);
+    CHECK(host.rms(128) > 0.05);
+
+    // It is not loaded again, which would stop the note
+    host.worker.held = false;
+    host.run(128);
+    host.run(128);
+    CHECK(host.rms(128) > 0.05);
+    return 0;
+}
+
 int test_restore_missing_file(const Library& lib, const TempDir& dir)
 {
     // A session whose instrument is not available on this machine is restored, then saved
@@ -1697,6 +1722,7 @@ int main(int argc, char** argv)
         { "restore of a file which has moved", &test_restore_moved_file },
 #endif
         { "restore in the worker", &test_restore_in_worker },
+        { "restore then export", &test_restore_then_export },
         { "restore of a missing file", &test_restore_missing_file },
         { "small output buffer", &test_small_output_buffer },
         { "load while playing", &test_load_while_playing },

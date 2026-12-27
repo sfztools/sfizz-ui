@@ -6,6 +6,8 @@
 
 #pragma once
 #include <atomic>
+#include <chrono>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -57,7 +59,7 @@ private:
     std::string root_;
     InstrumentList instruments_;
     bool searching_ = false;
-    long long updatedAt_ = 0; // seconds
+    std::optional<std::chrono::steady_clock::time_point> updatedAt_; // or not yet
 
     std::thread thread_;
     std::atomic<bool> stopped_ { false };

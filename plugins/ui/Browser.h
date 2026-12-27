@@ -37,7 +37,7 @@ private:
 
     /// Whether the folder is the one of the user, or in it
     bool inLibrary() const;
-    bool atRoot() const { return folder_ == context_.library->root(); }
+    bool atRoot() const;
     bool canGoUp() const { return searched_.empty() && !atRoot(); }
     void showFolder(const std::string& folder);
     void updateEntries();

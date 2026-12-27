@@ -85,6 +85,14 @@ bool testFolders()
     CHECK(isInFolder(strings, folder.name()) && isInFolder(folder.name(), folder.name() + "/"));
     CHECK(!isInFolder(joinPath(folder.name(), "Strings 2"), strings) && !isInFolder(folder.name(), strings));
     CHECK(!isInFolder(strings, ""));
+    CHECK(samePath(folder.name() + "//Strings", strings) && !samePath(folder.name(), strings));
+#ifdef _WIN32
+    CHECK(samePath("C:/SFZ/Piano", "C:\\SFZ\\Piano"));
+#endif
+    // The same order out of the library
+    CHECK(folder.relative(instrumentsIn(folder.name())) == Names({ "A.SFZ", "b.sfz" }));
+    CHECK(comesBefore("a", "B") && comesBefore("B", "c") && comesBefore("A", "a") && !comesBefore("a", "A"));
+    CHECK(comesBefore("a", "AB") && !comesBefore("AB", "a") && !comesBefore("a", "a"));
     CHECK(folderName(strings) == "Strings" && folderName(strings + "/") == "Strings" && folderName("") == "");
 
     const std::atomic<bool> alreadyStopped { true };
@@ -136,6 +144,11 @@ bool testLibrary()
     CHECK(library.searching() && library.instruments().empty());
     CHECK(waitFor(library));
     CHECK(!library.searching() && library.instruments().empty());
+
+    // No folder
+    library.update("");
+    CHECK(!library.searching() && library.root().empty() && !library.refresh());
+
     library.update(folder.name()); // it is stopped at the end
     return true;
 }

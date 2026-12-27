@@ -19,48 +19,45 @@ namespace sfizz2 {
  * @brief The values of all the controllers, for the host and the UI, since the
  *        synth can't be asked at any time. Also which ones have to be notified.
  *
- * Any thread can use it. When the host sets a controller, its bit is written before
- * its value: whoever reads the new value also finds that the host has set it.
+ * Any thread can use it. A value and whether the host has set it change together.
  */
 class ControllerValues {
 public:
     ControllerValues()
     {
         for (int cc = 0; cc < kNumCCs; ++cc)
-            values_[cc] = defaults_[cc] = unusedControllerDefault(cc);
+            reset(cc, defaults_[cc] = unusedControllerDefault(cc));
     }
 
-    float get(int cc) const { return values_[cc].load(std::memory_order_relaxed); }
+    float get(int cc) const { return values_[cc].load(std::memory_order_relaxed).value; }
     /// As the synth when the host sends a controller
-    void set(int cc, float value)
-    {
-        setByHost_[cc / 64].fetch_or(bitOf(cc), std::memory_order_relaxed);
-        values_[cc].store(value, std::memory_order_release);
-    }
+    void set(int cc, float value) { values_[cc].store({ value, 1 }, std::memory_order_relaxed); }
 
-    bool isSetByHost(int cc) const { return setByHost_[cc / 64].load(std::memory_order_relaxed) & bitOf(cc); }
+    bool isSetByHost(int cc) const { return values_[cc].load(std::memory_order_relaxed).setByHost != 0; }
     /// Call a function with each controller set by the host, and its value
     template <class F>
     void forEachSetByHost(F&& function) const
     {
         for (int cc = 0; cc < kNumCCs; ++cc) {
-            if (isSetByHost(cc))
-                function(cc, get(cc));
+            const Value current = values_[cc].load(std::memory_order_relaxed);
+            if (current.setByHost)
+                function(cc, current.value);
         }
     }
     /// The next instrument sets all of them
     void forgetHost()
     {
-        for (std::atomic<uint64_t>& bits : setByHost_)
-            bits.store(0, std::memory_order_relaxed);
+        for (std::atomic<Value>& value : values_) {
+            Value current = value.load(std::memory_order_relaxed);
+            while (current.setByHost && !value.compare_exchange_weak(current, { current.value, 0 }, std::memory_order_relaxed)) { }
+        }
     }
 
     /// As the synth does with the MIDI event which resets all the controllers
     void reset()
     {
-        forgetHost();
         for (int cc = 0; cc < kNumCCs; ++cc)
-            values_[cc].store(defaults_[cc].load(std::memory_order_relaxed), std::memory_order_relaxed);
+            reset(cc, defaults_[cc].load(std::memory_order_relaxed));
     }
 
     /**
@@ -74,12 +71,12 @@ public:
     {
         for (int cc = 0; cc < kNumCCs; ++cc) {
             const bool used = instrument.ccUsed.test(cc);
-            // The audio thread can set it meanwhile: its value must then win
-            float value = values_[cc].load(std::memory_order_acquire);
+            // The audio thread can set it meanwhile, even to the same value: it must then win
+            Value current = values_[cc].load(std::memory_order_relaxed);
             const float fallback = used ? instrument.ccDefault[cc] : unusedControllerDefault(cc);
             const bool hasDefault = setByFile.test(cc) || !sfz::isExtendedCC(cc);
-            if (hasDefault && !isSetByHost(cc))
-                values_[cc].compare_exchange_strong(value, fallback, std::memory_order_relaxed);
+            if (hasDefault && !current.setByHost)
+                values_[cc].compare_exchange_strong(current, { fallback, 0 }, std::memory_order_relaxed);
             defaults_[cc].store(fallback, std::memory_order_relaxed);
             if (used)
                 used_[cc / 64].fetch_or(bitOf(cc), std::memory_order_acq_rel);
@@ -113,12 +110,19 @@ public:
     }
 
 private:
+    /// Without padding, since the atomic operations compare all the bytes
+    struct Value {
+        float value;
+        uint32_t setByHost; // 0 or 1
+    };
+
+    void reset(int cc, float value) { values_[cc].store({ value, 0 }, std::memory_order_relaxed); }
+
     static constexpr uint64_t bitOf(int cc) { return uint64_t(1) << (cc % 64); }
 
-    std::atomic<float> values_[kNumCCs];
+    std::atomic<Value> values_[kNumCCs];
     std::atomic<float> defaults_[kNumCCs];
     // One bit for each controller
-    std::atomic<uint64_t> setByHost_[(kNumCCs + 63) / 64] {};
     std::atomic<uint64_t> used_[(kNumCCs + 63) / 64] {};
     std::atomic<uint64_t> changed_[(kNumCCs + 63) / 64] {};
 };

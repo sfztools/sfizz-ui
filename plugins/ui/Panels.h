@@ -91,12 +91,13 @@ private:
 
     InstrumentStatus status_ = InstrumentStatus::Loaded;
     std::string file_;
+    std::shared_ptr<const InstrumentDescription> instrument_; // another one after each load
     bool exists_ = false;
     std::vector<std::unique_ptr<TextButton>> buttons_;
 };
 
 /// The controllers of the instrument, over its image
-class ControlsPanel : public Widget {
+class ControlsPanel : public ScrolledWidget {
 public:
     explicit ControlsPanel(Context& context);
     ~ControlsPanel() override;
@@ -105,10 +106,6 @@ public:
 protected:
     void paint(Canvas& canvas) override;
     void layout() override;
-    void mouseDown(const MouseEvent& event) override;
-    void mouseDrag(const MouseEvent& event) override;
-    void mouseUp(const MouseEvent& event) override;
-    bool mouseWheel(const MouseEvent& event) override;
 
 private:
     struct Background;
@@ -121,13 +118,12 @@ private:
     int columns_ = 1;
     float longestLabel_ = 0.0f; // in the first column
     std::unique_ptr<Background> background_;
-    Scroller scroller_;
     StatusPanel status_;
     std::unique_ptr<Widget> veil_; // while another instrument loads
 };
 
 /// The settings of the plugin, or the devices of the standalone application
-class SettingsPanel : public Widget {
+class SettingsPanel : public ScrolledWidget {
 public:
     SettingsPanel(Context& context, Page page);
     ~SettingsPanel() override;
@@ -136,10 +132,6 @@ public:
 protected:
     void paint(Canvas& canvas) override;
     void layout() override;
-    void mouseDown(const MouseEvent& event) override;
-    void mouseDrag(const MouseEvent& event) override;
-    void mouseUp(const MouseEvent& event) override;
-    bool mouseWheel(const MouseEvent& event) override;
 
 private:
     struct Row;
@@ -147,6 +139,7 @@ private:
     void addSettings();
     void addDevices();
     bool isShown(const Group& group) const;
+    /// Settings which are not shown and have another value than the default one
     int numHiddenChanges() const;
 
     float fieldWidth_;
@@ -155,7 +148,6 @@ private:
     TextButton retry_;
     const bool hasMore_;
     bool noSound_ = false; // only for the devices
-    Scroller scroller_;
 };
 
 /// Key switches of the instrument: all of them, or the first ones and a button

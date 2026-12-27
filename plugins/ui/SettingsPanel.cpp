@@ -21,7 +21,7 @@ namespace {
     /// Something to click, with a text on the left and an icon on the right
     class Field final : public Widget {
     public:
-        Field(Context& context, const Icon* icon, std::function<std::string()> text, std::function<void(Field&)> action)
+        Field(Context& context, const Icon& icon, std::function<std::string()> text, std::function<void(Field&)> action)
             : Widget(context)
             , icon_(icon)
             , textFunction_(std::move(text))
@@ -55,17 +55,14 @@ namespace {
             canvas.fill(0, 0, w(), h());
             if (text_.empty()) {
                 canvas.setColor(enabled_ ? theme().fieldIcon : theme().fieldHovered);
-                drawIcon(canvas, *icon_, w() * 0.5f, h() * 0.5f);
+                drawIcon(canvas, icon_, w() * 0.5f, h() * 0.5f);
                 return;
             }
             canvas.setColor(!enabled_ ? theme().secondaryText : failed_ ? theme().warning
                                                                         : theme().text);
-            const float width = w() - 18 - (icon_ ? 18 : 0);
-            drawElidedText(canvas, text_, Weight::Regular, 12, icon_ ? Align::kLeft : Align::kCenter, 9, 0, width, h());
-            if (icon_) {
-                canvas.setColor(theme().fieldIcon);
-                drawIcon(canvas, *icon_, w() - 9 - icon_->size * 0.5f, h() * 0.5f);
-            }
+            drawElidedText(canvas, text_, Weight::Regular, 12, Align::kLeft, 9, 0, w() - 36, h());
+            canvas.setColor(theme().fieldIcon);
+            drawIcon(canvas, icon_, w() - 9 - icon_.size * 0.5f, h() * 0.5f);
         }
         void mouseDown(const MouseEvent& event) override
         {
@@ -73,7 +70,7 @@ namespace {
                 action_(*this);
         }
 
-        const Icon* const icon_; // or null
+        const Icon& icon_;
         const std::function<std::string()> textFunction_;
         const std::function<void(Field&)> action_;
         std::string text_;
@@ -261,6 +258,7 @@ struct SettingsPanel::Row {
         bool isShown() const { return !shown || shown(); }
     };
     std::vector<Cell> cells;
+    std::function<bool()> changed = {}; // whether it has another value than the default one, or never
 };
 
 struct SettingsPanel::Group {
@@ -274,7 +272,7 @@ struct SettingsPanel::Group {
 };
 
 SettingsPanel::SettingsPanel(Context& context, Page page)
-    : Widget(context)
+    : ScrolledWidget(context)
     , fieldWidth_(page == Page::Devices ? kDeviceFieldWidth : kFieldWidth)
     , more_(context, "Show more", 12, [this] {
         context_.state.allSettings = !context_.state.allSettings;
@@ -306,19 +304,13 @@ bool SettingsPanel::isShown(const Group& group) const
     return group.basic || context_.state.allSettings;
 }
 
-/// Settings which are not shown and have another value than the default one
 int SettingsPanel::numHiddenChanges() const
 {
-    static constexpr Control controls[] = { Control::ScalaRootKey, Control::StretchedTuning, Control::Polyphony, Control::PreloadSize,
-        Control::SampleQuality, Control::FreewheelingSampleQuality, Control::OscillatorQuality, Control::FreewheelingOscillatorQuality,
-        Control::LegacyLevels };
-    EditorHost& host = context_.host;
-    const auto changed = [&host](Control control) {
-        return host.hasControl(control) && std::abs(host.value(paramOf(control)) - controlSpec(control).fallback) > 1e-4f;
-    };
-    int count = static_cast<int>(std::count_if(std::begin(controls), std::end(controls), changed));
-    for (FileKind kind : { FileKind::Scala, FileKind::Kbm })
-        count += host.hasFile(kind) && !host.file(kind).empty();
+    int count = 0;
+    for (const Group& group : groups_) {
+        for (const Row& row : group.rows)
+            count += !isShown(group) && row.changed && row.changed();
+    }
     return count;
 }
 
@@ -331,11 +323,16 @@ void SettingsPanel::addSettings()
         host.setValue(paramOf(control), value);
         host.endEdit(paramOf(control));
     };
+    const auto hasChanged = [&host](Control control) {
+        return [&host, control] {
+            return host.hasControl(control) && std::abs(host.value(paramOf(control)) - controlSpec(control).fallback) > 1e-4f;
+        };
+    };
 
     // A dropdown whose choices are found when it opens
     using Items = std::function<std::vector<Menu::Item>()>;
     const auto dropdown = [this](std::function<std::string()> text, Items items, float width, bool above) {
-        return Row::Cell { std::make_unique<Field>(context_, &kIconDown, std::move(text), [this, items, width, above](Field& field) {
+        return Row::Cell { std::make_unique<Field>(context_, kIconDown, std::move(text), [this, items, width, above](Field& field) {
                               std::vector<Menu::Item> list = items();
                               const float height = Menu::heightFor(list.size());
                               context_.overlay->openAt(std::make_unique<Menu>(context_, std::move(list)), field, width, height, true, above);
@@ -349,7 +346,7 @@ void SettingsPanel::addSettings()
             const auto it = std::find_if(choices.begin(), choices.end(), [value](const Choice& c) { return std::abs(c.value - value) < 0.5f; });
             return it != choices.end() ? it->text : std::to_string(std::lround(value));
         };
-        Row row { label, {} };
+        Row row { label, {}, hasChanged(control) };
         row.cells.push_back(dropdown(
             current,
             [set, control, choices, current] {
@@ -369,14 +366,15 @@ void SettingsPanel::addSettings()
         return row;
     };
     const auto toggle = [&](const char* label, Control control) {
-        Row row { label, {} };
+        Row row { label, {}, hasChanged(control) };
         row.cells.push_back({ std::make_unique<Switch>(context_, control), 30 });
         return row;
     };
     const auto fileRow = [&](const char* label, FileKind kind, const char* fallback) {
-        Row row { label, {} };
+        const auto chosen = [&host, kind] { return !host.file(kind).empty(); };
+        Row row { label, {}, chosen };
         auto file = std::make_unique<Field>(
-            context_, &kIconFolder, [&host, kind, fallback] {
+            context_, kIconFolder, [&host, kind, fallback] {
                 const std::string path = host.file(kind);
                 return path.empty() ? fallback : stemOf(path); },
             [this, kind](Field&) { context_.chooseFile(kind); });
@@ -384,9 +382,9 @@ void SettingsPanel::addSettings()
         file->tip = [&host, kind] { return (host.fileFailed(kind) ? "Can\u2019t open " : "") + host.file(kind); };
         row.cells.push_back({ std::move(file), 0 });
         auto reset = std::make_unique<Field>(
-            context_, &kIconCross, [] { return std::string(); }, [&host, kind](Field&) { host.setFile(kind, ""); });
+            context_, kIconCross, [] { return std::string(); }, [&host, kind](Field&) { host.setFile(kind, ""); });
         reset->tip = [kind] { return kind == FileKind::Scala ? "Back to equal temperament" : "Back to none"; };
-        row.cells.push_back({ std::move(reset), kFieldHeight, [&host, kind] { return !host.file(kind).empty(); } });
+        row.cells.push_back({ std::move(reset), kFieldHeight, chosen });
         return row;
     };
 
@@ -415,7 +413,7 @@ void SettingsPanel::addSettings()
 
     Row frequency { "Concert pitch", {} };
     auto frequencyField = std::make_unique<Field>(
-        context_, &kIconDown, [&host] { return decimal(host.value(paramOf(Control::TuningFrequency)), 1) + " Hz"; },
+        context_, kIconDown, [&host] { return decimal(host.value(paramOf(Control::TuningFrequency)), 1) + " Hz"; },
         [this, &host, set](Field& field) {
             static const Choice presets[] = {
                 { "English pitchpipe 380 (1720)", 380.0f },
@@ -434,7 +432,7 @@ void SettingsPanel::addSettings()
             const auto setFrequency = [set](float frequency) { set(Control::TuningFrequency, std::clamp(frequency, 300.0f, 500.0f)); };
             std::vector<Menu::Item> items;
             for (const Choice& preset : presets)
-                items.push_back({ preset.text, std::abs(preset.value - value) < 0.05f, [setFrequency, &preset] { setFrequency(preset.value); } });
+                items.push_back({ preset.text, std::abs(preset.value - value) < 0.05f, [setFrequency, frequency = preset.value] { setFrequency(frequency); } });
             const float height = 216.0f;
             context_.overlay->openAt(std::make_unique<FrequencyPopup>(context_, value, std::move(items), setFrequency),
                 field, FrequencyPopup::kWidth, height, true, false);
@@ -453,7 +451,7 @@ void SettingsPanel::addSettings()
         tuning.rows.push_back(fileRow("Key mapping (.kbm)", FileKind::Kbm, "None"));
 
     const auto rootKey = [&host] { return std::clamp(static_cast<int>(std::lround(host.value(paramOf(Control::ScalaRootKey)))), 0, 127); };
-    Row root { "Root key", {} };
+    Row root { "Root key", {}, hasChanged(Control::ScalaRootKey) };
     root.cells.push_back(dropdown(
         [rootKey] { return std::string(pitchClassName(rootKey())); },
         [set, rootKey] {
@@ -482,7 +480,7 @@ void SettingsPanel::addSettings()
         static_cast<Field&>(*cell.widget).enabled = withoutMapping;
     tuning.rows.push_back(std::move(root));
 
-    Row stretch { "Stretch", {} };
+    Row stretch { "Stretch", {}, hasChanged(Control::StretchedTuning) };
     stretch.cells.push_back({ std::make_unique<Slider>(context_, SliderSpec { SliderSpec::Kind::Percent, paramOf(Control::StretchedTuning), "", "Widen the octaves, as piano tuners do", 0, 46, 0.0f }), fieldWidth_ });
     tuning.rows.push_back(std::move(stretch));
     groups_.push_back(std::move(tuning));
@@ -504,7 +502,7 @@ void SettingsPanel::addSettings()
 
     Row folder { "Instrument folder", {} };
     auto folderField = std::make_unique<Field>(
-        context_, &kIconFolder, [this] {
+        context_, kIconFolder, [this] {
         const std::string name = folderName(context_.preferences.folder);
         return name.empty() ? "None" : name; },
         [this](Field&) { context_.chooseUserFolder(); });
@@ -559,7 +557,7 @@ void SettingsPanel::addDevices()
     const auto choice = [&](const char* label, Setting setting) {
         Row row { label, {} };
         auto field = std::make_unique<Field>(
-            context_, &kIconDown, [&devices, setting] { return devices.currentName(setting); },
+            context_, kIconDown, [&devices, setting] { return devices.currentName(setting); },
             [this, &devices, setting](Field& opened) {
                 std::vector<Menu::Item> items;
                 for (const DeviceSettings::Choice& c : devices.choices(setting))
@@ -617,9 +615,10 @@ void SettingsPanel::refresh()
     }
     if (hasMore_) {
         const int hidden = context_.state.allSettings ? 0 : numHiddenChanges();
-        more_.setText(context_.state.allSettings ? "Show less" : hidden > 0 ? "Show more (" + std::to_string(hidden) + " changed)"
-                                                                            : "Show more");
-        more_.place(20, more_.y() / context_.zoom, more_.preferredWidth(), kFieldHeight);
+        const std::string text = context_.state.allSettings ? "Show less" : hidden > 0 ? "Show more (" + std::to_string(hidden) + " changed)"
+                                                                                       : "Show more";
+        if (more_.setText(text))
+            more_.place(20, more_.y() / context_.zoom, more_.preferredWidth(), kFieldHeight);
     }
 }
 
@@ -707,36 +706,6 @@ void SettingsPanel::paint(Canvas& canvas)
                 group.x, group.y + kHeading + static_cast<float>(r) * kRowHeight, column - fieldWidth_, kRowHeight);
     }
     scroller_.paint(canvas, theme(), w());
-}
-
-void SettingsPanel::mouseDown(const MouseEvent& event)
-{
-    if (scroller_.press(at(event), w())) {
-        layout();
-        redraw();
-    }
-}
-
-void SettingsPanel::mouseDrag(const MouseEvent& event)
-{
-    if (scroller_.drag(at(event))) {
-        layout();
-        redraw();
-    }
-}
-
-void SettingsPanel::mouseUp(const MouseEvent&)
-{
-    scroller_.release();
-}
-
-bool SettingsPanel::mouseWheel(const MouseEvent& event)
-{
-    if (!scroller_.wheel(event))
-        return false;
-    layout();
-    redraw();
-    return true;
 }
 
 } // namespace sfizz2

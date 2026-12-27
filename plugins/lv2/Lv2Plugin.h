@@ -88,7 +88,7 @@ private:
     };
     /// Also applies the values of the control ports
     Buffers readPorts();
-    void loadSession(bool offline);
+    void loadSession();
     void renderCycle(const Buffers& buffers, uint32_t frames);
     void writeStatusPorts();
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Make the archive for Windows from the plugins and the application of a build directory
 
-set -e
+set -euo pipefail
 
 if [ $# -ne 2 ] || [ ! -f "$1/CMakeCache.txt" ]; then
   echo "Usage: $0 <build directory> <archive.zip>" >&2
