@@ -78,7 +78,9 @@ set(ENABLE_LTO "${_enable_lto}" CACHE BOOL "Enable Link Time Optimization in the
 # Download the sources of a package, and apply patches to them. It is a macro so
 # that the caller gets <NAME>_SOURCE_DIR.
 macro(sfizz_ui_add_patched_package NAME REPOSITORY VERSION)
-    find_package(Git REQUIRED)
+    if(NOT CPM_SOURCE_CACHE STREQUAL "${_bundle}/cpm-cache") # where they are already applied
+        find_package(Git REQUIRED)
+    endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ARGN})
     # The folder in the cache depends on the version and on the contents of the
     # patches, so that the branches and the copies of this repository can share it
