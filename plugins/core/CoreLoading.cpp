@@ -396,12 +396,11 @@ void Core::setState(const State& state, const Settings* settings)
 
 void Core::beginState(const State& state, const Settings* settings)
 {
-    {
-        std::lock_guard<std::mutex> lock(descriptionMutex_);
-        loadingState_ = state;
-        ++sessionSerial_;
-        sessionLoading_ = true;
-    }
+    // Until the end, since `finishState` can already run in another thread
+    std::lock_guard<std::mutex> lock(descriptionMutex_);
+    loadingState_ = state;
+    ++sessionSerial_;
+    sessionLoading_ = true;
     soundOff_ = true;
 
     for (uint32_t i = 0; settings && i < kNumControls; ++i) {

@@ -122,7 +122,8 @@ void Lv2Plugin::run(uint32_t frames)
 
     // An export must not go on while an instrument loads
     const bool offline = core_->control(Control::Freewheeling) != 0.0f;
-    loadSession(offline);
+    if (!offline) // or else `beginCycle` loads it
+        loadSession();
     core_->beginCycle(offline);
     renderCycle(buffers, frames);
     core_->endCycle(frames);
@@ -141,13 +142,9 @@ void Lv2Plugin::run(uint32_t frames)
 }
 
 // Has the files loaded for the last session that the host restored
-void Lv2Plugin::loadSession(bool offline)
+void Lv2Plugin::loadSession()
 {
-    if (!sessionToLoad_.exchange(false))
-        return;
-    if (offline)
-        core_->finishState();
-    else if (!scheduleWork(&kLoadSession, sizeof(kLoadSession)))
+    if (sessionToLoad_.exchange(false) && !scheduleWork(&kLoadSession, sizeof(kLoadSession)))
         sessionToLoad_ = true; // again in the next cycle
 }
 
