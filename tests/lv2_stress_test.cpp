@@ -123,6 +123,8 @@ int test_concurrent_host_threads(const Library& lib, const TempDir& dir)
 
     host.set_sfz(sfz_synth);
     host.run_and_settle(128);
+    StateStore synth_state;
+    CHECK(synth_state.save(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
 
     // Host thread: save, restore and midnam export, concurrently with run() and the worker.
     std::atomic<bool> stop { false };
@@ -154,10 +156,12 @@ int test_concurrent_host_threads(const Library& lib, const TempDir& dir)
     std::mt19937 rng(42);
     const uint32_t block_sizes[] = { 0, 1, 7, 32, 64, 128, 256, 512, 1024, 2048 };
     const int num_blocks = 600;
+    const int min_host_iterations = 11;
     int audible_blocks = 0;
     auto next_deadline = std::chrono::steady_clock::now();
 
-    for (int b = 0; b < num_blocks; ++b) {
+    // Longer if the machine is so slow that the host thread did little
+    for (int b = 0; b < num_blocks || host_iterations < min_host_iterations; ++b) {
         const uint32_t frames = (b % 2 == 0) ? 128 : block_sizes[rng() % std::size(block_sizes)];
 
         host.control(PORT_VOLUME) = -12.0f + static_cast<float>(b % 18);
@@ -229,15 +233,21 @@ int test_concurrent_host_threads(const Library& lib, const TempDir& dir)
     host.worker.wait_idle();
 
     CHECK(!failed);
-    CHECK(host_iterations > 10);
     // The files and some of the controls need the worker
     CHECK(host.worker.jobs_executed() > num_blocks / 50);
-    // Restores cut the sound, and some files in the cycle are silent, but a good share of
-    // the blocks must still be rendered.
+    // Not checked: a restore cuts the sound until its files are loaded, so there is almost
+    // none when a load takes longer than the time between two restores.
     std::cout << "  audible blocks: " << audible_blocks << "/" << num_blocks
               << ", worker jobs: " << host.worker.jobs_executed()
               << ", host iterations: " << host_iterations << "\n";
-    CHECK(audible_blocks > num_blocks / 4);
+
+    // But once everything is loaded, a restore must bring the sound back
+    CHECK(synth_state.restore(host.state_iface, host.handle()) == LV2_STATE_SUCCESS);
+    host.run_and_settle(128);
+    host.note_on(0, 60);
+    host.run(1024);
+    CHECK(bounded(host, 1024));
+    CHECK(host.rms(1024) > 1e-3);
     return 0;
 }
 
