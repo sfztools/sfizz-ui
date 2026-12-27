@@ -24,6 +24,7 @@ using visage::MouseEvent;
 using visage::Point;
 using Align = visage::Font::Justification;
 
+class ComputerKeyboard;
 class InstrumentLibrary;
 class Overlay;
 class Widget;
@@ -65,6 +66,7 @@ struct Context {
     float zoom = 1.0f;
     Overlay* overlay = nullptr;
     InstrumentLibrary* library = nullptr;
+    ComputerKeyboard* computerKeyboard = nullptr; // only in the standalone application
     // Under the mouse, or -1. Each of them shows it when it is in the other.
     int keyboardKey = -1;
     int keyswitchButton = -1; // its key

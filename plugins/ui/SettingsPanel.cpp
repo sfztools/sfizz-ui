@@ -4,6 +4,7 @@
 // license. You should have receive a LICENSE.md file along with the code.
 // If not, contact the sfizz maintainers at https://github.com/sfztools/sfizz
 
+#include "ComputerKeyboard.h"
 #include "Files.h"
 #include "Panels.h"
 #include <algorithm>
@@ -588,6 +589,13 @@ void SettingsPanel::addDevices()
     midiStatus->details = [&devices] { return devices.midiConnected() ? devices.midiStatus() + ". The light blinks when a message arrives." : std::string(); };
     midi.rows.push_back({ "Status", {} });
     midi.rows.back().cells.push_back({ std::move(midiStatus), fieldWidth_ });
+    auto letters = std::make_unique<StatusText>(context_, [this] {
+        const ComputerKeyboard& keyboard = *context_.computerKeyboard;
+        return "Play from " + noteName(keyboard.firstKey()) + ", velocity " + std::to_string(keyboard.velocity());
+    });
+    letters->details = [] { return std::string("As on a US keyboard: A W S E D F\u2026 play the notes, Z X change the octave, C V the velocity"); };
+    midi.rows.push_back({ "Letter keys", {} });
+    midi.rows.back().cells.push_back({ std::move(letters), fieldWidth_ });
     groups_.push_back(std::move(midi));
 }
 

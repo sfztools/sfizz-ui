@@ -6,6 +6,7 @@
 
 #include "Editor.h"
 #include "../platform/Desktop.h"
+#include "ComputerKeyboard.h"
 #include "Files.h"
 #include "InstrumentLibrary.h"
 #include "Panels.h"
@@ -145,6 +146,12 @@ namespace {
             context_.showPage = [this](Page page) { showPage(page); };
             context_.showBrowser = [this] { title_.openBrowser(); };
             context_.library = &library_;
+            // In a plugin, the letters are for the host
+            if (devices) {
+                computerKeyboard_ = std::make_unique<ComputerKeyboard>([this](int key, float velocity) { context_.host.note(key, velocity); });
+                context_.computerKeyboard = computerKeyboard_.get();
+                setAcceptsKeystrokes(true);
+            }
             context_.setZoom = [this](int zoom) { setZoom(zoom); };
             context_.setTheme = [this](const std::string& name) { setTheme(name); };
 
@@ -168,6 +175,7 @@ namespace {
         std::function<bool(int)> onZoom; // false if the host refuses the size
         std::function<void()> onTimer;
         std::function<void*()> nativeWindow;
+        std::function<char(char)> usLetter;
 
         void draw(Canvas& canvas) override
         {
@@ -203,7 +211,39 @@ namespace {
                 context_.host.setFile(file.kind, file.path);
         }
 
+        bool keyPress(const visage::KeyEvent& event) override
+        {
+            // Not those that a popup or a field leaves
+            const bool shortcut = event.isCtrlDown() || event.isAltDown() || event.isCmdDown() || event.isMetaDown();
+            return computerKeyboard_ && hasKeyboardFocus() && !shortcut && computerKeyboard_->press(letterOf(event), event.isRepeat());
+        }
+        bool keyRelease(const visage::KeyEvent& event) override
+        {
+            return computerKeyboard_ && computerKeyboard_->release(letterOf(event));
+        }
+        void focusChanged(bool focused, bool) override
+        {
+            if (computerKeyboard_ && !focused)
+                computerKeyboard_->releaseAll(); // another one gets the releases
+        }
+
     private:
+        static bool hasFocusInside(const visage::Frame& frame)
+        {
+            const std::vector<visage::Frame*>& children = frame.children();
+            return frame.hasKeyboardFocus()
+                || std::any_of(children.begin(), children.end(), [](const visage::Frame* child) { return hasFocusInside(*child); });
+        }
+
+        /// On a US keyboard, or 0
+        char letterOf(const visage::KeyEvent& event) const
+        {
+            const int code = static_cast<int>(event.keyCode()); // ASCII for the characters
+            if (code <= 0 || code >= 128)
+                return 0;
+            return usLetter ? usLetter(static_cast<char>(code)) : static_cast<char>(code);
+        }
+
         struct Dropped {
             FileKind kind;
             std::string path;
@@ -262,6 +302,9 @@ namespace {
             if (strip_.preferredHeight() != stripHeight_)
                 layout();
             updateTooltip();
+            // When a popup or a field closes
+            if (computerKeyboard_ && !overlay_.isVisible() && !hasFocusInside(*this))
+                requestKeyboardFocus();
         }
 
         /// Keep the previous status while an instrument loads
@@ -442,6 +485,7 @@ namespace {
 
         Context context_;
         InstrumentLibrary library_;
+        std::unique_ptr<ComputerKeyboard> computerKeyboard_; // or null
         long long loadingSince_ = 0; // milliseconds, or 0
         float stripHeight_ = 0.0f;
         visage::Palette palette_;
@@ -534,6 +578,7 @@ Editor::Editor(EditorHost& host, EditorState& state, DeviceSettings* devices)
             onTimer();
     };
     impl_->root.nativeWindow = [this] { return nativeWindow(); };
+    impl_->root.usLetter = [this](char letter) { return usLetter ? usLetter(letter) : letter; };
 }
 
 Editor::~Editor()

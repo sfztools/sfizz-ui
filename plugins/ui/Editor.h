@@ -51,6 +51,9 @@ public:
     void run();
     /// Called regularly while the window is open
     std::function<void()> onTimer;
+    /// The letter at the same place on a US keyboard, or 0 for another key. To set if
+    /// Visage doesn't already give those.
+    std::function<char(char)> usLetter;
 
     // --- Plugins
 

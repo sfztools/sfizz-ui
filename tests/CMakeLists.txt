@@ -84,6 +84,10 @@ add_executable(keyboard_layout_test keyboard_layout_test.cpp)
 target_include_directories(keyboard_layout_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
 add_test(NAME keyboard_layout COMMAND keyboard_layout_test)
 
+add_executable(computer_keyboard_test computer_keyboard_test.cpp)
+target_include_directories(computer_keyboard_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+add_test(NAME computer_keyboard COMMAND computer_keyboard_test)
+
 if(TARGET sfizz2::desktop) # not for MOD devices
     find_package(Threads REQUIRED)
     add_executable(instrument_library_test instrument_library_test.cpp

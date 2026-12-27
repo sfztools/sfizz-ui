@@ -81,6 +81,9 @@ int main(int argc, char* argv[])
         state.page = Page::Devices; // which tells what is wrong
     Editor editor(app.editorHost(), state, &app);
     editor.onTimer = [&app] { app.update(); };
+#if !defined(_WIN32) && !defined(__APPLE__)
+    editor.usLetter = usLetter;
+#endif
     if (!editor.open("sfizz")) {
         showError("Cannot open the window");
         return 1;
