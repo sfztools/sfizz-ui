@@ -175,10 +175,14 @@ if(SFIZZ_UI_BUILD_EDITOR OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         GIT_TAG 3bd82b5f543bc84ccf2b1d0cdb63b95218099ee6 # VER-2-14-1
         EXCLUDE_FROM_ALL
     )
+    # Patch: the window of the standalone application could stop on Linux, until the
+    # mouse moved
+    sfizz_ui_add_patched_package(visage-source VitalAudio/visage
+        c4b9f297693f1241c12312f4d3121c1c4b4017c5 # main, 2026-12-02
+        "${PROJECT_SOURCE_DIR}/cmake/patches/visage-x11-event-loop.patch")
     CPMAddPackage(
         NAME visage
-        GITHUB_REPOSITORY VitalAudio/visage
-        GIT_TAG c4b9f297693f1241c12312f4d3121c1c4b4017c5 # main, 2026-12-02
+        SOURCE_DIR "${visage-source_SOURCE_DIR}"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
         OPTIONS

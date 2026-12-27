@@ -116,6 +116,21 @@ if(SFIZZ_UI_STANDALONE)
     target_link_libraries(midi_test PRIVATE sfizz2_libremidi sfizz2_standalone_core)
     add_test(NAME midi_test COMMAND midi_test)
     set_tests_properties(midi_test PROPERTIES SKIP_RETURN_CODE 77)
+
+    # Opens the window, on a screen of its own
+    find_program(XVFB_RUN xvfb-run)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND XVFB_RUN)
+        find_package(X11 REQUIRED)
+        find_package(Threads REQUIRED)
+        add_library(x11_event_race MODULE x11_event_race.cpp)
+        target_link_libraries(x11_event_race PRIVATE X11::X11 Threads::Threads ${CMAKE_DL_LIBS})
+        add_test(NAME x11_event_race COMMAND "${XVFB_RUN}" -a
+            "${CMAKE_COMMAND}" -E env
+            "LD_PRELOAD=$<TARGET_FILE:x11_event_race>"
+            "XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/x11_event_race"
+            "${PROJECT_SOURCE_DIR}/scripts/check-standalone.sh" "$<TARGET_FILE:sfizz2_standalone>")
+        set_tests_properties(x11_event_race PROPERTIES TIMEOUT 60)
+    endif()
 endif()
 
 # --- AU --- #
