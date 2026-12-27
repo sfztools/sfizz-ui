@@ -152,6 +152,8 @@ KeyMap getKeyMap(const sfz::Instrument& instrument)
     map.played.reserve(instrument.layers.size());
     for (const auto& layer : instrument.layers) {
         const sfz::Region& source = layer->getRegion();
+        if (source.sampleMissing) // it keeps its number, but never plays
+            continue;
         Region region;
         if (!readSpan(source, region.span))
             continue;

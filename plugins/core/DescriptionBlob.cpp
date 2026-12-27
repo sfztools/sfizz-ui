@@ -28,17 +28,8 @@ InstrumentDescription describeInstrument(const sfz::Instrument& instrument, cons
     desc.image = instrument.image;
     desc.image_controls = instrument.imageControls;
 
-    for (const auto& layer : instrument.layers) {
-        const sfz::Region& region = layer->getRegion();
-        for (unsigned key = region.keyRange.getStart(); key <= region.keyRange.getEnd(); ++key)
-            desc.keyUsed.set(key);
-        if (region.lastKeyswitch) {
-            desc.keyswitchUsed.set(*region.lastKeyswitch);
-        } else if (region.lastKeyswitchRange) {
-            for (unsigned key = region.lastKeyswitchRange->getStart(); key <= region.lastKeyswitchRange->getEnd(); ++key)
-                desc.keyswitchUsed.set(key);
-        }
-    }
+    desc.keyUsed = instrument.usedKeys;
+    desc.keyswitchUsed = instrument.lastKeyswitches;
     for (const auto& label : instrument.keyLabels.entries())
         desc.keyLabel[label.first] = label.second;
     for (const auto& label : instrument.keyswitchLabels.entries())

@@ -78,12 +78,22 @@ bool testProblems()
         "#nonsense\n");
     core.setFile(FileKind::Sfz, path);
     auto description = core.description();
-    CHECK(description->numRegions == 1);
+    CHECK(description->numRegions == 3); // the ones without a sample keep their number
     CHECK(description->unsupportedOpcodes == (std::vector<std::string> { "foo_bar", "other_foo" }));
     CHECK(description->numProblems == description->problems.size());
     CHECK(countWith(description->problems, "nowhere.wav") == 1); // for both regions
     CHECK(countWith(description->problems, "problems.sfz at line 4") == 1);
     CHECK(countWith(host.errors, "nowhere.wav") == 1); // the host still has them
+
+    // The keys and the key switches which play nothing are not shown
+    folder.write("problems.sfz",
+        "<region> sample=*sine key=62\n"
+        "<region> sample=nowhere.wav key=60 sw_last=24\n");
+    core.setFile(FileKind::Sfz, path);
+    description = core.description();
+    CHECK(description->keyUsed.test(62) && !description->keyUsed.test(60));
+    CHECK(!description->keyswitchUsed.test(24));
+    CHECK(description->keySpans.empty() && description->playedKeys.empty());
 
     // Once fixed
     folder.write("problems.sfz", "<region> sample=*sine\n");
