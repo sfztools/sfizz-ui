@@ -896,7 +896,8 @@ void Slider::mouseDown(const MouseEvent& event)
     }
     if (!event.isLeftButton() || dragging_)
         return;
-    if (event.repeatClickCount() == 2 && point.x < valueLeft()) {
+    const bool withModifier = event.isMainModifier() || event.isAltDown(); // as in many hosts
+    if (withModifier || (event.repeatClickCount() == 2 && point.x < valueLeft())) {
         commitValue(spec_.fallback);
         return;
     }

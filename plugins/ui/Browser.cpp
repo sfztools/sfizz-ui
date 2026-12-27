@@ -15,6 +15,7 @@ namespace sfizz2 {
 namespace {
     constexpr float kEntryHeight = 26.0f;
     constexpr float kListPadding = 4.0f;
+    constexpr float kHeadingSize = 12.0f;
 }
 
 /// The arrows and Enter are for the list
@@ -96,12 +97,28 @@ bool Browser::atRoot() const
     return samePath(folder_, context_.library->root());
 }
 
-std::string Browser::heading() const
+std::string Browser::heading(float width) const
 {
     const std::string root = folderName(context_.library->root());
     if (!searched_.empty())
         return count(static_cast<unsigned>(entries_.size()), "result") + " in " + root;
-    return atRoot() ? root : folderName(folder_);
+    const std::vector<std::string> names = folderNamesBelow(context_.library->root(), folder_);
+    if (names.empty())
+        return atRoot() ? root : folderName(folder_);
+    // The end matters most, so the first ones are left out if there is not enough room
+    std::string text = names.back();
+    for (size_t i = names.size() - 1; i > 0; --i) {
+        const std::string longer = names[i - 1] + " / " + text;
+        if (textWidth((i > 1 ? "\u2026 / " : "") + longer, font(Weight::Regular, kHeadingSize, 2.0f)) > width)
+            return "\u2026 / " + text;
+        text = longer;
+    }
+    return text;
+}
+
+void Browser::goUp()
+{
+    showFolder(inLibrary() ? folderOf(folder_) : context_.library->root());
 }
 
 void Browser::showFolder(const std::string& folder)
@@ -117,7 +134,7 @@ void Browser::updateEntries()
     entries_.clear();
     InstrumentList files;
     if (!searched_.empty()) {
-        files = searchInstruments(library.instruments(), searched_);
+        files = searchInstruments(library.instruments(), library.root(), searched_);
     } else if (inLibrary()) {
         for (const std::string& folder : foldersOf(library.instruments(), folder_))
             entries_.push_back({ folder, folderName(folder), "", true });
@@ -201,7 +218,8 @@ void Browser::paint(Canvas& canvas)
         left = 31;
     }
     canvas.setColor(theme().popupLabel);
-    drawElidedText(canvas, heading(), Weight::Regular, 12, Align::kLeft, left, kHeaderTop, w() - left - 13, kListTop - kHeaderTop);
+    const float headingWidth = w() - left - 13;
+    drawElidedText(canvas, heading(headingWidth - 2), Weight::Regular, kHeadingSize, Align::kLeft, left, kHeaderTop, headingWidth, kListTop - kHeaderTop);
 
     const float height = listBottom() - kListTop;
     canvas.setColor(theme().popupBorder);
@@ -217,7 +235,7 @@ void Browser::paint(Canvas& canvas)
         const bool searching = !elsewhere && context_.library->searching();
         const bool advised = !elsewhere && !searching && searched_.empty();
         drawText(canvas, searching ? "Looking for instruments\u2026" : searched_.empty() ? "There is no SFZ file in this folder."
-                                                                                         : "No instrument has this name.",
+                                                                                         : "No instrument or folder has this name.",
             Weight::Regular, 13, Align::kCenter, 0, kListTop, w(), height - (advised ? 22 : 0));
         if (advised)
             drawText(canvas, "You can choose your instrument folder in the settings.", Weight::Regular, 12, Align::kCenter, 0, kListTop + 11, w(), height);
@@ -291,7 +309,7 @@ void Browser::mouseDown(const MouseEvent& event)
         return;
     const Point point = at(event);
     if (overHeader(point)) {
-        showFolder(inLibrary() ? folderOf(folder_) : context_.library->root());
+        goUp();
         hoverMoved(point);
     } else if (point.y >= kListTop && point.y < listBottom() && scroller_.press({ point.x, point.y - kListTop }, w())) {
         redraw();
@@ -330,6 +348,12 @@ bool Browser::keyPress(const visage::KeyEvent& event)
     case visage::KeyCode::Return:
     case visage::KeyCode::KPEnter:
         accept();
+        return true;
+    case visage::KeyCode::Backspace:
+        // Not when the key is held to erase the text
+        if (!canGoUp() || event.isRepeat() || field_->text().length() > 0)
+            return false;
+        goUp();
         return true;
     default:
         return false;

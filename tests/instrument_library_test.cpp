@@ -78,9 +78,19 @@ bool testFolders()
     CHECK(folder.relative(foldersOf(all, strings)) == Names({ "Strings/Solo" }));
     CHECK(foldersOf(all, joinPath(strings, "Solo")).empty());
 
-    CHECK(folder.relative(searchInstruments(all, "  CELL o")) == Names({ "Strings/Cello.sfz", "Strings 2/Cello.sfz" }));
-    CHECK(searchInstruments(all, "strings").empty()); // only the names
-    CHECK(searchInstruments(all, " ") == all);
+    const auto search = [&](const char* text) { return folder.relative(searchInstruments(all, folder.name(), text)); };
+    CHECK(search("  CELL o") == Names({ "Strings/Cello.sfz", "Strings 2/Cello.sfz" }));
+    CHECK(search(" ") == folder.relative(all));
+    // With the names of the folders, but not of those which contain the library
+    CHECK(search("solo VIOL") == Names({ "Strings/Solo/Viola.sfz", "Strings/Solo/violin.sfz" }));
+    CHECK(search("horn brass") == Names({ "brass/Horn.sfz" }));
+    CHECK(search("sfizz-library-test").empty() && search("sfz").empty() && search("solo horn").empty());
+    // The names of the files come first
+    CHECK(search("b") == Names({ "b.sfz", "brass/Horn.sfz" }));
+
+    CHECK(folderNamesBelow(folder.name(), joinPath(strings, "Solo")) == Names({ "Strings", "Solo" }));
+    CHECK(folderNamesBelow(folder.name() + "/", strings + "/") == Names({ "Strings" }));
+    CHECK(folderNamesBelow(folder.name(), folder.name()).empty() && folderNamesBelow(strings, folder.name()).empty());
 
     CHECK(isInFolder(strings, folder.name()) && isInFolder(folder.name(), folder.name() + "/"));
     CHECK(!isInFolder(joinPath(folder.name(), "Strings 2"), strings) && !isInFolder(folder.name(), strings));

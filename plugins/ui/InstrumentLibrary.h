@@ -27,8 +27,12 @@ InstrumentList findInstruments(const std::string& root, const std::atomic<bool>&
 InstrumentList instrumentsOf(const InstrumentList& instruments, const std::string& folder);
 /// The subfolders of a folder which have some, directly or not
 std::vector<std::string> foldersOf(const InstrumentList& instruments, const std::string& folder);
-/// Those whose name has all the words of the text
-InstrumentList searchInstruments(const InstrumentList& instruments, const std::string& text);
+/// Those which have all the words of the text in their name, then those which need the
+/// names of their folders for it
+/// @param root whose own path doesn't count
+InstrumentList searchInstruments(const InstrumentList& instruments, const std::string& root, const std::string& text);
+/// Names of the folders from the root, without it, to this one. Empty if it is not in the root.
+std::vector<std::string> folderNamesBelow(const std::string& root, const std::string& folder);
 /// Whether a path is in this folder or in one of its subfolders
 bool isInFolder(const std::string& path, const std::string& folder);
 

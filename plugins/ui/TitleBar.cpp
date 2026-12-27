@@ -398,6 +398,8 @@ void TitleBar::refresh()
         name_->setFile(file, failed);
         problems_->setNumber(instrument_->numProblems);
         problems_->setVisible(!loading_ && instrument_->numProblems > 0);
+        const auto unsupported = static_cast<unsigned>(instrument_->unsupportedOpcodes.size());
+        info_.setTooltip("Details of this instrument" + (unsupported > 0 ? " (" + count(unsupported, "opcode") + " not supported)" : ""));
         layout();
         redraw();
     }
@@ -452,12 +454,44 @@ void TitleBar::openFileMenu()
         if (fileExists(file_))
             items.push_back({ "Edit in text editor", false, [this] { openInEditor(file_); } });
         items.push_back({ "Reload", false, [this] { context_.host.setFile(FileKind::Sfz, file_); } });
+        if (!changedControllers().empty())
+            items.push_back({ "Reset controls", false, [this] { resetControllers(); } });
     }
     const std::string folder = file_.empty() ? userFolder() : folderOf(file_);
     items.push_back({ file_.empty() ? "Open the instrument folder" : "Show in folder", false, [folder] { openFolder(folder); } });
     items.push_back({ "New instrument\u2026", false, [this] { context_.createInstrument(); } });
     const float height = Menu::heightFor(items.size());
     context_.overlay->openAt(std::make_unique<Menu>(context_, std::move(items)), fileMenu_, 180, height);
+}
+
+/// Those which the window shows and which don't have their default value
+std::vector<int> TitleBar::changedControllers() const
+{
+    std::vector<int> controllers;
+    if (context_.status != InstrumentStatus::Loaded)
+        return controllers;
+    const InstrumentDescription& instrument = *context_.instrument;
+    for (int cc = 0; cc < kNumCCs; ++cc) {
+        const bool inOutputRow = (cc == 7 || cc == 10) && instrument.ccUsed.test(static_cast<size_t>(cc));
+        if ((inOutputRow || isInstrumentControl(instrument, cc)) && std::abs(context_.host.value(paramOfController(cc)) - defaultOf(cc)) > 1e-4f)
+            controllers.push_back(cc);
+    }
+    return controllers;
+}
+
+float TitleBar::defaultOf(int cc) const
+{
+    return std::clamp(context_.instrument->ccDefault[static_cast<size_t>(cc)], 0.0f, 1.0f);
+}
+
+void TitleBar::resetControllers()
+{
+    for (int cc : changedControllers()) {
+        const ParamId param = paramOfController(cc);
+        context_.host.beginEdit(param);
+        context_.host.setValue(param, defaultOf(cc));
+        context_.host.endEdit(param);
+    }
 }
 
 void TitleBar::openDetails()
@@ -572,6 +606,24 @@ void OutputRow::refresh()
         levels_.swap(newLevels_);
         redraw();
     }
+}
+
+std::string OutputRow::tooltip()
+{
+    if (!overMeters_)
+        return {};
+    const std::string channels = levels_.size() > 2 ? "Levels of the " + std::to_string(levels_.size()) + " output channels" : "Output level, left and right";
+    return channels + ", from -60 to 0 dB";
+}
+
+visage::Bounds OutputRow::tooltipArea() const
+{
+    return { w() - kMetersWidth - 20, 0, kMetersWidth, h() };
+}
+
+void OutputRow::hoverMoved(Point point)
+{
+    overMeters_ = tooltipArea().contains(point);
 }
 
 void OutputRow::layout()

@@ -220,6 +220,7 @@ public:
     {
     }
     std::string tooltip() override { return tooltip_; }
+    void setTooltip(std::string tooltip) { tooltip_ = std::move(tooltip); }
     /// Whether it looks as if it had nothing to do
     void setDimmed(bool dimmed);
 
@@ -228,7 +229,7 @@ protected:
     void mouseDown(const MouseEvent& event) override;
 
     const Icon icon_;
-    const std::string tooltip_;
+    std::string tooltip_;
     const std::function<void()> action_;
     bool dimmed_ = false;
 };
