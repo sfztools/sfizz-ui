@@ -30,7 +30,8 @@ took the events of the window, as those of the Vulkan driver can.
 
 `key_map` checks what the core tells the UI about the samples on the keyboard: their
 keys, velocity layers and round robins. `keyboard_layout` checks that the keys are
-drawn with even gaps, at all the zooms. `instrument_library` checks how the list of
+drawn with even gaps, at all the zooms. `computer_keyboard` checks the notes that the
+letters of the computer keyboard play. `instrument_library` checks how the list of
 instruments shows the folders, and its search.
 
 `file_dialog` checks on macOS that the file dialogs open above the window of the

@@ -11,6 +11,7 @@ find_package(Threads REQUIRED)
 add_library(sfizz2_ui STATIC EXCLUDE_FROM_ALL
     Browser.cpp
     Browser.h
+    ComputerKeyboard.h
     ControlsPanel.cpp
     Editor.cpp
     Editor.h

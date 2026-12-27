@@ -12,7 +12,7 @@ Please check [our website] for more details, or [our wiki] for further informati
 ## Using sfizz
 
 Load the plugin in any host for [CLAP], VST3, AU or [LV2], such as [Ardour], [Carla] or REAPER,
-or play an instrument from a MIDI keyboard with the standalone application.
+or play an instrument from a MIDI keyboard, or the letters of the computer keyboard, with the standalone application.
 Our [releases] have:
 
 - **Windows** 10 or later, 64-bit only: an installer, and an archive to put the plugins where you want.

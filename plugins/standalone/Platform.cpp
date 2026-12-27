@@ -9,9 +9,15 @@
 #include <cstdio>
 #include <exception>
 #include <memory>
+#include <utility>
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#elif !defined(__APPLE__)
+#include <X11/XKBlib.h>
+#include <X11/Xlib.h>
+#include <array>
+#include <cctype>
 #endif
 
 namespace sfizz2 {
@@ -74,6 +80,30 @@ void showError(const std::string& text)
 #ifndef __APPLE__ // see `Platform.mm`
 void setUpWindow(void*)
 {
+}
+
+// X11 numbers the keys by their place, but Visage only tells what they type
+char usLetter(char typed)
+{
+    using Letters = std::array<char, 128>;
+    static const Letters letters = [] {
+        Letters found {};
+        Display* const display = XOpenDisplay(nullptr);
+        if (!display)
+            return found;
+        const std::pair<int, const char*> rows[] = { { 24, "qwertyuiop" }, { 38, "asdfghjkl" }, { 52, "zxcvbnm" } };
+        for (const auto& [first, names] : rows) {
+            for (int i = 0; names[i]; ++i) {
+                // As Visage does: the first layout, without Shift
+                const KeySym symbol = XkbKeycodeToKeysym(display, static_cast<KeyCode>(first + i), 0, 0);
+                if (symbol > 0 && symbol < found.size()) // ASCII
+                    found[static_cast<size_t>(std::tolower(static_cast<int>(symbol)))] = names[i];
+            }
+        }
+        XCloseDisplay(display);
+        return found;
+    }();
+    return typed > 0 ? letters[static_cast<size_t>(typed)] : 0;
 }
 #endif
 
