@@ -1537,9 +1537,9 @@ int test_ui_messages(const Library& lib, const TempDir& dir)
     host.atom(0, SFIZZ2__OSCBlob, query, sizeof(query));
     host.run(128);
     const LV2_Atom* reply = host.output_atom(SFIZZ2__OSCBlob);
-    CHECK(reply && reply->size == 28); // path, ",h", and the number
+    CHECK(reply && reply->size == 24); // path, ",i", and the number
     CHECK(!std::strcmp(static_cast<const char*>(LV2_ATOM_BODY_CONST(reply)), "/num_regions"));
-    CHECK(static_cast<const uint8_t*>(LV2_ATOM_BODY_CONST(reply))[27] == 2);
+    CHECK(static_cast<const uint8_t*>(LV2_ATOM_BODY_CONST(reply))[23] == 2);
 
     // These are sent about 30 times per second
     const LV2_Atom* levels = nullptr;

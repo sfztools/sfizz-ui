@@ -71,37 +71,37 @@ void Core::setSynthControl(Control control, float value)
     const int integer = static_cast<int>(value);
     switch (control) {
     case Control::Volume:
-        sfizz_set_volume(synth_, value);
+        sfizz_set_option(synth_, "/volume", sfizz_value_float(value));
         break;
     case Control::Polyphony:
         sfizz_set_num_voices(synth_, integer);
         break;
     case Control::SustainCancelsRelease:
-        sfizz_set_sustain_cancels_release(synth_, integer != 0);
+        sfizz_set_option(synth_, "/sustain_cancels_release", sfizz_value_bool(integer != 0));
         break;
     case Control::PreloadSize:
         sfizz_set_preload_size(synth_, static_cast<unsigned>(integer));
         break;
     case Control::SampleQuality:
-        sfizz_set_sample_quality(synth_, SFIZZ_PROCESS_LIVE, integer);
+        sfizz_set_option(synth_, "/sample_quality", sfizz_value_int(integer));
         break;
     case Control::OscillatorQuality:
-        sfizz_set_oscillator_quality(synth_, SFIZZ_PROCESS_LIVE, integer);
+        sfizz_set_option(synth_, "/oscillator_quality", sfizz_value_int(integer));
         break;
     case Control::FreewheelingSampleQuality:
-        sfizz_set_sample_quality(synth_, SFIZZ_PROCESS_FREEWHEELING, integer);
+        sfizz_set_option(synth_, "/freewheeling_sample_quality", sfizz_value_int(integer));
         break;
     case Control::FreewheelingOscillatorQuality:
-        sfizz_set_oscillator_quality(synth_, SFIZZ_PROCESS_FREEWHEELING, integer);
+        sfizz_set_option(synth_, "/freewheeling_oscillator_quality", sfizz_value_int(integer));
         break;
     case Control::TuningFrequency:
-        sfizz_set_tuning_frequency(synth_, value);
+        sfizz_set_option(synth_, "/tuning_frequency", sfizz_value_float(value));
         break;
     case Control::ScalaRootKey:
-        sfizz_set_scala_root_key(synth_, integer);
+        sfizz_set_option(synth_, "/scala_root_key", sfizz_value_int(integer));
         break;
     case Control::StretchedTuning:
-        sfizz_load_stretch_tuning_by_ratio(synth_, value);
+        sfizz_set_option(synth_, "/stretch_tuning", sfizz_value_float(value));
         break;
     case Control::Freewheeling:
         if (integer != 0)
@@ -110,7 +110,7 @@ void Core::setSynthControl(Control control, float value)
             sfizz_disable_freewheeling(synth_);
         break;
     case Control::LegacyLevels:
-        sfizz_set_legacy_levels(synth_, integer != 0);
+        sfizz_set_option(synth_, "/legacy_levels", sfizz_value_bool(integer != 0));
         break;
     case Control::Enabled:
     case Control::VelocityCurve: // applied by the core
@@ -153,7 +153,9 @@ void Core::applyWorkerControl(Control control)
     const float value = wanted_[enumIndex(control)]; // it may have changed since the request
     // The connection of CC 11 only changes with the next file: load it again,
     // so that a session with legacy levels sounds as it did.
-    const bool reload = control == Control::LegacyLevels && sfizz_get_legacy_levels(synth_) != (value != 0.0f);
+    sfizz_value_t legacyLevels = sfizz_value_bool(false);
+    sfizz_get_option(synth_, "/legacy_levels", &legacyLevels);
+    const bool reload = control == Control::LegacyLevels && (legacyLevels.type == 'T') != (static_cast<int>(value) != 0);
     setSynthControl(control, value);
     if (reload)
         loadFile(FileKind::Sfz, path(FileKind::Sfz));
@@ -231,10 +233,12 @@ void Core::loadFile(FileKind kind, const std::string& path, bool ofSession)
 
     if (ok && kind == FileKind::Sfz) {
         log(LogLevel::Info, "%d regions, %d preloaded samples", counts_.regions.load(), counts_.samples.load());
-        char* unknown = sfizz_get_unknown_opcodes(synth_);
-        if (unknown && unknown[0] != '\0')
-            log(LogLevel::Info, "Unknown opcodes: %s", unknown);
-        sfizz_free_memory(unknown);
+        std::string unknown;
+        sfizz_value_t opcode;
+        for (int i = 0; sfizz_query_instrument(synth_, ("/unknown_opcode" + std::to_string(i)).c_str(), &opcode); ++i)
+            unknown += (i > 0 ? "," : "") + std::string(opcode.s);
+        if (!unknown.empty())
+            log(LogLevel::Info, "Unknown opcodes: %s", unknown.c_str());
     }
 
     {
