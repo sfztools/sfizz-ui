@@ -71,12 +71,42 @@ if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2)
     target_include_directories(key_map_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
     target_link_libraries(key_map_test PRIVATE sfizz2::core)
     add_test(NAME key_map COMMAND key_map_test)
+
+    find_package(Threads REQUIRED)
+    add_executable(session_loading_test session_loading_test.cpp)
+    target_include_directories(session_loading_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(session_loading_test PRIVATE sfizz2::core Threads::Threads)
+    add_test(NAME session_loading COMMAND session_loading_test)
 endif()
 
 # --- UI --- #
 add_executable(keyboard_layout_test keyboard_layout_test.cpp)
 target_include_directories(keyboard_layout_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
 add_test(NAME keyboard_layout COMMAND keyboard_layout_test)
+
+add_executable(computer_keyboard_test computer_keyboard_test.cpp)
+target_include_directories(computer_keyboard_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+add_test(NAME computer_keyboard COMMAND computer_keyboard_test)
+
+if(TARGET sfizz2::desktop) # not for MOD devices
+    find_package(Threads REQUIRED)
+    add_executable(instrument_library_test instrument_library_test.cpp
+        "${PROJECT_SOURCE_DIR}/plugins/ui/Files.cpp"
+        "${PROJECT_SOURCE_DIR}/plugins/ui/InstrumentLibrary.cpp"
+    )
+    target_include_directories(instrument_library_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_link_libraries(instrument_library_test PRIVATE sfizz2::desktop Threads::Threads)
+    add_test(NAME instrument_library COMMAND instrument_library_test)
+endif()
+
+if(APPLE)
+    add_executable(file_dialog_test file_dialog_test.mm)
+    target_include_directories(file_dialog_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
+    target_compile_options(file_dialog_test PRIVATE -fobjc-arc)
+    target_link_libraries(file_dialog_test PRIVATE sfizz2::desktop "-framework AppKit")
+    add_test(NAME file_dialog COMMAND file_dialog_test)
+    set_tests_properties(file_dialog PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 
 # --- CLAP --- #
 if(SFIZZ_UI_BUILD_CLAP)
@@ -98,6 +128,21 @@ if(SFIZZ_UI_STANDALONE)
     target_link_libraries(midi_test PRIVATE sfizz2_libremidi sfizz2_standalone_core)
     add_test(NAME midi_test COMMAND midi_test)
     set_tests_properties(midi_test PROPERTIES SKIP_RETURN_CODE 77)
+
+    # Opens the window, on a screen of its own
+    find_program(XVFB_RUN xvfb-run)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND XVFB_RUN)
+        find_package(X11 REQUIRED)
+        find_package(Threads REQUIRED)
+        add_library(x11_event_race MODULE x11_event_race.cpp)
+        target_link_libraries(x11_event_race PRIVATE X11::X11 Threads::Threads ${CMAKE_DL_LIBS})
+        add_test(NAME x11_event_race COMMAND "${XVFB_RUN}" -a
+            "${CMAKE_COMMAND}" -E env
+            "LD_PRELOAD=$<TARGET_FILE:x11_event_race>"
+            "XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/x11_event_race"
+            "${PROJECT_SOURCE_DIR}/scripts/check-standalone.sh" "$<TARGET_FILE:sfizz2_standalone>")
+        set_tests_properties(x11_event_race PROPERTIES TIMEOUT 60)
+    endif()
 endif()
 
 # --- AU --- #

@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -81,8 +82,8 @@ public:
      * Then alternate between sending the events of a block, with their delay in
      * this block, and rendering it. Blocks are limited to `maxBlockSize()`.
      *
-     * If `wait` is set, wait for the files which are loading. This is for
-     * offline rendering.
+     * If `wait` is set, wait for the files which are loading, and load those of a
+     * session which `finishState` has not loaded yet. This is for offline rendering.
      */
     void beginCycle(bool wait = false);
     void noteOn(int delay, int key, float velocity); // normalized velocities
@@ -166,6 +167,9 @@ public:
     /// Memory used by the samples of all the plugins of the process, in bytes
     static size_t memory();
 
+    /// Whether a session is opened, but not all loaded yet
+    bool loadingSession() const { return sessionLoading_.load(std::memory_order_relaxed); }
+
     /// Increases whenever a file is loaded, or fails to
     uint32_t loadSerial() const { return loadSerial_.load(std::memory_order_acquire); }
 
@@ -206,7 +210,8 @@ public:
      *        `finishState` loads the files, from another thread.
      *
      * In between, `state` and the values of the controllers are already those
-     * of the session, and the notes are not played.
+     * of the session, and the notes are not played. A cycle which waits for the
+     * files does the second part itself.
      */
     void beginState(const State& state, const Settings* settings = nullptr);
     void finishState();
@@ -313,8 +318,8 @@ private:
     std::atomic<bool> sessionLoading_ { false };
     std::atomic<bool> sessionLoaded_ { false };
     // Or NaN if the session has none. Those received while it loads replace them.
-    std::atomic<float> sessionAftertouch_ { 0.0f };
-    std::atomic<float> sessionPitchBend_ { 0.0f };
+    std::atomic<float> sessionAftertouch_ { std::numeric_limits<float>::quiet_NaN() };
+    std::atomic<float> sessionPitchBend_ { std::numeric_limits<float>::quiet_NaN() };
     std::atomic<int> keyswitchToRestore_ { -1 }; // or -1
 
     std::atomic<uint32_t> sessionSerial_ { 0 }; // increases when a session is opened

@@ -22,4 +22,9 @@ void showError(const std::string& text);
 /// What the system expects from an application with a window, once it is open
 void setUpWindow(void* nativeWindow);
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+/// The letter at the same place on a US keyboard, from the one which is typed, or 0
+char usLetter(char typed);
+#endif
+
 } // namespace sfizz2

@@ -66,7 +66,7 @@ int main()
     std::printf("%s: %s\n", name.c_str(), inputs.status().c_str());
     CHECK(inputs.status().find(name) == std::string::npos);
     inputs.choose(MidiInputs::idOf(name));
-    CHECK(inputs.status() == "Receiving from " + name);
+    CHECK(inputs.connected() && inputs.status() == name);
 
     MidiMessage message;
     while (queue.pop(message)) { } // from the devices closed by this choice
@@ -84,14 +84,14 @@ int main()
     device = libremidi::midi_out {};
     CHECK(waitFor([&] {
         inputs.update();
-        return inputs.status() == "This device is not connected";
+        return inputs.status() == "This keyboard is not connected";
     }));
     bool released = false;
     while (queue.pop(message))
         released = released || message.data == std::array<uint8_t, 3> { 0xb0, 123, 0 };
-    CHECK(released);
+    CHECK(released && !inputs.connected());
 
     inputs.choose(MidiInputs::kNone);
-    CHECK(inputs.status() == "No input");
+    CHECK(inputs.status() == "No keyboard chosen");
     return 0;
 }

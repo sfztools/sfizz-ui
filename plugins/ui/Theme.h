@@ -17,7 +17,7 @@ namespace sfizz2 {
     COLOR(separator, 0x2d3932)         \
     COLOR(text, 0xe3ebe5)              \
     COLOR(label, 0xc5d0c8)             \
-    COLOR(warning, 0xe8a55a)           \
+    COLOR(warning, 0xf08a4b)           \
     COLOR(secondaryText, 0x9aaa9f)     \
     COLOR(accent, 0x9accab)            \
     COLOR(icon, 0x93a398)              \
@@ -31,6 +31,7 @@ namespace sfizz2 {
     COLOR(field, 0x212c26)             \
     COLOR(fieldHovered, 0x2c3a32)      \
     COLOR(fieldIcon, 0x8fa396)         \
+    COLOR(dropShade, 0x101512)         \
     COLOR(clipping, 0xe5594f)          \
     COLOR(meterTrack, 0x2d3932)        \
     COLOR(sliderTrack, 0x2c3932)       \
@@ -46,6 +47,7 @@ namespace sfizz2 {
     COLOR(switchOffHandle, 0x9aaa9f)   \
     COLOR(stripButton, 0x1d2621)       \
     COLOR(keyswitch, 0x1f2b25)         \
+    COLOR(keyswitchLine, 0x8f7c52)     \
     COLOR(keyswitchNote, 0x93a398)     \
     COLOR(activeKeyswitch, 0xecc880)   \
     COLOR(activeKeyswitchText, 0x171e1a) \
@@ -57,14 +59,18 @@ namespace sfizz2 {
     COLOR(whiteKey, 0xdfe7e0)          \
     COLOR(whiteKeyUnused, 0x313c35)    \
     COLOR(whiteKeyswitch, 0x8f7c52)    \
-    COLOR(blackKey, 0x19211c)          \
-    COLOR(blackKeyUnused, 0x1a211d)    \
-    COLOR(blackKeyswitch, 0x40361f)    \
+    COLOR(hoveredKeyswitch, 0xc0a86f)  \
+    COLOR(blackKey, 0x141a16)          \
+    COLOR(blackKeyUnused, 0x262f2a)    \
+    COLOR(blackKeyswitch, 0x5b4c2b)    \
     COLOR(pressedKey, 0x9accab)        \
-    COLOR(octaveText, 0x66746b)        \
+    COLOR(pressedKeyUnused, 0x3f4c44)  \
+    COLOR(octaveText, 0x56635b)        \
     COLOR(octaveTextUnused, 0x8f9f95)  \
     COLOR(octaveTextKeyswitch, 0x2a2312) \
-    COLOR(octaveTextActive, 0x6d5726)
+    COLOR(octaveTextActive, 0x6d5726)  \
+    COLOR(octaveTextPressed, 0x33483b) \
+    COLOR(octaveTextPressedUnused, 0xa9b8ae)
 
 /**
  * @brief Colors of the UI, as ARGB

@@ -65,6 +65,7 @@ namespace {
         std::string file(FileKind kind) override { return files_[enumIndex(kind)]; }
         void setFile(FileKind kind, const std::string& path) override;
         bool fileFailed(FileKind kind) override { return (filesFailed_ >> enumIndex(kind)) & 1; }
+        bool loading() override;
         std::shared_ptr<const InstrumentDescription> description() override { return description_; }
         void note(int key, float velocity) override;
         bool keyDown(int key) override { return (keysDown_[static_cast<size_t>(key / 64)] >> (key % 64)) & 1; }
@@ -111,6 +112,7 @@ namespace {
         float controllers_[kNumCCs] {};
         std::string files_[kNumFiles];
         uint32_t filesFailed_ = 0;
+        bool instrumentSent_ = false; // until the plugin has loaded it, or failed to
         std::shared_ptr<const InstrumentDescription> description_ = std::make_shared<InstrumentDescription>();
         std::string descriptionBlob_; // the parts received
         uint32_t descriptionSerial_ = 0;
@@ -224,7 +226,13 @@ namespace {
         if (!property || path.size() >= kMaxPathSize)
             return;
         files_[enumIndex(kind)] = path;
+        instrumentSent_ = instrumentSent_ || kind == FileKind::Sfz;
         sendProperty(property, [&] { lv2_atom_forge_path(&forge_, path.c_str(), static_cast<uint32_t>(path.size())); });
+    }
+
+    bool Ui::loading()
+    {
+        return instrumentSent_ || !descriptionComplete_;
     }
 
     void Ui::note(int key, float velocity)
@@ -406,6 +414,7 @@ namespace {
         size -= sizeof(part);
 
         if (part.offset == 0 || part.serial != descriptionSerial_) {
+            instrumentSent_ = instrumentSent_ && part.serial == descriptionSerial_;
             descriptionBlob_.clear();
             descriptionSerial_ = part.serial;
             descriptionComplete_ = false; // even if the first part is lost

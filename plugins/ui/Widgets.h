@@ -24,6 +24,8 @@ using visage::MouseEvent;
 using visage::Point;
 using Align = visage::Font::Justification;
 
+class ComputerKeyboard;
+class InstrumentLibrary;
 class Overlay;
 class Widget;
 
@@ -34,6 +36,14 @@ struct Preferences {
     int zoom = 100; // of a new window, in percent
 
     void load();
+};
+
+/// What the window can show of the instrument
+enum class InstrumentStatus {
+    Unknown, // the window opened while one was loading
+    None, // no file is chosen
+    Failed,
+    Loaded,
 };
 
 /// What all the widgets share
@@ -51,8 +61,15 @@ struct Context {
     Preferences preferences; // as last read
     Theme theme;
     std::shared_ptr<const InstrumentDescription> instrument;
+    InstrumentStatus status = InstrumentStatus::Unknown; // the previous one while another loads
+    bool loading = false; // for long enough to tell it
     float zoom = 1.0f;
     Overlay* overlay = nullptr;
+    InstrumentLibrary* library = nullptr;
+    ComputerKeyboard* computerKeyboard = nullptr; // only in the standalone application
+    // Under the mouse, or -1. Each of them shows it when it is in the other.
+    int keyboardKey = -1;
+    int keyswitchButton = -1; // its key
 
     // For the tooltips
     Widget* hovered = nullptr;
@@ -63,9 +80,8 @@ struct Context {
     std::function<void()> createInstrument;
     std::function<void()> chooseUserFolder;
     std::function<void(Page)> showPage;
-    std::function<void(bool)> showInfo;
-    std::function<void(int)> setZoom;
-    std::function<void()> saveZoom; // as the default one
+    std::function<void()> showBrowser; // of the instruments
+    std::function<void(int)> setZoom; // also for the next windows
     std::function<void(const std::string&)> setTheme;
 };
 
@@ -92,9 +108,10 @@ std::string grouped(unsigned number); // such as 1,760
 struct Icon {
     const char* path;
     float size;
+    float thickness = 1.4f;
 };
-extern const Icon kIconPrevious, kIconNext, kIconFolder, kIconInfo, kIconWarning, kIconControls, kIconSettings,
-    kIconDevices, kIconCheck, kIconDown, kIconUp, kIconReset;
+extern const Icon kIconPrevious, kIconNext, kIconMore, kIconFolder, kIconInfo, kIconWarning, kIconControls, kIconSettings,
+    kIconDevices, kIconStop, kIconCheck, kIconDown, kIconUp, kIconLess, kIconReset, kIconCross;
 
 /**
  * @brief Base of all the elements of the UI
@@ -139,7 +156,7 @@ protected:
     /// Background and border of what is over the window
     void paintPopupBox(Canvas& canvas) const;
     /// Centered on a point
-    void drawIcon(Canvas& canvas, const Icon& icon, float x, float y, float thickness = 1.3f) const;
+    void drawIcon(Canvas& canvas, const Icon& icon, float x, float y, float thickness = 1.4f) const;
 
     Context& context_;
 
@@ -181,6 +198,20 @@ private:
     float dragOffset_ = 0.0f;
 };
 
+/// Widget which scrolls. Its `layout` follows the position of the scroller.
+class ScrolledWidget : public Widget {
+public:
+    using Widget::Widget;
+
+protected:
+    void mouseDown(const MouseEvent& event) override;
+    void mouseDrag(const MouseEvent& event) override;
+    void mouseUp(const MouseEvent&) override { scroller_.release(); }
+    bool mouseWheel(const MouseEvent& event) override;
+
+    Scroller scroller_;
+};
+
 class IconButton : public Widget {
 public:
     IconButton(Context& context, const Icon& icon, std::string tooltip, std::function<void()> action)
@@ -191,6 +222,7 @@ public:
     {
     }
     std::string tooltip() override { return tooltip_; }
+    void setTooltip(std::string tooltip) { tooltip_ = std::move(tooltip); }
     /// Whether it looks as if it had nothing to do
     void setDimmed(bool dimmed);
 
@@ -199,9 +231,26 @@ protected:
     void mouseDown(const MouseEvent& event) override;
 
     const Icon icon_;
-    const std::string tooltip_;
+    std::string tooltip_;
     const std::function<void()> action_;
     bool dimmed_ = false;
+};
+
+/// Button with a text, as wide as it needs unless placed otherwise
+class TextButton final : public Widget {
+public:
+    TextButton(Context& context, std::string text, float size, std::function<void()> action);
+    /// @return whether it changed, and so the width
+    bool setText(const std::string& text);
+    float preferredWidth() const;
+
+private:
+    void paint(Canvas& canvas) override;
+    void mouseDown(const MouseEvent& event) override;
+
+    std::string text_;
+    const float size_;
+    const std::function<void()> action_;
 };
 
 /// Contents of the overlay
@@ -216,7 +265,7 @@ public:
 };
 
 /**
- * @brief Covers the window when a popup is open
+ * @brief Covers the window when a popup is open, but for the keyboard
  *
  * Clicking outside of the popup or pressing Escape closes it.
  */
@@ -311,6 +360,7 @@ struct SliderSpec {
     float min = 0.0f;
     float max = 1.0f;
     std::string detail = {}; // small text under the label
+    std::string labelTooltip = {}; // or the label itself, if it is cut
 };
 
 class Slider : public Widget {
@@ -327,6 +377,8 @@ public:
     void editValue();
 
     bool wheelEnabled = true;
+    /// Show what can be done with it, for a click on the right button
+    void openMenu();
     /// Edit the next slider (1) or the previous one (-1)
     std::function<void(int)> onEditOther;
 
@@ -343,9 +395,11 @@ protected:
 private:
     class ValueField;
 
-    bool canBeHighResolution() const { return spec_.kind == SliderSpec::Kind::Controller; }
-    bool highResolution() const;
-    std::string valueText(bool withUnit) const;
+    bool isController() const { return spec_.kind == SliderSpec::Kind::Controller; }
+    /// Whether there is an arrow to reset it. The others have the menu and the double click.
+    bool resettable() const;
+    bool overReset(Point point) const { return resettable() && point.x >= w() - kResetWidth; }
+    std::string valueText(float value, bool withUnit) const;
     /// Set the value from what the user typed
     void commit(const std::string& text);
     void stopEditing(bool cancelled);
@@ -353,7 +407,8 @@ private:
     /// Whether the label has an ellipsis
     bool labelElided() const;
     float trackWidth() const { return std::max(10.0f, w() - spec_.labelWidth - spec_.valueWidth); }
-    float valueLeft() const { return spec_.labelWidth + trackWidth() + 8.0f; }
+    float valueLeft() const { return std::round(spec_.labelWidth + trackWidth() + 6.0f); }
+    static constexpr float kResetWidth = 20.0f;
     /// Position on the track, from 0 to 1
     float position() const;
     void moveTo(float position) { change(spec_.min + position * (spec_.max - spec_.min)); }
@@ -369,6 +424,7 @@ private:
     float value_ = 0.0f;
     bool valueHovered_ = false;
     bool labelHovered_ = false;
+    bool resetHovered_ = false;
     bool dragging_ = false;
     float dragPosition_ = 0.0f; // of the mouse
     float dragOffset_ = 0.0f; // from the mouse to the handle

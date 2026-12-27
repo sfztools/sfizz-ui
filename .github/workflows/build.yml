@@ -31,6 +31,8 @@ env:
   clap_validator_url: https://github.com/free-audio/clap-validator.git
   clap_validator_version: 0.4.1
   pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
+  pluginval_source: https://github.com/Tracktion/pluginval.git
+  pluginval_version: v1.0.4 # the same one, where there is no binary
 
 # defaults:
 # shell: pwsh on windows, bash all the rest
@@ -139,9 +141,20 @@ jobs:
   # The binaries for the users, which run on the distributions with glibc 2.28 or
   # later (2018). The job above builds with the libraries of Ubuntu instead.
   build_for_linux_portable:
-    name: Linux portable
-    runs-on: ubuntu-26.04
+    name: Linux portable (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     container: almalinux:8
+    strategy:
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-26.04
+          platform: linux
+          package: Linux package
+        - arch: arm64
+          runner: ubuntu-26.04-arm
+          platform: linux-arm64
+          package: Linux arm64 package
     defaults:
       run:
         shell: bash
@@ -187,18 +200,28 @@ jobs:
       run: scripts/check-dependencies.sh build/linux/sfizz{,.clap,.lv2,.vst3}
     - name: Create the archive
       run: |
-        echo "install_name=sfizz-${release_name//\//-}-linux" >> "$GITHUB_ENV"
-        scripts/package-linux.sh build/linux "sfizz-${release_name//\//-}-linux.tar.gz"
+        install_name="sfizz-${release_name//\//-}-${{ matrix.platform }}"
+        echo "install_name=$install_name" >> "$GITHUB_ENV"
+        scripts/package-linux.sh build/linux "$install_name.tar.gz"
     - name: Upload
       uses: actions/upload-artifact@v7
       with:
-        name: Linux package
+        name: ${{ matrix.package }}
         path: ${{ env.install_name }}.tar.gz
 
   check_linux_portable:
-    name: Linux portable on Ubuntu 22.04
-    runs-on: ubuntu-22.04
+    name: Linux portable on Ubuntu 22.04 (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     needs: build_for_linux_portable
+    strategy:
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-22.04
+          package: Linux package
+        - arch: arm64
+          runner: ubuntu-22.04-arm
+          package: Linux arm64 package
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -207,18 +230,48 @@ jobs:
     - name: Download the package
       uses: actions/download-artifact@v8
       with:
-        name: Linux package
+        name: ${{ matrix.package }}
     - name: Extract the package
-      run: mkdir portable && tar -C portable --strip-components=1 -xzf sfizz-*-linux.tar.gz
+      run: mkdir portable && tar -C portable --strip-components=1 -xzf sfizz-*.tar.gz
     - name: Load the CLAP and LV2 plugins
       run: scripts/check-loading.py portable
     - name: Check the standalone application
       run: xvfb-run scripts/check-standalone.sh portable/sfizz
-    - name: Validate VST3
+    - name: Download pluginval
+      if: matrix.arch == 'x86_64'
       run: |
         curl -fsSL -o pluginval.zip ${{ env.pluginval_url }}/pluginval_Linux.zip
         unzip -q pluginval.zip -d pluginval
-        xvfb-run scripts/validate-vst3.sh pluginval/pluginval portable/sfizz.vst3 2
+    - name: Cache pluginval
+      if: matrix.arch == 'arm64'
+      id: pluginval
+      uses: actions/cache@v6
+      with:
+        path: pluginval/pluginval
+        key: pluginval-${{ matrix.runner }}-${{ env.pluginval_version }}
+    - name: Build pluginval # its releases for Linux are only for x86_64
+      if: matrix.arch == 'arm64' && steps.pluginval.outputs.cache-hit != 'true'
+      run: |
+        packages=(
+          ladspa-sdk
+          libasound2-dev
+          libfreetype6-dev
+          libx11-dev
+          libxcomposite-dev
+          libxcursor-dev
+          libxinerama-dev
+          libxrandr-dev
+          ninja-build
+        )
+        sudo apt-get install -y ${packages[@]}
+        git clone --depth 1 -b ${{ env.pluginval_version }} --recurse-submodules --shallow-submodules \
+          ${{ env.pluginval_source }} pluginval-source
+        cmake -S pluginval-source -B pluginval-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build pluginval-build --target pluginval
+        mkdir -p pluginval
+        cp pluginval-build/pluginval_artefacts/Release/pluginval pluginval
+    - name: Validate VST3
+      run: xvfb-run scripts/validate-vst3.sh pluginval/pluginval portable/sfizz.vst3 2
 
   build_for_macos:
     name: macOS 26
@@ -321,26 +374,11 @@ jobs:
   build_for_windows:
     name: Windows 2025
     runs-on: windows-2025
-    strategy:
-      matrix:
-        include:
-        - platform: x86
-          preset: windows-x86
-          build_preset: windows-x86-release
-          pkg_platform: Win32
-          msvc_arch: amd64_x86
-          bits: 32
-        - platform: x64
-          preset: windows-x64
-          build_preset: windows-x64-release
-          pkg_platform: Win64
-          msvc_arch: amd64
-          bits: 64
     steps:
     - name: Set install name
       run: |
         $stripped_name="${env:release_name}".replace('/', '-')
-        echo "install_name=sfizz-$stripped_name-win${{ matrix.bits }}" >> "${env:GITHUB_ENV}"
+        echo "install_name=sfizz-$stripped_name-win64" >> "${env:GITHUB_ENV}"
     - name: Show summary
       run: |
         echo "install_name: $env:install_name"
@@ -349,7 +387,7 @@ jobs:
     - name: Setup MSVC developer prompt
       uses: ilammy/msvc-dev-cmd@v1
       with:
-        arch: ${{ matrix.msvc_arch }}
+        arch: amd64
     - name: Ensure Ninja is installed
       run: |
         if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
@@ -362,26 +400,25 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Windows-${{ matrix.platform }}-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+        key: cpm-v3-Windows-x64-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
       run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       run: |
-        cmake --preset ${{ matrix.preset }} -DSFIZZ_UI_TESTS=ON
+        cmake --preset windows-x64 -DSFIZZ_UI_TESTS=ON
     - name: Build
       run: |
-        cmake --build --preset ${{ matrix.build_preset }} --parallel 2 --verbose
+        cmake --build --preset windows-x64-release --parallel 2 --verbose
     - name: Check the dependencies
       shell: bash
-      run: scripts/check-dependencies.sh build/${{ matrix.preset }}/{sfizz.exe,sfizz.clap,sfizz.lv2,sfizz.vst3,pd}
+      run: scripts/check-dependencies.sh build/windows-x64/{sfizz.exe,sfizz.clap,sfizz.lv2,sfizz.vst3,pd}
     - name: Run tests
-      run: ctest --test-dir build/${{ matrix.preset }} -C ${{ env.build_type }} --output-on-failure
+      run: ctest --test-dir build/windows-x64 -C ${{ env.build_type }} --output-on-failure
     - name: Check the standalone application
       shell: bash
-      run: scripts/check-standalone.sh build/${{ matrix.preset }}/sfizz.exe
+      run: scripts/check-standalone.sh build/windows-x64/sfizz.exe
     - name: Install pluginval
-      if: ${{ matrix.platform == 'x64' }}
       run: |
         Invoke-WebRequest `
           ${{ env.pluginval_url }}/pluginval_Windows.zip `
@@ -393,19 +430,17 @@ jobs:
           -Append
         pluginval\pluginval --version
     - name: Validate VST3
-      if: ${{ matrix.platform == 'x64' }}
       shell: bash # PowerShell does not wait for the end of pluginval
       run: |
-        scripts/validate-vst3.sh pluginval "build/${{ matrix.preset }}/sfizz.vst3" 2
+        scripts/validate-vst3.sh pluginval "build/windows-x64/sfizz.vst3" 2
     - name: Cache clap-validator
-      if: ${{ matrix.platform == 'x64' }}
       id: clap-validator
       uses: actions/cache@v6
       with:
         path: clap-validator/target/release/clap-validator.exe
         key: clap-validator-${{ runner.os }}-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
     - name: Build clap-validator
-      if: ${{ matrix.platform == 'x64' && steps.clap-validator.outputs.cache-hit != 'true' }}
+      if: steps.clap-validator.outputs.cache-hit != 'true'
       run: |
         git clone --depth 1 -b ${{ env.clap_validator_version }} ${{ env.clap_validator_url }} clap-validator
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -413,49 +448,137 @@ jobs:
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         cargo build --release --locked --manifest-path clap-validator/Cargo.toml
     - name: Validate CLAP
-      if: ${{ matrix.platform == 'x64' }}
       run: |
-        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\${{ matrix.preset }}\sfizz.clap
+        .\clap-validator\target\release\clap-validator.exe validate --only-failed build\windows-x64\sfizz.clap
     - name: Upload the plugins and the application
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: sfizz (Windows ${{ matrix.platform }})
+        name: sfizz (Windows x64)
         path: |
-          build/${{ matrix.preset }}/sfizz.exe
-          build/${{ matrix.preset }}/sfizz.clap
-          build/${{ matrix.preset }}/sfizz.lv2
-          build/${{ matrix.preset }}/sfizz.vst3
+          build/windows-x64/sfizz.exe
+          build/windows-x64/sfizz.clap
+          build/windows-x64/sfizz.lv2
+          build/windows-x64/sfizz.vst3
     - name: Create installer
-      working-directory: ${{ github.workspace }}/build/${{ matrix.preset }}
-      run: iscc /O"." /F"${{ env.install_name }}" /dARCH="${{ matrix.platform }}" innosetup.iss
+      working-directory: ${{ github.workspace }}/build/windows-x64
+      run: iscc /O"." /F"${{ env.install_name }}" innosetup.iss
     - name: Upload
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ matrix.pkg_platform }} installer
-        path: "${{ github.workspace }}/build/${{ matrix.preset }}/${{ env.install_name }}.exe"
+        name: Win64 installer
+        path: "${{ github.workspace }}/build/windows-x64/${{ env.install_name }}.exe"
+    - name: Create the archive
+      shell: bash
+      run: scripts/package-windows.sh "build/windows-x64" "$install_name.zip"
+    - name: Check the archive
+      shell: bash
+      run: |
+        cmake -E tar xf "$install_name.zip"
+        find "$install_name" -type f
+        scripts/check-dependencies.sh "$install_name"/{sfizz.exe,sfizz.clap,sfizz.lv2,sfizz.vst3,pd}
+        scripts/check-standalone.sh "$install_name/sfizz.exe"
+    - name: Upload the archive
+      uses: actions/upload-artifact@v7
+      with:
+        name: Win64 package
+        path: ${{ env.install_name }}.zip
 
   archive_source_code:
-    if: github.ref_type == 'tag' || (inputs.nightly && github.ref_name == 'develop')
     name: Source code archive
     runs-on: ubuntu-26.04
-    env:
-      install_name: sfizz-${{ inputs.nightly && 'nightly' || github.ref_name }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
+    - name: Install dependencies # which Visage looks for when it is downloaded
+      run: |
+        packages=(
+          libfontconfig1-dev
+          libx11-dev
+          libxcb-present-dev
+          libxcb1-dev
+          libxcursor-dev
+          libxrandr-dev
+        )
+        sudo apt-get update && sudo apt-get install -y ${packages[@]}
     - name: Archive source code
       run: |
-        git archive \
-          --format=tar.gz -9 \
-          --prefix="${{ env.install_name }}/" \
-          --output="${{ github.workspace }}/${{ env.install_name }}.tar.gz" \
-          HEAD
+        install_name="sfizz-${release_name//\//-}-source"
+        echo "install_name=$install_name" >> "$GITHUB_ENV"
+        scripts/package-source.sh "$install_name.tar.gz"
+        ls -l "$install_name.tar.gz"
     - name: Upload
       uses: actions/upload-artifact@v7
       with:
         name: Source code tarball
-        path: "${{ github.workspace }}/${{ env.install_name }}.tar.gz"
+        path: ${{ env.install_name }}.tar.gz
+
+  # The archive has the dependencies, so it must build without a network. They are all
+  # downloaded by the configuration, which is enough to check Windows. There is no job
+  # for macOS, whose machines are hard to get.
+  check_source_code_linux:
+    name: Source code without a network (Linux)
+    runs-on: ubuntu-26.04
+    needs: archive_source_code
+    steps:
+    - name: Install dependencies
+      run: |
+        packages=(
+          libasound2-dev
+          libdbus-1-dev
+          libfontconfig1-dev
+          liblilv-dev
+          libx11-dev
+          libxcb-present-dev
+          libxcb1-dev
+          libxcursor-dev
+          libxrandr-dev
+          mesa-vulkan-drivers
+          ninja-build
+        )
+        sudo apt-get update && sudo apt-get install -y ${packages[@]}
+    - name: Download the archive
+      uses: actions/download-artifact@v8
+      with:
+        name: Source code tarball
+    - name: Extract the archive
+      run: mkdir source && tar -C source --strip-components=1 -xzf sfizz-*-source.tar.gz
+    - name: Build and test without a network
+      run: |
+        cat > build.sh << 'END'
+        set -e
+        if git ls-remote https://github.com/sfztools/sfizz.git HEAD; then
+          echo "There is still a network" >&2
+          exit 1
+        fi
+        cd source
+        cmake --preset linux -DPLUGIN_PUREDATA=ON -DSFIZZ_UI_TESTS=ON -DENABLE_LTO=OFF
+        cmake --build --preset linux-release --parallel 4
+        ctest --test-dir build/linux -C Release --output-on-failure
+        END
+        sudo unshare --net sudo -u "$USER" bash "$PWD/build.sh"
+
+  check_source_code_windows:
+    name: Source code without a network (Windows)
+    runs-on: windows-2025
+    needs: archive_source_code
+    steps:
+    - name: Setup MSVC developer prompt
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: amd64
+    - name: Download the archive
+      uses: actions/download-artifact@v8
+      with:
+        name: Source code tarball
+    - name: Extract the archive
+      shell: bash
+      run: mkdir source && tar -C source --strip-components=1 -xzf sfizz-*-source.tar.gz
+    - name: Configure CMake
+      working-directory: source
+      env:
+        GIT_ALLOW_PROTOCOL: none # all the dependencies are downloaded with git
+      run: cmake --preset windows-x64 -DSFIZZ_UI_TESTS=ON
 
   # A tag with a dash, such as 2.0.0-rc1, is for a version before the release
   deploy:
@@ -466,7 +589,8 @@ jobs:
       - check_linux_portable
       - build_for_macos
       - build_for_windows
-      - archive_source_code
+      - check_source_code_linux
+      - check_source_code_windows
     permissions:
       contents: write
     steps:

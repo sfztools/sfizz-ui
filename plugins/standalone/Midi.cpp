@@ -158,6 +158,11 @@ std::vector<std::string> MidiInputs::ports() const
     return names;
 }
 
+bool MidiInputs::connected() const
+{
+    return !impl_->inputs.empty();
+}
+
 void MidiInputs::choose(const std::string& id)
 {
     impl_->choice = id;
@@ -211,13 +216,13 @@ void MidiInputs::update()
     }
 
     if (!refused.empty())
-        status_ = "Cannot open " + refused;
+        status_ = "Can\u2019t open " + refused;
     else if (!connected.empty())
-        status_ = "Receiving from " + connected;
+        status_ = connected;
     else if (impl_->choice == kNone)
-        status_ = "No input";
+        status_ = "No keyboard chosen";
     else
-        status_ = impl_->choice == kAll ? "No device is connected" : "This device is not connected";
+        status_ = impl_->choice == kAll ? "No keyboard is connected" : "This keyboard is not connected";
 }
 
 } // namespace sfizz2

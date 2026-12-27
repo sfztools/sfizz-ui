@@ -18,14 +18,25 @@ plugins are made.
 `load_problems` checks what the core tells the UI about an instrument with missing
 samples, mistakes or unsupported opcodes.
 
+`session_loading` checks what the audio thread does while another one loads a session:
+it waits for it offline, and what it receives in the meantime wins.
+
 `standalone_test` runs the standalone application without its window, on an audio
 device which makes no sound. `midi_test` sends messages to it from a virtual MIDI
 device, so it is skipped on Windows, and where there is no MIDI.
 `scripts/check-standalone.sh` opens the window.
+`x11_event_race` does it on Linux where `xvfb-run` is installed, as if another thread
+took the events of the window, as those of the Vulkan driver can.
 
 `key_map` checks what the core tells the UI about the samples on the keyboard: their
 keys, velocity layers and round robins. `keyboard_layout` checks that the keys are
-drawn with even gaps, at all the zooms.
+drawn with even gaps, at all the zooms. `computer_keyboard` checks the notes that the
+letters of the computer keyboard play. `instrument_library` checks how the list of
+instruments shows the folders, and its search.
+
+`file_dialog` checks on macOS that the file dialogs open above the window of the
+plugin, also when the host keeps it above the others. It needs a screen, and is
+skipped without one.
 
 ## Saved sessions
 

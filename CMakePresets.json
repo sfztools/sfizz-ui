@@ -36,20 +36,6 @@
             }
         },
         {
-            "name": "windows-x86",
-            "displayName": "Windows (x86)",
-            "description": "Windows MSVC x86 + Ninja builds (requires MSVC x86 environment)",
-            "inherits": "base",
-            "cacheVariables": {
-                "PLUGIN_PUREDATA": "ON"
-            },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Windows"
-            }
-        },
-        {
             "name": "linux",
             "displayName": "Linux",
             "description": "Linux builds",
@@ -119,16 +105,6 @@
             "name": "windows-x64-debug",
             "configurePreset": "windows-x64",
             "configuration": "Debug",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Windows"
-            }
-        },
-        {
-            "name": "windows-x86-release",
-            "configurePreset": "windows-x86",
-            "configuration": "Release",
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",

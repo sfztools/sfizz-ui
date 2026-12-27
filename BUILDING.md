@@ -12,7 +12,7 @@ This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, 
 | **C++ Standard** | **C++20** | Only **C++17**, with GCC 9 or later, for the LV2 plugin without its UI, since this is what the toolchain of MOD devices has. The CI uses the compilers of Ubuntu 26.04, Xcode 26 and Visual Studio 2026. |
 | **Linux** | | See the packages below. The UI needs a Vulkan driver to run. |
 | **macOS** | **10.15 (Catalina)+** | Supports native and single-pass Universal Binaries (`arm64;x86_64`). The UI needs the Metal compiler. |
-| **Windows** | **Windows 10+ (MSVC x64 & x86)** | Ninja Multi-Config generator recommended. |
+| **Windows** | **Windows 10+ (MSVC x64)** | Ninja Multi-Config generator recommended. |
 
 ### Dependency Management (`CPM.cmake`)
 
@@ -23,7 +23,8 @@ Dependencies fetched via CPM:
 - **CLAP** and **clap-helpers**
 - **clap-wrapper**, with the patches of `cmake/patches`, which makes the VST3 and AU plugins from the CLAP one
 - **VST3 SDK** and **AudioUnitSDK**, for clap-wrapper
-- **Visage** and **FreeType** (UI)
+- **Visage**, with a patch too, and **FreeType** (UI), and **glslang**, **SPIRV-Cross** and the **Vulkan headers**
+  (on Linux, unless they are installed), which Visage downloads itself
 - **miniaudio** and **libremidi** (audio and MIDI devices of the standalone application)
 - **LV2 headers** (plugin specification)
 - **PureData headers** (m_pd.h)
@@ -37,6 +38,19 @@ Set `CPM_SOURCE_CACHE` in your environment so dependencies are downloaded once a
 ```bash
 export CPM_SOURCE_CACHE="${HOME}/.cache/CPM"
 ```
+
+### Building without a network
+
+The archives `sfizz-<version>-source.tar.gz` of the releases have the dependencies in the
+folder `external`, and use them by default: nothing is downloaded. The archives that GitHub
+makes ("Source code") don't have them. Two cases still need a network:
+
+- GCC 9, for which another version of Abseil is downloaded.
+- Cross-compiling with the UI, where Visage builds its shader compiler apart. Set
+  `VISAGE_SHADER_COMPILER` to one which is already built.
+
+`scripts/package-source.sh` makes this archive from the last commit, and the CI builds it
+without a network.
 
 ---
 
@@ -61,13 +75,12 @@ cmake --preset macos
 cmake --build --preset macos-release -j
 ```
 
-### Windows (MSVC + Ninja, x64 or x86)
+### Windows (MSVC + Ninja, x64)
 Run from a Visual Studio Developer Prompt (or after `vcvarsall.bat`):
 ```powershell
 cmake --preset windows-x64
 cmake --build --preset windows-x64-release --parallel
 ```
-*(Use `windows-x86` for 32-bit Win32 builds.)*
 
 ---
 
@@ -86,6 +99,7 @@ cmake --build --preset windows-x64-release --parallel
 | `SFIZZ_USE_SYSTEM_LV2` | `OFF` | Use system-installed LV2 headers instead of CPM |
 | `SFIZZ_USE_SYSTEM_DEPS` | `OFF` | Prefer system packages for CPM dependencies |
 | `SFIZZ_UI_TESTS` | `OFF` | Build the tests, see [tests/README.md](tests/README.md) |
+| `SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY` | `OFF` | Only download the dependencies of all the plugins, to fill `CPM_SOURCE_CACHE` |
 | `ENABLE_LTO` | `ON` | Enable Link Time Optimization for Release builds |
 
 ---
@@ -131,6 +145,8 @@ sudo apt-get install \
     libxcb-present-dev libxcursor-dev libxrandr-dev
 ```
 
+The tests also need `liblilv-dev`, or `lilv-devel` on Fedora.
+
 On Fedora:
 ```bash
 sudo dnf install \
@@ -141,9 +157,9 @@ sudo dnf install \
 
 The binaries need the glibc of the system which builds them, or a later one. To run on
 older distributions, the CI builds the ones for the users on AlmaLinux 8 (glibc 2.28) with
-GCC 14, see the job `build_for_linux_portable`. Leave `SFIZZ_USE_SYSTEM_DEPS` off for such
-builds. `scripts/check-dependencies.sh` checks that the plugins only need the libraries
-which come with the system, on the three systems.
+GCC 14, for x86_64 and arm64, see the job `build_for_linux_portable`. Leave
+`SFIZZ_USE_SYSTEM_DEPS` off for such builds. `scripts/check-dependencies.sh` checks that
+the plugins only need the libraries which come with the system, on the three systems.
 
 The file dialogs are those of the desktop portal (`xdg-desktop-portal`), or else
 `zenity` or `kdialog`. Without the headers of D-Bus, only the latter two are used.

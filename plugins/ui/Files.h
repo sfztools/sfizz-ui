@@ -15,8 +15,16 @@ namespace sfizz2 {
 /// Name without the folder and the extension
 std::string stemOf(const std::string& path);
 std::string folderOf(const std::string& path);
+/// Name of a folder, without those which contain it
+std::string folderName(const std::string& folder);
+bool fileExists(const std::string& path);
 /// Whether the extension is this one, in lower case and with its dot
 bool hasExtension(const std::string& path, const char* extension);
+
+/// Whether they are written the same, but for the separators: Windows has two
+bool samePath(const std::string& a, const std::string& b);
+/// Order of the lists of files: without regard to the case, unless it is the only difference
+bool comesBefore(const std::string& a, const std::string& b);
 
 /// Paths of the SFZ files of a folder, sorted
 std::vector<std::string> instrumentsIn(const std::string& folder);
