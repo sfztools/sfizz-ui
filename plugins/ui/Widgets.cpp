@@ -281,6 +281,33 @@ void Scroller::paint(Canvas& canvas, const Theme& theme, float right) const
     canvas.fill(right - 6.0f, position_ / (content_ - view_) * (view_ - barHeight()), 4.0f, barHeight());
 }
 
+// --- ScrolledWidget
+
+void ScrolledWidget::mouseDown(const MouseEvent& event)
+{
+    if (scroller_.press(at(event), w())) {
+        layout();
+        redraw();
+    }
+}
+
+void ScrolledWidget::mouseDrag(const MouseEvent& event)
+{
+    if (scroller_.drag(at(event))) {
+        layout();
+        redraw();
+    }
+}
+
+bool ScrolledWidget::mouseWheel(const MouseEvent& event)
+{
+    if (!scroller_.wheel(event))
+        return false;
+    layout();
+    redraw();
+    return true;
+}
+
 // --- IconButton
 
 void IconButton::paint(Canvas& canvas)
@@ -316,11 +343,13 @@ TextButton::TextButton(Context& context, std::string text, float size, std::func
 {
 }
 
-void TextButton::setText(const std::string& text)
+bool TextButton::setText(const std::string& text)
 {
-    if (text != text_)
-        redraw();
+    if (text == text_)
+        return false;
     text_ = text;
+    redraw();
+    return true;
 }
 
 float TextButton::preferredWidth() const

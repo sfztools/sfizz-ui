@@ -39,6 +39,7 @@ struct Preferences {
 
 /// What the window can show of the instrument
 enum class InstrumentStatus {
+    Unknown, // the window opened while one was loading
     None, // no file is chosen
     Failed,
     Loaded,
@@ -59,7 +60,7 @@ struct Context {
     Preferences preferences; // as last read
     Theme theme;
     std::shared_ptr<const InstrumentDescription> instrument;
-    InstrumentStatus status = InstrumentStatus::Loaded; // the previous one while another loads
+    InstrumentStatus status = InstrumentStatus::Unknown; // the previous one while another loads
     bool loading = false; // for long enough to tell it
     float zoom = 1.0f;
     Overlay* overlay = nullptr;
@@ -195,6 +196,20 @@ private:
     float dragOffset_ = 0.0f;
 };
 
+/// Widget which scrolls. Its `layout` follows the position of the scroller.
+class ScrolledWidget : public Widget {
+public:
+    using Widget::Widget;
+
+protected:
+    void mouseDown(const MouseEvent& event) override;
+    void mouseDrag(const MouseEvent& event) override;
+    void mouseUp(const MouseEvent&) override { scroller_.release(); }
+    bool mouseWheel(const MouseEvent& event) override;
+
+    Scroller scroller_;
+};
+
 class IconButton : public Widget {
 public:
     IconButton(Context& context, const Icon& icon, std::string tooltip, std::function<void()> action)
@@ -222,7 +237,8 @@ protected:
 class TextButton final : public Widget {
 public:
     TextButton(Context& context, std::string text, float size, std::function<void()> action);
-    void setText(const std::string& text);
+    /// @return whether it changed, and so the width
+    bool setText(const std::string& text);
     float preferredWidth() const;
 
 private:

@@ -103,9 +103,11 @@ StatusPanel::StatusPanel(Context& context)
 void StatusPanel::refresh()
 {
     const std::string file = context_.host.file(FileKind::Sfz);
-    if (status_ == context_.status && file == file_)
+    // Even with the same status, another try may have found the file, or not
+    if (status_ == context_.status && file == file_ && instrument_ == context_.instrument)
         return;
     status_ = context_.status;
+    instrument_ = context_.instrument;
     file_ = file;
     update();
 }
@@ -126,10 +128,7 @@ void StatusPanel::update()
             add("Edit in text editor", [this] { openInEditor(file_); });
         else
             add("Find the file\u2026", [this] { context_.chooseFile(FileKind::Sfz); });
-        add("Try again", [this] {
-            exists_ = fileExists(file_);
-            context_.host.setFile(FileKind::Sfz, file_);
-        });
+        add("Try again", [this] { context_.host.setFile(FileKind::Sfz, file_); });
         add("Choose another", [this] { context_.showBrowser(); });
     }
     layout();
@@ -175,7 +174,7 @@ void StatusPanel::paint(Canvas& canvas)
 // --- ControlsPanel
 
 ControlsPanel::ControlsPanel(Context& context)
-    : Widget(context)
+    : ScrolledWidget(context)
     , status_(context)
     , veil_(std::make_unique<Veil>(context))
 {
@@ -195,9 +194,10 @@ void ControlsPanel::refresh()
         slider->setVisible(loaded);
         slider->refresh();
     }
-    if (!loaded)
+    const bool explained = !loaded && context_.status != InstrumentStatus::Unknown;
+    if (explained)
         status_.refresh();
-    status_.setVisible(!loaded);
+    status_.setVisible(explained);
     veil_->setVisible(context_.loading);
 }
 
@@ -323,36 +323,6 @@ void ControlsPanel::paint(Canvas& canvas)
     }
     if (loaded)
         scroller_.paint(canvas, theme(), w());
-}
-
-void ControlsPanel::mouseDown(const MouseEvent& event)
-{
-    if (scroller_.press(at(event), w())) {
-        layout();
-        redraw();
-    }
-}
-
-void ControlsPanel::mouseDrag(const MouseEvent& event)
-{
-    if (scroller_.drag(at(event))) {
-        layout();
-        redraw();
-    }
-}
-
-void ControlsPanel::mouseUp(const MouseEvent&)
-{
-    scroller_.release();
-}
-
-bool ControlsPanel::mouseWheel(const MouseEvent& event)
-{
-    if (!scroller_.wheel(event))
-        return false;
-    layout();
-    redraw();
-    return true;
 }
 
 } // namespace sfizz2

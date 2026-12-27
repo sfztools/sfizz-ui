@@ -9,7 +9,6 @@
 #include "Files.h"
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <set>
 #include <sstream>
 
@@ -18,19 +17,12 @@ namespace sfizz2 {
 namespace {
 
     constexpr int kMaxDepth = 12;
-    constexpr long long kLifetime = 20; // seconds
+    constexpr std::chrono::seconds kLifetime { 20 };
 
     std::string lowercase(std::string text)
     {
         std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return text;
-    }
-
-    /// Without regard to the case, unless it is the only difference
-    bool comesBefore(const std::string& a, const std::string& b)
-    {
-        const std::string lowerA = lowercase(a), lowerB = lowercase(b);
-        return lowerA != lowerB ? lowerA < lowerB : a < b;
     }
 
     struct Finder {
@@ -72,11 +64,6 @@ namespace {
     {
         const fs::path path = utf8ToPath(folder);
         return path.has_filename() ? path : path.parent_path();
-    }
-
-    long long currentSeconds()
-    {
-        return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
 
 } // namespace
@@ -138,15 +125,17 @@ bool isInFolder(const std::string& path, const std::string& folder)
 void InstrumentLibrary::update(const std::string& folder)
 {
     const std::string root = pathToUtf8(folderPath(folder));
-    const long long now = currentSeconds();
-    if (root == root_ && (thread_.joinable() || now - updatedAt_ < kLifetime))
+    const bool recent = updatedAt_ && std::chrono::steady_clock::now() - *updatedAt_ < kLifetime;
+    if (root == root_ && (thread_.joinable() || recent))
         return;
     stop();
     if (root != root_) {
         root_ = root;
         instruments_.clear();
-        searching_ = true;
+        searching_ = !root.empty();
     }
+    if (root.empty())
+        return;
     stopped_ = false;
     finished_ = false;
     thread_ = std::thread([this, root] {
@@ -160,7 +149,7 @@ bool InstrumentLibrary::refresh()
     if (!thread_.joinable() || !finished_)
         return false;
     thread_.join();
-    updatedAt_ = currentSeconds();
+    updatedAt_ = std::chrono::steady_clock::now();
     const bool changed = searching_ || instruments_ != found_;
     searching_ = false;
     instruments_ = std::move(found_);

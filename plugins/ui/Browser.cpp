@@ -48,7 +48,7 @@ Browser::Browser(Context& context)
     addChild(open_);
     field_->onTextChange() += [this] {
         const std::string text = field_->text().toUtf8();
-        const size_t first = text.find_first_not_of(' ');
+        const size_t first = text.find_first_not_of(" \t\n\v\f\r");
         searched_ = first != std::string::npos ? text.substr(first) : std::string();
         scroller_ = {};
         chosen_ = false;
@@ -91,6 +91,11 @@ bool Browser::inLibrary() const
     return isInFolder(folder_, context_.library->root());
 }
 
+bool Browser::atRoot() const
+{
+    return samePath(folder_, context_.library->root());
+}
+
 std::string Browser::heading() const
 {
     const std::string root = folderName(context_.library->root());
@@ -122,7 +127,7 @@ void Browser::updateEntries()
     }
     for (const std::string& path : files) {
         const std::string folder = folderOf(path);
-        const bool showsFolder = !searched_.empty() && folder != library.root();
+        const bool showsFolder = !searched_.empty() && !samePath(folder, library.root());
         entries_.push_back({ path, stemOf(path), showsFolder ? folderName(folder) : "", false });
     }
     hoveredEntry_ = -1;
@@ -141,7 +146,7 @@ void Browser::showCurrent()
 {
     for (size_t i = 0; i < entries_.size(); ++i) {
         const float top = static_cast<float>(i) * kEntryHeight;
-        if (entries_[i].path == file_)
+        if (samePath(entries_[i].path, file_))
             scroller_.show(top - kEntryHeight, top + 2.0f * kEntryHeight + 2.0f * kListPadding);
     }
     redraw();
@@ -162,7 +167,7 @@ void Browser::choose(const Entry& entry)
 void Browser::step(int offset)
 {
     const auto count = static_cast<int>(entries_.size());
-    const auto current = std::find_if(entries_.begin(), entries_.end(), [this](const Entry& e) { return e.path == file_; });
+    const auto current = std::find_if(entries_.begin(), entries_.end(), [this](const Entry& e) { return samePath(e.path, file_); });
     int index = static_cast<int>(current - entries_.begin());
     index = current == entries_.end() && offset > 0 ? 0 : index + offset;
     while (index >= 0 && index < count && entries_[static_cast<size_t>(index)].folder)
@@ -207,11 +212,14 @@ void Browser::paint(Canvas& canvas)
         w() - 253, listBottom(), 240, kFooterHeight);
 
     if (entries_.empty()) {
-        const bool searching = context_.library->searching();
+        // The folder of a file which was opened from elsewhere has nothing to do with the library
+        const bool elsewhere = searched_.empty() && !atRoot() && !inLibrary();
+        const bool searching = !elsewhere && context_.library->searching();
+        const bool advised = !elsewhere && !searching && searched_.empty();
         drawText(canvas, searching ? "Looking for instruments\u2026" : searched_.empty() ? "There is no SFZ file in this folder."
                                                                                          : "No instrument has this name.",
-            Weight::Regular, 13, Align::kCenter, 0, kListTop, w(), height - (searching || !searched_.empty() ? 0 : 22));
-        if (!searching && searched_.empty())
+            Weight::Regular, 13, Align::kCenter, 0, kListTop, w(), height - (advised ? 22 : 0));
+        if (advised)
             drawText(canvas, "You can choose your instrument folder in the settings.", Weight::Regular, 12, Align::kCenter, 0, kListTop + 11, w(), height);
         return;
     }
@@ -225,7 +233,7 @@ void Browser::paint(Canvas& canvas)
             continue;
         const float middle = y + kEntryHeight * 0.5f;
         const bool isHovered = static_cast<int>(i) == hoveredEntry_;
-        const bool isCurrent = entry.path == file_;
+        const bool isCurrent = samePath(entry.path, file_);
         if (isHovered || isCurrent) {
             canvas.setColor(isHovered ? theme().itemHovered : theme().itemSelected);
             canvas.fill(1, y, w() - 2, kEntryHeight);
@@ -261,10 +269,12 @@ int Browser::entryAt(Point point) const
 
 void Browser::hoverMoved(Point point)
 {
-    if (entryAt(point) != hoveredEntry_ || overHeader(point) != headerHovered_)
+    const int entry = entryAt(point);
+    const bool header = overHeader(point);
+    if (entry != hoveredEntry_ || header != headerHovered_)
         redraw();
-    hoveredEntry_ = entryAt(point);
-    headerHovered_ = overHeader(point);
+    hoveredEntry_ = entry;
+    headerHovered_ = header;
 }
 
 void Browser::hoverChanged()
@@ -285,8 +295,8 @@ void Browser::mouseDown(const MouseEvent& event)
         hoverMoved(point);
     } else if (point.y >= kListTop && point.y < listBottom() && scroller_.press({ point.x, point.y - kListTop }, w())) {
         redraw();
-    } else if (entryAt(point) >= 0) {
-        choose(entries_[static_cast<size_t>(entryAt(point))]);
+    } else if (const int entry = entryAt(point); entry >= 0) {
+        choose(entries_[static_cast<size_t>(entry)]);
         hoverMoved(point);
     }
     field_->requestKeyboardFocus(); // to go on typing

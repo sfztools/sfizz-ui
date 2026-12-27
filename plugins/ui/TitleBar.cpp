@@ -44,8 +44,6 @@ private:
 
 class TitleBar::NameButton final : public Widget {
 public:
-    static constexpr float kPadding = 8.0f;
-
     NameButton(Context& context, std::function<void()> action)
         : Widget(context)
         , action_(std::move(action))
@@ -59,13 +57,15 @@ public:
         failed_ = failed;
         redraw();
     }
-    /// @return the width of the button, for a name not wider than this
+    /// Shorten the name if the button would be wider than this
+    /// @return the width of the button
     float fit(float available)
     {
+        constexpr float aroundName = 2 * kPadding + 16; // with the arrow
         const visage::Font nameFont = font(Weight::SemiBold, 15, 2.0f);
-        shown_ = elide(full_, nameFont, available);
+        shown_ = elide(full_, nameFont, available - aroundName);
         width_ = textWidth(shown_, nameFont);
-        return width_ + 2 * kPadding + 16;
+        return width_ + aroundName;
     }
     std::string tooltip() override
     {
@@ -74,6 +74,8 @@ public:
     }
 
 private:
+    static constexpr float kPadding = 8.0f;
+
     void paint(Canvas& canvas) override
     {
         if (hovered()) {
@@ -412,12 +414,13 @@ void TitleBar::layout()
     for (size_t i = 0; i < tabs_.size(); ++i)
         tabs_[i]->place(tabs + 40 * static_cast<float>(i), 0, 32, h() - 1);
     // The name has the room which the counts and the problems leave
+    constexpr float minName = 112.0f, maxName = 432.0f;
     const float counts = w() - countsRight(tabs_.size()) - textWidth(counts_, font(Weight::Regular, 12, 2.0f));
-    const auto roomForName = [&] { return counts - nameLeft - 32 - 4 - 28 - 16 - (problems_->isVisible() ? problems_->preferredWidth() + 5 : 0); };
+    const auto roomForName = [&] { return counts - nameLeft - 4 - 28 - 16 - (problems_->isVisible() ? problems_->preferredWidth() + 5 : 0); };
     problems_->setShort(false);
-    if (problems_->isVisible() && name_->fit(400.0f) - 32 > roomForName())
+    if (problems_->isVisible() && name_->fit(maxName) > roomForName())
         problems_->setShort(true);
-    const float name = name_->fit(std::clamp(roomForName(), 80.0f, 400.0f));
+    const float name = name_->fit(std::clamp(roomForName(), minName, maxName));
     const float problems = problems_->preferredWidth();
     problems_->place(counts - problems - 5, 10, problems, 28);
     name_->place(nameLeft, 10, name, 28);

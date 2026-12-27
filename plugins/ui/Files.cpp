@@ -49,6 +49,20 @@ bool hasExtension(const std::string& path, const char* extension)
     return own == extension;
 }
 
+bool samePath(const std::string& a, const std::string& b)
+{
+    return utf8ToPath(a) == utf8ToPath(b);
+}
+
+bool comesBefore(const std::string& a, const std::string& b)
+{
+    const auto lower = [](char c) { return std::tolower(static_cast<unsigned char>(c)); };
+    const auto [inA, inB] = std::mismatch(a.begin(), a.end(), b.begin(), b.end(), [&lower](char x, char y) { return lower(x) == lower(y); });
+    if (inA == a.end() && inB == b.end())
+        return a < b;
+    return inB != b.end() && (inA == a.end() || lower(*inA) < lower(*inB));
+}
+
 std::vector<std::string> instrumentsIn(const std::string& folder)
 {
     std::vector<std::string> paths;
@@ -59,7 +73,7 @@ std::vector<std::string> instrumentsIn(const std::string& folder)
         if (hasExtension(path, ".sfz") && it->is_regular_file(ignored))
             paths.push_back(path);
     }
-    std::sort(paths.begin(), paths.end());
+    std::sort(paths.begin(), paths.end(), comesBefore);
     return paths;
 }
 
