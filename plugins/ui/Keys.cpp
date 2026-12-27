@@ -263,8 +263,19 @@ void KeyswitchStrip::mouseUp(const MouseEvent&)
 
 bool KeyswitchStrip::mouseWheel(const MouseEvent& event)
 {
-    if (!expanded() || !scroller_.wheel(event))
+    if (!paged())
         return false;
+    if (expanded()) {
+        if (!scroller_.wheel(event))
+            return false;
+    } else {
+        // A trackpad sends many small steps
+        wheel_ += event.precise_wheel_delta_y;
+        const int pages = static_cast<int>(wheel_);
+        wheel_ -= static_cast<float>(pages);
+        const int last = (static_cast<int>(keys_.size()) - 1) / kPageSize * kPageSize;
+        first_ = std::clamp(first_ - pages * kPageSize, 0, last);
+    }
     hoverMoved(at(event));
     redraw();
     return true;

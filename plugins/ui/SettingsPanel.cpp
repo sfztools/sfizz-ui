@@ -259,6 +259,7 @@ struct SettingsPanel::Row {
     };
     std::vector<Cell> cells;
     std::function<bool()> changed = {}; // whether it has another value than the default one, or never
+    bool marked = false; // as changed
 };
 
 struct SettingsPanel::Group {
@@ -597,6 +598,10 @@ void SettingsPanel::refresh()
     bool changed = false;
     for (Group& group : groups_) {
         for (Row& row : group.rows) {
+            const bool marked = row.changed && row.changed();
+            if (marked != row.marked)
+                redraw();
+            row.marked = marked;
             for (Row::Cell& cell : row.cells) {
                 const bool shown = isShown(group) && cell.isShown();
                 changed = changed || shown != cell.widget->isVisible();
@@ -700,10 +705,15 @@ void SettingsPanel::paint(Canvas& canvas)
         canvas.setColor(theme().secondaryText);
         const float name = textWidth(group.name, font(Weight::SemiBold, 12, 2.0f));
         drawText(canvas, group.scope, Weight::Regular, 12, Align::kLeft, group.x + name + 8, group.y, column - name - 8, 18);
-        canvas.setColor(theme().label);
-        for (size_t r = 0; r < group.rows.size(); ++r)
-            drawText(canvas, group.rows[r].label, Weight::Regular, 13, Align::kLeft,
-                group.x, group.y + kHeading + static_cast<float>(r) * kRowHeight, column - fieldWidth_, kRowHeight);
+        for (size_t r = 0; r < group.rows.size(); ++r) {
+            const float y = group.y + kHeading + static_cast<float>(r) * kRowHeight;
+            canvas.setColor(theme().label);
+            drawText(canvas, group.rows[r].label, Weight::Regular, 13, Align::kLeft, group.x, y, column - fieldWidth_, kRowHeight);
+            if (group.rows[r].marked) {
+                canvas.setColor(theme().accent);
+                canvas.circle(group.x - 10, y + kRowHeight * 0.5f - 2, 4);
+            }
+        }
     }
     scroller_.paint(canvas, theme(), w());
 }

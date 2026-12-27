@@ -101,18 +101,41 @@ std::vector<std::string> foldersOf(const InstrumentList& instruments, const std:
     return folders;
 }
 
-InstrumentList searchInstruments(const InstrumentList& instruments, const std::string& text)
+InstrumentList searchInstruments(const InstrumentList& instruments, const std::string& root, const std::string& text)
 {
     std::istringstream stream(lowercase(text));
     std::vector<std::string> words;
     for (std::string word; stream >> word;)
         words.push_back(word);
-    InstrumentList found;
-    std::copy_if(instruments.begin(), instruments.end(), std::back_inserter(found), [&words](const std::string& path) {
-        const std::string name = lowercase(stemOf(path));
+    const auto matches = [&words](const std::string& name) {
         return std::all_of(words.begin(), words.end(), [&name](const std::string& word) { return name.find(word) != std::string::npos; });
-    });
+    };
+    InstrumentList found, foundWithFolders;
+    for (const std::string& path : instruments) {
+        const std::string name = lowercase(stemOf(path));
+        if (matches(name)) {
+            found.push_back(path);
+            continue;
+        }
+        const std::string folder = folderOf(path);
+        const bool inRoot = folder.compare(0, root.size(), root) == 0;
+        if (inRoot && matches(lowercase(folder.substr(root.size())) + "/" + name))
+            foundWithFolders.push_back(path);
+    }
+    found.insert(found.end(), foundWithFolders.begin(), foundWithFolders.end());
     return found;
+}
+
+std::vector<std::string> folderNamesBelow(const std::string& root, const std::string& folder)
+{
+    std::vector<std::string> names;
+    if (!isInFolder(folder, root))
+        return names;
+    const fs::path parent = folderPath(root);
+    const fs::path child = folderPath(folder);
+    for (auto it = std::next(child.begin(), std::distance(parent.begin(), parent.end())); it != child.end(); ++it)
+        names.push_back(pathToUtf8(*it));
+    return names;
 }
 
 bool isInFolder(const std::string& path, const std::string& folder)

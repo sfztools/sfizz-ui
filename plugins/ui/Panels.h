@@ -33,6 +33,9 @@ private:
     void openDetails();
     void openAbout();
     void openProblems();
+    std::vector<int> changedControllers() const;
+    float defaultOf(int cc) const;
+    void resetControllers();
 
     std::string file_;
     bool failed_ = false;
@@ -54,10 +57,13 @@ public:
     explicit OutputRow(Context& context);
     ~OutputRow() override;
     void refresh() override;
+    std::string tooltip() override;
+    visage::Bounds tooltipArea() const override;
 
 protected:
     void paint(Canvas& canvas) override;
     void layout() override;
+    void hoverMoved(Point point) override;
 
 private:
     class RangeButton;
@@ -73,6 +79,7 @@ private:
     std::vector<float> levels_;
     std::vector<float> newLevels_;
     std::vector<long long> clippingUntil_; // time of each channel, or 0
+    bool overMeters_ = false; // the mouse
 };
 
 /// Tells what to do when no instrument is loaded
@@ -191,6 +198,7 @@ private:
     int first_ = 0; // shown in the strip
     bool expanded_ = false;
     Scroller scroller_; // of the grid
+    float wheel_ = 0.0f; // turned since the last page of the strip
     int hoveredButton_ = kNone;
     int hoveredKey_ = -1; // in the keyboard
     int pressedKey_ = -1;

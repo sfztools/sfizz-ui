@@ -46,7 +46,9 @@ private:
     void step(int offset);
     void accept();
     void choose(const Entry& entry);
-    std::string heading() const;
+    /// @param width that it can take, for the folders which contain the current one
+    std::string heading(float width) const;
+    void goUp();
 
     float listBottom() const { return h() - kFooterHeight; }
     int entryAt(Point point) const;
