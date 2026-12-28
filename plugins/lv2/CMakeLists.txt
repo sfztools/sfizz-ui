@@ -1,3 +1,5 @@
+sfizz_ui_enable_warnings()
+
 # A plugin with the static libsndfile is under its license
 set(LV2_PLUGIN_SPDX_LICENSE_ID "BSD-2-Clause")
 if(SFIZZ_USE_SNDFILE AND SFIZZ_SNDFILE_STATIC)

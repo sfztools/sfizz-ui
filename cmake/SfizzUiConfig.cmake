@@ -36,11 +36,24 @@ if(MSVC)
     endif()
 endif()
 
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-Wall;-Wextra;-Wno-multichar;-Werror=return-type>")
-elseif(MSVC)
+if(MSVC)
     add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8;/Zc:__cplusplus>")
 endif()
+
+# Enable the warnings for the given targets, or without any, for the ones which the current
+# directory adds after the call. The dependencies don't get them, since we don't fix theirs.
+function(sfizz_ui_enable_warnings)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        return()
+    endif()
+    set(_flags "$<$<COMPILE_LANGUAGE:C,CXX>:-Wall;-Wextra;-Wno-multichar;-Werror=return-type>")
+    if(ARGC EQUAL 0)
+        add_compile_options("${_flags}")
+    endif()
+    foreach(_target ${ARGN})
+        target_compile_options(${_target} PRIVATE "${_flags}")
+    endforeach()
+endfunction()
 
 if(WIN32)
     # Windows 10, the math constants, and no min/max macros

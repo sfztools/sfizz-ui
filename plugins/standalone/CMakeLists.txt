@@ -36,6 +36,8 @@ endif()
 
 # --- Application
 
+sfizz_ui_enable_warnings()
+
 # What the tests use too
 add_library(sfizz2_standalone_core STATIC EXCLUDE_FROM_ALL
     App.cpp
