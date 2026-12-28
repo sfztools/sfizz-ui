@@ -3,9 +3,9 @@ set(SESSIONS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/sessions")
 # --- VST3 --- #
 
 if(PLUGIN_VST3)
+    # The host of the VST3 SDK
     set(_hosting_dir "${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/hosting")
-    add_executable(vst3_sessions_test
-        vst3_sessions_test.cpp
+    add_library(vst3_hosting STATIC
         "${_hosting_dir}/eventlist.cpp"
         "${_hosting_dir}/hostclasses.cpp"
         "${_hosting_dir}/module.cpp"
@@ -13,18 +13,27 @@ if(PLUGIN_VST3)
         "${_hosting_dir}/pluginterfacesupport.cpp"
         "${_hosting_dir}/processdata.cpp")
     if(WIN32)
-        target_sources(vst3_sessions_test PRIVATE "${_hosting_dir}/module_win32.cpp")
-        target_link_libraries(vst3_sessions_test PRIVATE ole32 shell32)
+        target_sources(vst3_hosting PRIVATE "${_hosting_dir}/module_win32.cpp")
+        target_link_libraries(vst3_hosting PRIVATE ole32 shell32)
     elseif(APPLE)
         set(_module_source "${_hosting_dir}/module_mac.mm")
-        target_sources(vst3_sessions_test PRIVATE "${_module_source}")
+        target_sources(vst3_hosting PRIVATE "${_module_source}")
         set_source_files_properties("${_module_source}" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-        target_link_libraries(vst3_sessions_test PRIVATE "-framework Cocoa")
+        target_link_libraries(vst3_hosting PRIVATE "-framework Cocoa")
     else()
-        target_sources(vst3_sessions_test PRIVATE "${_hosting_dir}/module_linux.cpp")
-        target_link_libraries(vst3_sessions_test PRIVATE ${CMAKE_DL_LIBS})
+        target_sources(vst3_hosting PRIVATE "${_hosting_dir}/module_linux.cpp")
+        target_link_libraries(vst3_hosting PRIVATE ${CMAKE_DL_LIBS})
     endif()
-    target_link_libraries(vst3_sessions_test PRIVATE base-sdk-vst3)
+    target_link_libraries(vst3_hosting PUBLIC base-sdk-vst3)
+endif()
+
+# After the sources of the SDK
+sfizz_ui_enable_warnings()
+
+if(PLUGIN_VST3)
+    add_executable(vst3_sessions_test vst3_sessions_test.cpp)
+    target_link_libraries(vst3_sessions_test PRIVATE vst3_hosting)
+    target_include_directories(vst3_sessions_test SYSTEM PRIVATE "${vst3sdk_SOURCE_DIR}")
     add_dependencies(vst3_sessions_test sfizz2_vst3)
     add_test(NAME vst3_sessions
         COMMAND vst3_sessions_test "${PROJECT_BINARY_DIR}/sfizz.vst3" "${SESSIONS_DIR}")

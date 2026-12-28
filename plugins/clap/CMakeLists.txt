@@ -47,6 +47,8 @@ target_link_libraries(sfizz2_clap_core
 target_compile_definitions(sfizz2_clap_core PRIVATE
     "SFIZZ2_EMAIL=\"${PROJECT_EMAIL}\""
 )
+# Only this target, since clap-wrapper adds its own and the VST3 SDK to this directory
+sfizz_ui_enable_warnings(sfizz2_clap_core)
 
 # The CLAP is always there, because clap-wrapper gets the description of the AU from it
 set(SFIZZ2_CLAP_FORMATS clap)
@@ -98,6 +100,7 @@ foreach(_format ${SFIZZ2_CLAP_FORMATS})
     if(_format STREQUAL "vst3")
         set(_dir "${_vst3_dir}")
     endif()
+    sfizz_ui_enable_warnings(${_target})
     set_target_properties(${_target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${_dir}")
     # No generator expression, because clap-wrapper runs commands in this directory
     foreach(_config Debug Release ${CMAKE_BUILD_TYPE} ${CMAKE_CONFIGURATION_TYPES})

@@ -117,7 +117,7 @@ void StatusPanel::update()
     exists_ = !file_.empty() && fileExists(file_);
     buttons_.clear();
     const auto add = [this](const char* text, std::function<void()> action) {
-        buttons_.push_back(std::make_unique<TextButton>(context_, text, 13, std::move(action)));
+        buttons_.push_back(std::make_unique<TextButton>(context_, text, 13.0f, std::move(action)));
         addChild(buttons_.back().get());
     };
     if (status_ == InstrumentStatus::None) {
