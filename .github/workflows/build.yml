@@ -1,4 +1,4 @@
-name: Build UIs
+name: Build plugins
 on:
   push:
     branches:
