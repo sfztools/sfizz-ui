@@ -494,7 +494,8 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
-      run: scripts/check-release-tag.sh "$GITHUB_REF_NAME" "${{ github.event.repository.default_branch }}"
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: scripts/check-release-tag.sh "$GITHUB_REF_NAME" "$DEFAULT_BRANCH"
     - name: Install dependencies # which Visage looks for when it is downloaded
       run: |
         packages=(
@@ -594,6 +595,7 @@ jobs:
       - check_linux_portable
       - build_for_macos
       - build_for_windows
+      - archive_source_code
       - check_source_code_linux
       - check_source_code_windows
     permissions:
