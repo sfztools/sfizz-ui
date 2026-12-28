@@ -1,3 +1,5 @@
+sfizz_ui_enable_warnings()
+
 # What the core, the plugins and the UI exchange. It does not need the synth.
 add_library(sfizz2_model STATIC EXCLUDE_FROM_ALL
     InstrumentDescription.cpp

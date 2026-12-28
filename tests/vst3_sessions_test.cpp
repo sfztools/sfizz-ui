@@ -35,7 +35,6 @@
 #if defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>
 #elif defined(_WIN32)
-#define NOMINMAX
 #include <windows.h>
 #endif
 
@@ -74,7 +73,7 @@ static std::string describeParameters(Vst::IEditController& controller, bool pla
         const Vst::ParamValue value = controller.getParamNormalized(info.id);
         if (std::fabs(value - info.defaultNormalizedValue) < 1e-6)
             continue;
-        out << VST3::StringConvert::convert(info.title) << " = ";
+        out << Vst::StringConvert::convert(info.title) << " = ";
         if (plainValues) {
             char plain[64];
             std::snprintf(plain, sizeof(plain), "%.5g", controller.normalizedParamToPlain(info.id, value));
@@ -82,7 +81,7 @@ static std::string describeParameters(Vst::IEditController& controller, bool pla
         } else {
             Vst::String128 displayed {};
             controller.getParamStringByValue(info.id, value, displayed);
-            out << VST3::StringConvert::convert(displayed) << "\n";
+            out << Vst::StringConvert::convert(displayed) << "\n";
         }
     }
     return out.str();
@@ -155,7 +154,7 @@ static Result loadSession(const VST3::Hosting::PluginFactory& factory, const FUI
     Result result;
     Vst::HostApplication host;
 
-    auto create = [&factory](const FUID& id) {
+    auto create = [](const FUID& id) {
         TUID tuid;
         id.toTUID(tuid);
         return VST3::UID::fromTUID(tuid);
@@ -217,7 +216,7 @@ static int32 controllerFlags(Vst::IEditController& controller, const std::string
         Vst::ParameterInfo info {};
         if (controller.getParameterInfo(i, info) != kResultTrue)
             continue;
-        const std::string title = VST3::StringConvert::convert(info.title);
+        const std::string title = Vst::StringConvert::convert(info.title);
         for (const std::string& end : { "(CC " + cc + ")", "Controller " + cc }) {
             if (title.size() >= end.size() && title.compare(title.size() - end.size(), end.size(), end) == 0)
                 return info.flags;
@@ -292,7 +291,7 @@ static const char* checkInstrumentInfo(const VST3::Hosting::PluginFactory& facto
     Vst::KeyswitchInfo info {};
     if (keyswitches->getKeyswitchCount(0, 0) != 2 // and not the other key which has a name
         || keyswitches->getKeyswitchInfo(0, 0, 1, info) != kResultOk
-        || VST3::StringConvert::convert(info.title) != "Staccato"
+        || Vst::StringConvert::convert(info.title) != "Staccato"
         || info.keyswitchMin != 25 || info.keyswitchMax != 25
         || keyswitches->getKeyswitchInfo(0, 0, 2, info) == kResultOk)
         return "the key switches are wrong";

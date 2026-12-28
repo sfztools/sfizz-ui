@@ -1,3 +1,5 @@
+sfizz_ui_enable_warnings()
+
 if(WIN32)
     set(PUREDATA_SUFFIX ".dll")
 elseif(APPLE)

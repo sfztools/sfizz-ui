@@ -257,7 +257,7 @@ static void sfizz_tilde_hdbend(t_sfizz_tilde* self, t_float f1)
 
 static void sfizz_tilde_bend(t_sfizz_tilde* self, t_float f1)
 {
-    return sfizz_tilde_hdbend(self, f1 / 8191);
+    sfizz_tilde_hdbend(self, f1 / 8191);
 }
 
 static void sfizz_tilde_hdtouch(t_sfizz_tilde* self, t_float f1)
@@ -300,7 +300,7 @@ void sfizz_setup()
 
     cls_sfizz_tilde = class_new(
         gensym("sfizz~"),
-        (t_newmethod)&sfizz_tilde_new,
+        (t_newmethod)(t_method)&sfizz_tilde_new,
         (t_method)&sfizz_tilde_free,
         sizeof(t_sfizz_tilde),
         CLASS_DEFAULT, A_GIMME, A_NULL);
