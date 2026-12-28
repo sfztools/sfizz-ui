@@ -19,7 +19,7 @@ This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, 
 All external dependencies are managed through [`cmake/CPM.cmake`](cmake/CPM.cmake). No Git submodules are required.
 
 Dependencies fetched via CPM:
-- **sfizz** (library, pinned to a commit of `develop`)
+- **sfizz** (library, pinned to a commit of `main`)
 - **CLAP** and **clap-helpers**
 - **clap-wrapper**, with the patches of `cmake/patches`, which makes the VST3 and AU plugins from the CLAP one
 - **VST3 SDK** and **AudioUnitSDK**, for clap-wrapper

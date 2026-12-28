@@ -1,7 +1,6 @@
 # sfizz
 
 [![build actions]](https://github.com/sfztools/sfizz-ui/actions)
-[![build obs]](https://build.opensuse.org/package/show/home:sfztools:sfizz:develop/sfizz)
 [![Discord Badge Image]](https://discord.gg/3ArE9Mw)
 
 CLAP, VST3, AU, LV2 and Pure Data plugins and a standalone application, using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
@@ -18,8 +17,7 @@ Our [releases] have:
 - **Windows** 10 or later, 64-bit only: an installer, and an archive to put the plugins where you want.
 - **macOS** 10.15 or later, for Intel and Apple Silicon: an installer.
 - **Linux** with glibc 2.28 or later: archives for x86_64 and for 64-bit ARM, such as on the
-  Raspberry Pi 4 and 5. The window needs a Vulkan driver. There are also packages for several
-  distributions over at [OBS].
+  Raspberry Pi 4 and 5. The window needs a Vulkan driver.
 - The source code with all its dependencies, in the archive which ends with `-source`.
 
 The installers are not signed. On macOS, after trying to open it, allow it in System Settings >
@@ -97,6 +95,4 @@ Other than the sfizz library and its dependencies, the plugins and the applicati
 [Open Collective]:       https://opencollective.com/sfztools
 [build from source]:     BUILDING.md
 [Discord Badge Image]:   https://img.shields.io/discord/587748534321807416?label=discord&logo=discord
-[build actions]:         https://github.com/sfztools/sfizz-ui/actions/workflows/build.yml/badge.svg?branch=develop
-[build obs]:             https://build.opensuse.org/projects/home:sfztools:sfizz:develop/packages/sfizz/badge.svg
-[OBS]:                   https://software.opensuse.org/download.html?project=home%3Asfztools%3Asfizz&package=sfizz
+[build actions]:         https://github.com/sfztools/sfizz-ui/actions/workflows/build.yml/badge.svg?branch=main

@@ -1,5 +1,5 @@
 # Start the nightly build, which build.yml publishes as the release `nightly`,
-# unless this release has the last commit of develop already
+# unless this release has the last commit of main already
 name: Nightly
 on:
   schedule:
@@ -14,11 +14,11 @@ permissions:
 
 jobs:
   start:
-    if: github.ref_name == 'develop'
+    if: github.ref_name == 'main'
     name: Start the build
     runs-on: ubuntu-latest
     steps:
-    - name: Start the build if develop has changed
+    - name: Start the build if main has changed
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
@@ -28,5 +28,5 @@ jobs:
         if [ "$published" = "$GITHUB_SHA" ]; then
           echo "The nightly release has $GITHUB_SHA already"
         else
-          gh workflow run build.yml --ref develop -f nightly=true
+          gh workflow run build.yml --ref main -f nightly=true
         fi
