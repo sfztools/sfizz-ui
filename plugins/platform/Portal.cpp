@@ -10,10 +10,12 @@
 #include "Portal.h"
 #include <dbus/dbus.h>
 #include <dlfcn.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 #include <xcb/xcb.h>
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -369,11 +371,22 @@ PortalDialog::State PortalDialog::update()
             && dbus().dbus_message_has_path(message, impl_->handle.c_str())) {
             state = State::Closed;
             impl_->finished = true;
-            path_ = hasArguments ? readResponse(&iter) : "";
+            path_ = hasArguments ? readablePath(readResponse(&iter)) : "";
         }
         dbus().dbus_message_unref(message);
     }
     return state;
+}
+
+// https://flatpak.github.io/xdg-desktop-portal/docs/documents-and-fuse.html
+std::string readablePath(const std::string& path)
+{
+    char data[PATH_MAX];
+    const ssize_t size = getxattr(path.c_str(), "user.document-portal.host-path", data, sizeof(data));
+    if (size <= 0)
+        return path;
+    const std::string original(data, strnlen(data, static_cast<size_t>(size))); // may be null-terminated
+    return access(original.c_str(), R_OK) == 0 ? original : path;
 }
 
 } // namespace sfizz2

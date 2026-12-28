@@ -7,6 +7,7 @@
 
 #pragma once
 #include "Desktop.h"
+#include <string>
 
 namespace sfizz2 {
 
@@ -35,5 +36,14 @@ private:
     std::unique_ptr<Impl> impl_;
     std::string path_;
 };
+
+/**
+ * @brief Path at which to open a file chosen in the dialog
+ *
+ * If a Flatpak can't write to the file, the portal gives another path to it, in a
+ * folder with nothing else, so without the samples of the instrument. This is the
+ * original path if it can be read, or the same path otherwise.
+ */
+std::string readablePath(const std::string& path);
 
 } // namespace sfizz2
