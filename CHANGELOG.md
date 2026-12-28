@@ -73,7 +73,7 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 
 ### Changed
 
-- Updated the engine to 1.2.3 (see https://github.com/sfztools/sfizz/blob/develop/CHANGELOG.md)
+- Updated the engine to 1.2.3 (see https://github.com/sfztools/sfizz/blob/main/CHANGELOG.md)
 - Remove the sfizz engine version in the option panel.
 - The sfizz version in the about page (when clicking on the sfizz icon text)
   is now the plugin version rather than the engine version,

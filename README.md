@@ -97,6 +97,6 @@ Other than the sfizz library and its dependencies, the plugins and the applicati
 [Open Collective]:       https://opencollective.com/sfztools
 [build from source]:     BUILDING.md
 [Discord Badge Image]:   https://img.shields.io/discord/587748534321807416?label=discord&logo=discord
-[build actions]:         https://github.com/sfztools/sfizz-ui/actions/workflows/build.yml/badge.svg?branch=develop
+[build actions]:         https://github.com/sfztools/sfizz-ui/actions/workflows/build.yml/badge.svg?branch=main
 [build obs]:             https://build.opensuse.org/projects/home:sfztools:sfizz:develop/packages/sfizz/badge.svg
 [OBS]:                   https://software.opensuse.org/download.html?project=home%3Asfztools%3Asfizz&package=sfizz

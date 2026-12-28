@@ -51,7 +51,7 @@ endif()
 #
 # Always pin commits, not branches: the CI dependency cache is keyed on this
 # file, so a branch would silently stay at whatever commit was cached first.
-# To update, replace the hash with a newer commit of the develop branch.
+# To update, replace the hash with a newer commit of the main branch.
 # ---------------------------------------------------------------------------
 set(_enable_lto "${ENABLE_LTO}")
 CPMAddPackage(

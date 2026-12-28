@@ -2,8 +2,7 @@ name: Build UIs
 on:
   push:
     branches:
-      - 'develop'
-      - 'master'
+      - 'main'
     tags:
       - '[0-9]*'
   pull_request:
@@ -13,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       nightly:
-        description: Publish the nightly release (only from develop)
+        description: Publish the nightly release (only from main)
         type: boolean
         default: false
 
@@ -490,6 +489,12 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v7
+    - name: Check the tag
+      if: github.ref_type == 'tag'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: scripts/check-release-tag.sh "$GITHUB_REF_NAME" "${{ github.event.repository.default_branch }}"
     - name: Install dependencies # which Visage looks for when it is downloaded
       run: |
         packages=(
@@ -582,7 +587,7 @@ jobs:
 
   # A tag with a dash, such as 2.0.0-rc1, is for a version before the release
   deploy:
-    if: github.ref_type == 'tag' || (inputs.nightly && github.ref_name == 'develop')
+    if: github.ref_type == 'tag' || (inputs.nightly && github.ref_name == 'main')
     runs-on: ubuntu-26.04
     needs:
       - build_for_linux
