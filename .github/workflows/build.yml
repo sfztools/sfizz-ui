@@ -23,6 +23,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
+# The jobs which need more ask for it
+permissions:
+  contents: read
+
 env:
   build_type: Release
   # In the names of the packages
@@ -212,21 +216,46 @@ jobs:
   check_linux_portable:
     name: Linux portable on Ubuntu 22.04 (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04
     needs: build_for_linux_portable
     strategy:
       matrix:
         include:
         - arch: x86_64
-          runner: ubuntu-22.04
+          runner: ubuntu-26.04
           package: Linux package
         - arch: arm64
-          runner: ubuntu-22.04-arm
+          runner: ubuntu-26.04-arm
           package: Linux arm64 package
+    defaults:
+      run:
+        shell: bash
     steps:
     - name: Checkout
       uses: actions/checkout@v7
-    - name: Install a display and a Vulkan driver
-      run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+    - name: Install a display, a Vulkan driver and the libraries of a desktop
+      run: |
+        packages=(
+          ca-certificates
+          curl
+          fonts-dejavu-core
+          libasound2
+          libcurl4
+          libfontconfig1
+          libfreetype6
+          libx11-6
+          libxcb-present0
+          libxcb1
+          libxcursor1
+          libxinerama1
+          libxrandr2
+          mesa-vulkan-drivers
+          python3
+          unzip
+          xauth
+          xvfb
+        )
+        apt-get update && apt-get install -y ${packages[@]}
     - name: Download the package
       uses: actions/download-artifact@v8
       with:
@@ -248,13 +277,17 @@ jobs:
       uses: actions/cache@v6
       with:
         path: pluginval/pluginval
-        key: pluginval-${{ matrix.runner }}-${{ env.pluginval_version }}
+        key: pluginval-ubuntu-22.04-${{ matrix.arch }}-${{ env.pluginval_version }}
     - name: Build pluginval # its releases for Linux are only for x86_64
       if: matrix.arch == 'arm64' && steps.pluginval.outputs.cache-hit != 'true'
       run: |
         packages=(
+          build-essential
+          cmake
+          git
           ladspa-sdk
           libasound2-dev
+          libfontconfig1-dev
           libfreetype6-dev
           libx11-dev
           libxcomposite-dev
@@ -262,8 +295,9 @@ jobs:
           libxinerama-dev
           libxrandr-dev
           ninja-build
+          pkg-config
         )
-        sudo apt-get install -y ${packages[@]}
+        apt-get install -y ${packages[@]}
         git clone --depth 1 -b ${{ env.pluginval_version }} --recurse-submodules --shallow-submodules \
           ${{ env.pluginval_source }} pluginval-source
         cmake -S pluginval-source -B pluginval-build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -385,9 +419,7 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
     - name: Setup MSVC developer prompt
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: amd64
+      run: scripts/setup-msvc.ps1
     - name: Ensure Ninja is installed
       run: |
         if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
@@ -563,10 +595,6 @@ jobs:
     runs-on: windows-2025
     needs: archive_source_code
     steps:
-    - name: Setup MSVC developer prompt
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: amd64
     - name: Download the archive
       uses: actions/download-artifact@v8
       with:
@@ -574,6 +602,8 @@ jobs:
     - name: Extract the archive
       shell: bash
       run: mkdir source && tar -C source --strip-components=1 -xzf sfizz-*-source.tar.gz
+    - name: Setup MSVC developer prompt
+      run: source/scripts/setup-msvc.ps1
     - name: Configure CMake
       working-directory: source
       env:
@@ -609,7 +639,7 @@ jobs:
 
       - name: Release
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:

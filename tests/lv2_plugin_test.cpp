@@ -951,28 +951,34 @@ int test_legacy_levels_keep_session(const Library& lib, const TempDir& dir)
 
 int test_freewheeling(const Library& lib, const TempDir& dir)
 {
-    // An export waits while the worker loads an instrument, instead of being silent
-    std::string heavy;
-    for (int i = 0; i < 40000; ++i)
-        heavy += "<region> key=" + std::to_string(i % 128) + " lovel=" + std::to_string(1 + i % 127) + " hivel=" + std::to_string(1 + i % 127) + " sample=*saw\n";
-    heavy += "<region> key=60 sample=*sine\n";
-    const std::string sfz = dir.write("freewheeling.sfz", heavy);
+    // An export waits while the worker loads an instrument, instead of being silent.
+    // On a machine which loads it too fast for this test, try a larger one.
+    for (int num_regions = 40000; num_regions <= 640000; num_regions *= 2) {
+        std::string heavy;
+        for (int i = 0; i < num_regions; ++i)
+            heavy += "<region> key=" + std::to_string(i % 128) + " lovel=" + std::to_string(1 + i % 127) + " hivel=" + std::to_string(1 + i % 127) + " sample=*saw\n";
+        heavy += "<region> key=60 sample=*sine\n";
+        const std::string sfz = dir.write("freewheeling.sfz", heavy);
 
-    InstanceConfig config;
-    config.threaded_worker = true;
-    Instance host(config);
-    CHECK(host.init(lib));
-    host.control(PORT_FREEWHEELING) = 1.0f;
-    host.set_sfz(sfz);
-    host.run(128);
-    CHECK(host.worker.wait_busy());
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    CHECK(host.worker.busy()); // otherwise the load was too fast for this test
+        InstanceConfig config;
+        config.threaded_worker = true;
+        Instance host(config);
+        CHECK(host.init(lib));
+        host.control(PORT_FREEWHEELING) = 1.0f;
+        host.set_sfz(sfz);
+        host.run(128);
+        CHECK(host.worker.wait_busy());
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        if (!host.worker.busy())
+            continue;
 
-    host.note_on(0, 60);
-    host.run(128);
-    CHECK(host.rms(128) > 0.01);
-    CHECK(host.worker.wait_idle());
+        host.note_on(0, 60);
+        host.run(128);
+        CHECK(host.rms(128) > 0.01);
+        CHECK(host.worker.wait_idle());
+        return 0;
+    }
+    CHECK(!"The load was always too fast for this test");
     return 0;
 }
 
