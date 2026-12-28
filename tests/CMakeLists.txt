@@ -28,7 +28,7 @@ if(PLUGIN_VST3)
 endif()
 
 # After the sources of the SDK
-sfizz_ui_enable_warnings()
+sfizz_plugins_enable_warnings()
 
 if(PLUGIN_VST3)
     add_executable(vst3_sessions_test vst3_sessions_test.cpp)
@@ -61,7 +61,7 @@ if(PLUGIN_LV2 AND NOT WIN32)
         target_link_libraries(${_test} PRIVATE plugins::lv2 ${CMAKE_DL_LIBS} Threads::Threads)
         if(PLUGIN_LV2_MOD)
             target_compile_definitions(${_test} PRIVATE SFIZZ2_TEST_MOD)
-        elseif(SFIZZ_UI_BUILD_EDITOR) # as the plugin
+        elseif(SFIZZ_PLUGINS_BUILD_EDITOR) # as the plugin
             target_compile_definitions(${_test} PRIVATE SFIZZ2_LOCATE_FILES)
         endif()
         add_dependencies(${_test} sfizz2_lv2)
@@ -70,7 +70,7 @@ if(PLUGIN_LV2 AND NOT WIN32)
 endif()
 
 # --- Core --- #
-if(SFIZZ_UI_BUILD_CLAP OR PLUGIN_LV2)
+if(SFIZZ_PLUGINS_BUILD_CLAP OR PLUGIN_LV2)
     add_executable(load_problems_test load_problems_test.cpp)
     target_include_directories(load_problems_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
     target_link_libraries(load_problems_test PRIVATE sfizz2::core)
@@ -118,7 +118,7 @@ if(APPLE)
 endif()
 
 # --- CLAP --- #
-if(SFIZZ_UI_BUILD_CLAP)
+if(SFIZZ_PLUGINS_BUILD_CLAP)
     add_executable(clap_plugin_test clap_plugin_test.cpp)
     target_include_directories(clap_plugin_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
     target_link_libraries(clap_plugin_test PRIVATE sfizz2_clap_core sfizz2::desktop)
@@ -126,7 +126,7 @@ if(SFIZZ_UI_BUILD_CLAP)
 endif()
 
 # --- Standalone application --- #
-if(SFIZZ_UI_STANDALONE)
+if(SFIZZ_PLUGINS_STANDALONE)
     add_executable(standalone_test standalone_test.cpp)
     target_include_directories(standalone_test PRIVATE "${PROJECT_SOURCE_DIR}/plugins")
     target_link_libraries(standalone_test PRIVATE sfizz2_standalone_core sfizz2::desktop)

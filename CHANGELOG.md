@@ -52,6 +52,8 @@ sfizz 2 is a rewrite of the plugins, which opens the projects of the previous on
 - The LV2 plugin only gives the host the names of the keys and controllers which the
   instrument uses.
 - The Windows plugins don't need the runtime of Visual C++ to be installed.
+- The repository is now https://github.com/sfztools/sfizz-plugins instead of `sfizz-ui`.
+  The previous links still work. The names and the IDs of the plugins don't change.
 - Various CI and CMake improvements.
 - Updated VST3SDK to 3.8.0.
 - The name of the source archive ends with `-source`. It has the dependencies, to build
@@ -867,9 +869,9 @@ becoming a library to be used in other projects, plus a LV2 plugin.
 [1]: https://keepachangelog.com/en/1.0.0/
 [2]: https://semver.org/spec/v2.0.0.html
 
-[Unreleased]: https://github.com/sfztools/sfizz-ui/compare/1.2.3...HEAD
-[1.2.3]:  https://github.com/sfztools/sfizz-ui/compare/1.2.2...1.2.3
-[1.2.2]:  https://github.com/sfztools/sfizz-ui/commits/1.2.2/
+[Unreleased]: https://github.com/sfztools/sfizz-plugins/compare/1.2.3...HEAD
+[1.2.3]:  https://github.com/sfztools/sfizz-plugins/compare/1.2.2...1.2.3
+[1.2.2]:  https://github.com/sfztools/sfizz-plugins/commits/1.2.2/
 [1.2.1]:  https://github.com/sfztools/sfizz/compare/1.2.0...1.2.1
 [1.2.0]:  https://github.com/sfztools/sfizz/compare/1.1.1...1.2.0
 [1.1.1]:  https://github.com/sfztools/sfizz/compare/1.1.0...1.1.1

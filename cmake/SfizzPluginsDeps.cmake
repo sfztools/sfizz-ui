@@ -77,7 +77,7 @@ set(ENABLE_LTO "${_enable_lto}" CACHE BOOL "Enable Link Time Optimization in the
 
 # Download the sources of a package, and apply patches to them. It is a macro so
 # that the caller gets <NAME>_SOURCE_DIR.
-macro(sfizz_ui_add_patched_package NAME REPOSITORY VERSION)
+macro(sfizz_plugins_add_patched_package NAME REPOSITORY VERSION)
     if(NOT CPM_SOURCE_CACHE STREQUAL "${_bundle}/cpm-cache") # where they are already applied
         find_package(Git REQUIRED)
     endif()
@@ -104,14 +104,14 @@ macro(sfizz_ui_add_patched_package NAME REPOSITORY VERSION)
     )
 endmacro()
 
-# SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY downloads the dependencies of all the
+# SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY downloads the dependencies of all the
 # plugins. Otherwise, only download those of the enabled ones. It is not for the sfizz
 # library, which would download what its own tools need too, such as another miniaudio.
 
 # ---------------------------------------------------------------------------
 # LV2 headers (plugin specification)
 # ---------------------------------------------------------------------------
-if((PLUGIN_LV2 AND NOT SFIZZ_USE_SYSTEM_LV2) OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if((PLUGIN_LV2 AND NOT SFIZZ_USE_SYSTEM_LV2) OR SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME lv2
         GITHUB_REPOSITORY lv2/lv2
@@ -124,7 +124,7 @@ endif()
 # CLAP, and clap-wrapper which makes the VST3 and AU plugins from it.
 # They are configured in plugins/clap.
 # ---------------------------------------------------------------------------
-if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if(SFIZZ_PLUGINS_BUILD_CLAP OR SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME clap
         GITHUB_REPOSITORY free-audio/clap
@@ -145,7 +145,7 @@ if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-defaults.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-vst3-keyswitches.patch"
         "${PROJECT_SOURCE_DIR}/cmake/patches/clap-wrapper-au-vst3-sdk-state.patch")
-    sfizz_ui_add_patched_package(clap-wrapper free-audio/clap-wrapper
+    sfizz_plugins_add_patched_package(clap-wrapper free-audio/clap-wrapper
         c3a2531a5e66572b4246fc64271e2103d0de37bb # v0.18.0
         ${_wrapper_patches})
     # The version which clap-wrapper is meant for
@@ -156,7 +156,7 @@ if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         GIT_SUBMODULES base cmake pluginterfaces public.sdk
         DOWNLOAD_ONLY YES
     )
-    if(APPLE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+    if(APPLE OR SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY)
         CPMAddPackage(
             NAME AudioUnitSDK
             GITHUB_REPOSITORY apple/AudioUnitSDK
@@ -169,7 +169,7 @@ endif()
 # ---------------------------------------------------------------------------
 # Visage, which draws the UI
 # ---------------------------------------------------------------------------
-if(SFIZZ_UI_BUILD_EDITOR OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if(SFIZZ_PLUGINS_BUILD_EDITOR OR SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY)
     # Declared before Visage, which would fetch it from gitlab.freedesktop.org
     include(FetchContent)
     FetchContent_Declare(freetype
@@ -179,7 +179,7 @@ if(SFIZZ_UI_BUILD_EDITOR OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
     )
     # Patch: the window of the standalone application could stop on Linux, until the
     # mouse moved
-    sfizz_ui_add_patched_package(visage-source VitalAudio/visage
+    sfizz_plugins_add_patched_package(visage-source VitalAudio/visage
         c4b9f297693f1241c12312f4d3121c1c4b4017c5 # main, 2026-12-02
         "${PROJECT_SOURCE_DIR}/cmake/patches/visage-x11-event-loop.patch")
     CPMAddPackage(
@@ -198,7 +198,7 @@ endif()
 # Audio and MIDI devices of the standalone application. Both are only headers,
 # used in plugins/standalone.
 # ---------------------------------------------------------------------------
-if(SFIZZ_UI_STANDALONE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if(SFIZZ_PLUGINS_STANDALONE OR SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME miniaudio
         GITHUB_REPOSITORY mackron/miniaudio
@@ -206,7 +206,7 @@ if(SFIZZ_UI_STANDALONE OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
         DOWNLOAD_ONLY YES
     )
     # Patch: a build fix for recent versions of Visual Studio
-    sfizz_ui_add_patched_package(libremidi celtera/libremidi
+    sfizz_plugins_add_patched_package(libremidi celtera/libremidi
         390707b5d18b590509e823386f03fa712ef6ac1b # v5.4.3
         "${PROJECT_SOURCE_DIR}/cmake/patches/libremidi-msvc-noexcept.patch")
 endif()
@@ -214,7 +214,7 @@ endif()
 # ---------------------------------------------------------------------------
 # PureData headers (m_pd.h)
 # ---------------------------------------------------------------------------
-if(PLUGIN_PUREDATA OR SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
+if(PLUGIN_PUREDATA OR SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME pure-data
         GITHUB_REPOSITORY pure-data/pure-data
@@ -229,30 +229,30 @@ endif()
 
 # LV2 headers
 if(PLUGIN_LV2)
-    add_library(sfizz_ui_lv2 INTERFACE)
-    add_library(plugins::lv2 ALIAS sfizz_ui_lv2)
+    add_library(sfizz_plugins_lv2 INTERFACE)
+    add_library(plugins::lv2 ALIAS sfizz_plugins_lv2)
     if(SFIZZ_USE_SYSTEM_LV2)
         find_path(LV2_INCLUDE_DIR "lv2.h" PATH_SUFFIXES "lv2")
         if(NOT LV2_INCLUDE_DIR)
             message(FATAL_ERROR "Cannot find lv2 include directory")
         endif()
         message(STATUS "Found system lv2: ${LV2_INCLUDE_DIR}")
-        target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${LV2_INCLUDE_DIR}")
+        target_include_directories(sfizz_plugins_lv2 SYSTEM INTERFACE "${LV2_INCLUDE_DIR}")
     else()
-        target_include_directories(sfizz_ui_lv2 SYSTEM INTERFACE "${lv2_SOURCE_DIR}/include")
+        target_include_directories(sfizz_plugins_lv2 SYSTEM INTERFACE "${lv2_SOURCE_DIR}/include")
     endif()
 endif()
 
 # PureData headers
 if(PLUGIN_PUREDATA)
-    add_library(sfizz_ui_pd INTERFACE)
-    add_library(plugins::pd ALIAS sfizz_ui_pd)
+    add_library(sfizz_plugins_pd INTERFACE)
+    add_library(plugins::pd ALIAS sfizz_plugins_pd)
     find_path(PD_INCLUDE_BASEDIR "m_pd.h" PATH_SUFFIXES "pd")
     if(PD_INCLUDE_BASEDIR)
         message(STATUS "Puredata headers: ${PD_INCLUDE_BASEDIR}")
-        target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${PD_INCLUDE_BASEDIR}")
+        target_include_directories(sfizz_plugins_pd SYSTEM INTERFACE "${PD_INCLUDE_BASEDIR}")
     else()
         message(STATUS "Puredata headers not found, using CPM source")
-        target_include_directories(sfizz_ui_pd SYSTEM INTERFACE "${pure-data_SOURCE_DIR}/src")
+        target_include_directories(sfizz_plugins_pd SYSTEM INTERFACE "${pure-data_SOURCE_DIR}/src")
     endif()
 endif()

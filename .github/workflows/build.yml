@@ -83,10 +83,10 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+        key: cpm-v3-Linux-${{ hashFiles('cmake/SfizzPluginsDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
-      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Checkout lv2lint
       uses: actions/checkout@v7
       with:
@@ -95,7 +95,7 @@ jobs:
         ref: '0.16.2'
     - name: Configure CMake
       run: |
-        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_UI_TESTS=ON
+        cmake --preset linux -DSFIZZ_USE_SYSTEM_DEPS=ON -DSFIZZ_PLUGINS_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset linux-release --parallel 2 --verbose
@@ -192,7 +192,7 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Linux-portable-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+        key: cpm-v3-Linux-portable-${{ hashFiles('cmake/SfizzPluginsDeps.cmake', 'cmake/patches/*') }}
     - name: Configure CMake
       run: cmake --preset linux
     - name: Build
@@ -331,16 +331,16 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+        key: cpm-v3-Darwin-${{ hashFiles('cmake/SfizzPluginsDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
-      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Install the Metal compiler # for the UI
       run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
     - name: Configure CMake
       # No system dependencies here: Homebrew libraries are single-architecture
       # and can't be linked into universal binaries.
-      run: cmake --preset macos-universal -DSFIZZ_UI_TESTS=ON
+      run: cmake --preset macos-universal -DSFIZZ_PLUGINS_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset macos-universal-release --parallel 2 --verbose
@@ -431,13 +431,13 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ${{ env.CPM_SOURCE_CACHE }}
-        key: cpm-v3-Windows-x64-${{ hashFiles('cmake/SfizzUiDeps.cmake', 'cmake/patches/*') }}
+        key: cpm-v3-Windows-x64-${{ hashFiles('cmake/SfizzPluginsDeps.cmake', 'cmake/patches/*') }}
     - name: Populate CPM cache on miss
       if: steps.cpm-cache.outputs.cache-hit != 'true'
-      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+      run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DSFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY=ON
     - name: Configure CMake
       run: |
-        cmake --preset windows-x64 -DSFIZZ_UI_TESTS=ON
+        cmake --preset windows-x64 -DSFIZZ_PLUGINS_TESTS=ON
     - name: Build
       run: |
         cmake --build --preset windows-x64-release --parallel 2 --verbose
@@ -590,7 +590,7 @@ jobs:
           exit 1
         fi
         cd source
-        cmake --preset linux -DPLUGIN_PUREDATA=ON -DSFIZZ_UI_TESTS=ON -DENABLE_LTO=OFF
+        cmake --preset linux -DPLUGIN_PUREDATA=ON -DSFIZZ_PLUGINS_TESTS=ON -DENABLE_LTO=OFF
         cmake --build --preset linux-release --parallel 4
         ctest --test-dir build/linux -C Release --output-on-failure
         END
@@ -614,7 +614,7 @@ jobs:
       working-directory: source
       env:
         GIT_ALLOW_PROTOCOL: none # all the dependencies are downloaded with git
-      run: cmake --preset windows-x64 -DSFIZZ_UI_TESTS=ON
+      run: cmake --preset windows-x64 -DSFIZZ_PLUGINS_TESTS=ON
 
   # A tag with a dash, such as 2.0.0-rc1, is for a version before the release
   deploy:

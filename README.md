@@ -1,6 +1,6 @@
 # sfizz
 
-[![build actions]](https://github.com/sfztools/sfizz-ui/actions)
+[![build actions]](https://github.com/sfztools/sfizz-plugins/actions)
 [![Discord Badge Image]](https://discord.gg/3ArE9Mw)
 
 CLAP, VST3, AU, LV2 and Pure Data plugins and a standalone application, using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
@@ -87,12 +87,12 @@ Other than the sfizz library and its dependencies, the plugins and the applicati
 [Pure Data]:             https://puredata.info/
 [our website]:           https://sfztools.github.io/sfizz/
 [our wiki]:              https://sfztools.github.io/sfizz-wiki/
-[releases]:              https://github.com/sfztools/sfizz-ui/releases/
-[nightly release]:       https://github.com/sfztools/sfizz-ui/releases/tag/nightly
+[releases]:              https://github.com/sfztools/sfizz-plugins/releases/
+[nightly release]:       https://github.com/sfztools/sfizz-plugins/releases/tag/nightly
 [Carla]:                 https://kx.studio/Applications:Carla
 [Ardour]:                https://ardour.org/
 [API]:                   https://sfztools.github.io/sfizz/api/
 [Open Collective]:       https://opencollective.com/sfztools
 [build from source]:     BUILDING.md
 [Discord Badge Image]:   https://img.shields.io/discord/587748534321807416?label=discord&logo=discord
-[build actions]:         https://github.com/sfztools/sfizz-ui/actions/workflows/build.yml/badge.svg?branch=main
+[build actions]:         https://github.com/sfztools/sfizz-plugins/actions/workflows/build.yml/badge.svg?branch=main

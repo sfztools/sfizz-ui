@@ -1,4 +1,4 @@
-sfizz_ui_enable_warnings()
+sfizz_plugins_enable_warnings()
 
 # The settings, and the folders of the instruments. The LV2 plugin uses this without
 # its UI, so it doesn't depend on the libraries of the desktop.

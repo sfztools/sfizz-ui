@@ -1,4 +1,4 @@
-sfizz_ui_enable_warnings()
+sfizz_plugins_enable_warnings()
 
 if(WIN32)
     set(PUREDATA_SUFFIX ".dll")
@@ -69,7 +69,7 @@ if(APPLE)
 elseif(WIN32)
     target_link_libraries(plugins_puredata PRIVATE pdex-implib)
 endif()
-sfizz_ui_set_link_options(plugins_puredata)
+sfizz_plugins_set_link_options(plugins_puredata)
 
 # Copy resources
 copy_puredata_resources(plugins_puredata
@@ -78,4 +78,4 @@ copy_puredata_resources(plugins_puredata
 
 # --- Installation
 
-sfizz_ui_install(puredata "${PUREDATA_BINARY_DIR}" "${PD_PLUGIN_INSTALL_DIR}")
+sfizz_plugins_install(puredata "${PUREDATA_BINARY_DIR}" "${PD_PLUGIN_INSTALL_DIR}")

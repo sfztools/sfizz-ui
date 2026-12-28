@@ -36,7 +36,7 @@ endif()
 
 # --- Application
 
-sfizz_ui_enable_warnings()
+sfizz_plugins_enable_warnings()
 
 # What the tests use too
 add_library(sfizz2_standalone_core STATIC EXCLUDE_FROM_ALL
@@ -95,16 +95,16 @@ else()
     find_package(X11 REQUIRED)
     target_link_libraries(sfizz2_standalone PRIVATE X11::X11)
 endif()
-sfizz_ui_set_link_options(sfizz2_standalone)
+sfizz_plugins_set_link_options(sfizz2_standalone)
 
 # --- Installation
 
 if(APPLE)
-    sfizz_ui_install(standalone "${PROJECT_BINARY_DIR}/sfizz.app" "${STANDALONE_INSTALL_DIR}")
+    sfizz_plugins_install(standalone "${PROJECT_BINARY_DIR}/sfizz.app" "${STANDALONE_INSTALL_DIR}")
 else()
-    sfizz_ui_install(standalone "${PROJECT_BINARY_DIR}/sfizz${CMAKE_EXECUTABLE_SUFFIX}" "${CMAKE_INSTALL_BINDIR}" PROGRAM)
+    sfizz_plugins_install(standalone "${PROJECT_BINARY_DIR}/sfizz${CMAKE_EXECUTABLE_SUFFIX}" "${CMAKE_INSTALL_BINDIR}" PROGRAM)
 endif()
 if(UNIX AND NOT APPLE)
-    sfizz_ui_install(standalone "${_resources}/sfizz.desktop" "${CMAKE_INSTALL_DATADIR}/applications" FILE)
-    sfizz_ui_install(standalone "${_resources}/sfizz.png" "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" FILE)
+    sfizz_plugins_install(standalone "${_resources}/sfizz.desktop" "${CMAKE_INSTALL_DATADIR}/applications" FILE)
+    sfizz_plugins_install(standalone "${_resources}/sfizz.png" "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" FILE)
 endif()

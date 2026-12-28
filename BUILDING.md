@@ -1,6 +1,6 @@
-# Building sfizz-ui
+# Building sfizz-plugins
 
-This document describes how to build the sfizz UI plugins (CLAP, VST3, AU, LV2, PureData) and the standalone application.
+This document describes how to build the sfizz plugins (CLAP, VST3, AU, LV2, PureData) and the standalone application.
 
 ---
 
@@ -95,11 +95,11 @@ cmake --build --preset windows-x64-release --parallel
 | `PLUGIN_LV2_MOD` | `OFF` | Build the LV2 plugin for MOD devices: only the stereo plugin, without its UI and the parameters of the controllers |
 | `PLUGIN_PUREDATA` | `OFF` | Build PureData external |
 | `PLUGIN_VST3` | `ON` | Build VST3 plugin |
-| `SFIZZ_UI_STANDALONE` | `ON` | Build the standalone application (not with `PLUGIN_LV2_MOD`) |
+| `SFIZZ_PLUGINS_STANDALONE` | `ON` | Build the standalone application (not with `PLUGIN_LV2_MOD`) |
 | `SFIZZ_USE_SYSTEM_LV2` | `OFF` | Use system-installed LV2 headers instead of CPM |
 | `SFIZZ_USE_SYSTEM_DEPS` | `OFF` | Prefer system packages for CPM dependencies |
-| `SFIZZ_UI_TESTS` | `OFF` | Build the tests, see [tests/README.md](tests/README.md) |
-| `SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY` | `OFF` | Only download the dependencies of all the plugins, to fill `CPM_SOURCE_CACHE` |
+| `SFIZZ_PLUGINS_TESTS` | `OFF` | Build the tests, see [tests/README.md](tests/README.md) |
+| `SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY` | `OFF` | Only download the dependencies of all the plugins, to fill `CPM_SOURCE_CACHE` |
 | `ENABLE_LTO` | `ON` | Enable Link Time Optimization for Release builds |
 
 ---

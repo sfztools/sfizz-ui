@@ -11,7 +11,7 @@ project(sfizz
     LANGUAGES    CXX C
     VERSION      2.0.0
 )
-set(PROJECT_REPOSITORY "https://github.com/sfztools/sfizz-ui")
+set(PROJECT_REPOSITORY "https://github.com/sfztools/sfizz-plugins")
 set(PROJECT_AUTHOR     "SFZTools")
 set(PROJECT_EMAIL      "paul@ferrand.cc")
 
@@ -33,11 +33,11 @@ option(PLUGIN_LV2_UI         "Enable the user interface of the LV2 plug-in" ON)
 option(PLUGIN_LV2_MOD        "Build the LV2 plug-in for MOD devices, without its user interface" OFF)
 option(PLUGIN_PUREDATA       "Enable the Pure Data external build" OFF)
 option(PLUGIN_VST3           "Enable the VST3 plug-in build" ON)
-cmake_dependent_option(SFIZZ_UI_STANDALONE "Enable the standalone application build" ON "NOT PLUGIN_LV2_MOD" OFF)
+cmake_dependent_option(SFIZZ_PLUGINS_STANDALONE "Enable the standalone application build" ON "NOT PLUGIN_LV2_MOD" OFF)
 option(SFIZZ_USE_SYSTEM_LV2  "Use LV2 headers preinstalled on system" OFF)
 option(SFIZZ_USE_SYSTEM_DEPS "Prefer system packages for CPM dependencies" OFF)
-option(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY "Only download dependencies into CPM cache, skip build configuration" OFF)
-option(SFIZZ_UI_TESTS        "Build the tests" OFF)
+option(SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY "Only download dependencies into CPM cache, skip build configuration" OFF)
+option(SFIZZ_PLUGINS_TESTS   "Build the tests" OFF)
 option(ENABLE_LTO            "Enable Link Time Optimization in the Release builds" ON)
 
 if(PLUGIN_VST3 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc).*")
@@ -48,35 +48,35 @@ endif()
 # What the options need. Everything else tests these, rather than the options.
 # The VST3 and AU plug-ins are wrappers around the CLAP one, and the standalone
 # application is a host for it
-set(SFIZZ_UI_BUILD_CLAP OFF)
-set(SFIZZ_UI_BUILD_LV2_UI OFF)
-set(SFIZZ_UI_BUILD_EDITOR OFF) # and so Visage
-if(PLUGIN_CLAP OR PLUGIN_VST3 OR PLUGIN_AU OR SFIZZ_UI_STANDALONE)
-    set(SFIZZ_UI_BUILD_CLAP ON)
+set(SFIZZ_PLUGINS_BUILD_CLAP OFF)
+set(SFIZZ_PLUGINS_BUILD_LV2_UI OFF)
+set(SFIZZ_PLUGINS_BUILD_EDITOR OFF) # and so Visage
+if(PLUGIN_CLAP OR PLUGIN_VST3 OR PLUGIN_AU OR SFIZZ_PLUGINS_STANDALONE)
+    set(SFIZZ_PLUGINS_BUILD_CLAP ON)
     if(CMAKE_VERSION VERSION_LESS 3.27)
         message(FATAL_ERROR "The CLAP, VST3 and AU plug-ins and the standalone application need CMake 3.27, because of clap-wrapper")
     endif()
 endif()
 if(PLUGIN_LV2 AND PLUGIN_LV2_UI AND NOT PLUGIN_LV2_MOD)
-    set(SFIZZ_UI_BUILD_LV2_UI ON)
+    set(SFIZZ_PLUGINS_BUILD_LV2_UI ON)
 endif()
-if(SFIZZ_UI_BUILD_CLAP OR SFIZZ_UI_BUILD_LV2_UI)
-    set(SFIZZ_UI_BUILD_EDITOR ON)
+if(SFIZZ_PLUGINS_BUILD_CLAP OR SFIZZ_PLUGINS_BUILD_LV2_UI)
+    set(SFIZZ_PLUGINS_BUILD_EDITOR ON)
 endif()
 
 # --- Build
 
-include(SfizzUiConfig)
-include(SfizzUiDeps)
-if(SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY)
-    message(STATUS "Dependencies downloaded; stopping because SFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY is ON")
+include(SfizzPluginsConfig)
+include(SfizzPluginsDeps)
+if(SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY)
+    message(STATUS "Dependencies downloaded; stopping because SFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY is ON")
     return()
 endif()
-include(SfizzUiInstall)
+include(SfizzPluginsInstall)
 
 add_subdirectory(plugins)
 
-if(SFIZZ_UI_TESTS)
+if(SFIZZ_PLUGINS_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
@@ -88,5 +88,5 @@ if(WIN32)
 endif()
 
 # At the end, when all the plugins are known
-sfizz_ui_add_uninstall_target()
-sfizz_ui_show_build_info()
+sfizz_plugins_add_uninstall_target()
+sfizz_plugins_show_build_info()
