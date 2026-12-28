@@ -48,12 +48,12 @@ If you want to add things we encourage you to ask around through an issue, on [D
 
 ### Handling the repository and its dependencies
 
-Sfizz-ui uses [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) to manage external dependencies.
+Sfizz-plugins uses [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) to manage external dependencies.
 No Git submodules are required — a plain clone is sufficient:
 
 ```bash
-git clone https://github.com/sfztools/sfizz-ui.git
-cd sfizz-ui
+git clone https://github.com/sfztools/sfizz-plugins.git
+cd sfizz-plugins
 ```
 
 Dependencies (the sfizz library, Visage, clap-wrapper, and others) are downloaded automatically
@@ -83,10 +83,10 @@ To start contributing, we encourage you to fork this repository on your personal
 In the clone of your fork, and add the `sfztools` repository as a remote as follows
 ```bash
 # Clone your own fork in a specific directory
-git clone https://github.com/MY_GITHUB_NAME/sfizz-ui.git sfizz-ui-fork
-cd sfizz-ui-fork
+git clone https://github.com/MY_GITHUB_NAME/sfizz-plugins.git sfizz-plugins-fork
+cd sfizz-plugins-fork
 # Add the upstream sfztools remote
-git remote add upstream https://github.com/sfztools/sfizz-ui.git
+git remote add upstream https://github.com/sfztools/sfizz-plugins.git
 ```
 Once done, the contribution process is as follows:
 
@@ -123,7 +123,7 @@ Each folder of `plugins/` has its `CMakeLists.txt`, with the list of its files:
 - `lv2`: the LV2 plugin and the window of its UI. The plugin and `core` stay compatible with C++17.
 - `puredata`: the Pure Data external
 
-The dependencies are in `cmake/SfizzUiDeps.cmake`.
+The dependencies are in `cmake/SfizzPluginsDeps.cmake`.
 
 ### Coding style and guidelines
 
@@ -152,7 +152,7 @@ All these rules are subject to change upon discussion and integration.
 
 ### Testing your changes
 
-To build the tests, configure with the `-DSFIZZ_UI_TESTS=ON` option, and run them with `ctest` in the build directory.
+To build the tests, configure with the `-DSFIZZ_PLUGINS_TESTS=ON` option, and run them with `ctest` in the build directory.
 [tests/README.md](tests/README.md) describes them.
 If you write anything testable, we encourage you to write the tests.
 

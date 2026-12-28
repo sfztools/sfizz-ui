@@ -29,7 +29,7 @@ set(VST3_PLUGIN_INSTALL_DIR "${_vst3}" CACHE STRING "Install destination of the 
 #   PATH         What to install
 #   DESTINATION  The folder where it goes
 # At the end, PROGRAM or FILE unless it is a folder
-function(sfizz_ui_install COMPONENT PATH DESTINATION)
+function(sfizz_plugins_install COMPONENT PATH DESTINATION)
     if(MSVC)
         return()
     endif()
@@ -42,11 +42,11 @@ function(sfizz_ui_install COMPONENT PATH DESTINATION)
     endif()
     get_filename_component(_name "${PATH}" NAME)
     get_filename_component(_installed "${DESTINATION}/${_name}" ABSOLUTE BASE_DIR "${CMAKE_INSTALL_PREFIX}")
-    set_property(GLOBAL APPEND PROPERTY SFIZZ_UI_INSTALLED "${_installed}")
+    set_property(GLOBAL APPEND PROPERTY SFIZZ_PLUGINS_INSTALLED "${_installed}")
 endfunction()
 
-function(sfizz_ui_add_uninstall_target)
-    get_property(_installed GLOBAL PROPERTY SFIZZ_UI_INSTALLED)
+function(sfizz_plugins_add_uninstall_target)
+    get_property(_installed GLOBAL PROPERTY SFIZZ_PLUGINS_INSTALLED)
     if(NOT _installed OR TARGET uninstall)
         return()
     endif()

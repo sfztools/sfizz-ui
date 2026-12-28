@@ -42,7 +42,7 @@ endif()
 
 # Enable the warnings for the given targets, or without any, for the ones which the current
 # directory adds after the call. The dependencies don't get them, since we don't fix theirs.
-function(sfizz_ui_enable_warnings)
+function(sfizz_plugins_enable_warnings)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         return()
     endif()
@@ -95,18 +95,18 @@ endif()
 
 # --- Properties of the plugins
 
-set(SFIZZ_UI_LTO OFF)
+set(SFIZZ_PLUGINS_LTO OFF)
 if(ENABLE_LTO AND NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "armv7l")
-    check_ipo_supported(RESULT SFIZZ_UI_LTO OUTPUT _output)
-    if(NOT SFIZZ_UI_LTO)
+    check_ipo_supported(RESULT SFIZZ_PLUGINS_LTO OUTPUT _output)
+    if(NOT SFIZZ_PLUGINS_LTO)
         message(WARNING "LTO is not available: ${_output}")
     endif()
 endif()
 
 # How a plugin or a program is linked. The optional argument is the version
 # script with the symbols which it exports on Linux.
-function(sfizz_ui_set_link_options TARGET)
-    if(SFIZZ_UI_LTO)
+function(sfizz_plugins_set_link_options TARGET)
+    if(SFIZZ_PLUGINS_LTO)
         set_target_properties("${TARGET}" PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
     endif()
     if(MINGW)
@@ -122,23 +122,23 @@ function(sfizz_ui_set_link_options TARGET)
     endif()
 endfunction()
 
-function(sfizz_ui_show_build_info)
+function(sfizz_plugins_show_build_info)
     if(PROJECT_IS_TOP_LEVEL)
         message(STATUS "
 Project name:                  ${PROJECT_NAME}
 C++ standard version:          ${CMAKE_CXX_STANDARD} (17 for the LV2 plugin)
 Build type:                    ${CMAKE_BUILD_TYPE}${CMAKE_CONFIGURATION_TYPES}
 Build processor:               ${PROJECT_SYSTEM_PROCESSOR}
-Build using LTO:               ${SFIZZ_UI_LTO} (only in Release)
+Build using LTO:               ${SFIZZ_PLUGINS_LTO} (only in Release)
 
 Build AU plug-in:              ${PLUGIN_AU}
 Build CLAP plug-in:            ${PLUGIN_CLAP}
 Build LV2 plug-in:             ${PLUGIN_LV2} (for MOD devices: ${PLUGIN_LV2_MOD})
-Build LV2 user interface:      ${SFIZZ_UI_BUILD_LV2_UI}
+Build LV2 user interface:      ${SFIZZ_PLUGINS_BUILD_LV2_UI}
 Build Pure Data plug-in:       ${PLUGIN_PUREDATA}
 Build VST3 plug-in:            ${PLUGIN_VST3}
-Build standalone application:  ${SFIZZ_UI_STANDALONE}
-Build the tests:               ${SFIZZ_UI_TESTS}
+Build standalone application:  ${SFIZZ_PLUGINS_STANDALONE}
+Build the tests:               ${SFIZZ_PLUGINS_TESTS}
 
 Use system lv2:                ${SFIZZ_USE_SYSTEM_LV2}
 Use system dependencies:       ${SFIZZ_USE_SYSTEM_DEPS}

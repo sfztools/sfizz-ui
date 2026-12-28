@@ -1,4 +1,4 @@
-# Agent Guidelines for `sfizz-ui`
+# Agent Guidelines for `sfizz-plugins`
 
 Read [`plugins/README.md`](plugins/README.md) before changing the plugins: it has the
 structure and the rules on threads, compatibility and C++ versions. Read
@@ -21,4 +21,4 @@ Otherwise:
   of clap-wrapper in `cmake/patches`.
 - Fix the engine in the [sfizz](https://github.com/sfztools/sfizz) repository, not
   around it here.
-- Run `ctest` with `-DSFIZZ_UI_TESTS=ON`, and add a test for each bug fixed.
+- Run `ctest` with `-DSFIZZ_PLUGINS_TESTS=ON`, and add a test for each bug fixed.

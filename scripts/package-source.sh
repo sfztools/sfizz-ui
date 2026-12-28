@@ -1,6 +1,6 @@
 #!/bin/bash
 # Make the archive of the source code, with the dependencies in "external", so that
-# it builds without a network. cmake/SfizzUiDeps.cmake finds them there.
+# it builds without a network. cmake/SfizzPluginsDeps.cmake finds them there.
 #
 # It has the last commit, without the changes which are not committed. This needs
 # Linux, with the packages which BUILDING.md lists.
@@ -24,7 +24,7 @@ git -C "$source_dir" archive --prefix="$name/" HEAD | tar -C "$work_dir" -xf -
 
 # In a cache of its own, since the one of the user may have other versions
 cmake -S "$folder" -B "$work_dir/build" \
-  -DCPM_SOURCE_CACHE="$external/cpm-cache" -DSFIZZ_UI_DOWNLOAD_DEPENDENCIES_ONLY=ON
+  -DCPM_SOURCE_CACHE="$external/cpm-cache" -DSFIZZ_PLUGINS_DOWNLOAD_DEPENDENCIES_ONLY=ON
 
 # Those that Visage downloads, which don't go through CPM
 mkdir "$external/fetchcontent"

@@ -48,7 +48,7 @@ target_compile_definitions(sfizz2_clap_core PRIVATE
     "SFIZZ2_EMAIL=\"${PROJECT_EMAIL}\""
 )
 # Only this target, since clap-wrapper adds its own and the VST3 SDK to this directory
-sfizz_ui_enable_warnings(sfizz2_clap_core)
+sfizz_plugins_enable_warnings(sfizz2_clap_core)
 
 # The CLAP is always there, because clap-wrapper gets the description of the AU from it
 set(SFIZZ2_CLAP_FORMATS clap)
@@ -100,26 +100,26 @@ foreach(_format ${SFIZZ2_CLAP_FORMATS})
     if(_format STREQUAL "vst3")
         set(_dir "${_vst3_dir}")
     endif()
-    sfizz_ui_enable_warnings(${_target})
+    sfizz_plugins_enable_warnings(${_target})
     set_target_properties(${_target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${_dir}")
     # No generator expression, because clap-wrapper runs commands in this directory
     foreach(_config Debug Release ${CMAKE_BUILD_TYPE} ${CMAKE_CONFIGURATION_TYPES})
         string(TOUPPER "${_config}" _config)
         set_property(TARGET ${_target} PROPERTY LIBRARY_OUTPUT_DIRECTORY_${_config} "${_dir}")
     endforeach()
-    sfizz_ui_set_link_options(${_target} "${CMAKE_CURRENT_SOURCE_DIR}/plugin.version")
+    sfizz_plugins_set_link_options(${_target} "${CMAKE_CURRENT_SOURCE_DIR}/plugin.version")
 endforeach()
 
 # --- Installation
 
 if(PLUGIN_CLAP AND APPLE)
-    sfizz_ui_install(clap "${SFIZZ2_CLAP_DIR}/sfizz.clap" "${CLAP_PLUGIN_INSTALL_DIR}")
+    sfizz_plugins_install(clap "${SFIZZ2_CLAP_DIR}/sfizz.clap" "${CLAP_PLUGIN_INSTALL_DIR}")
 elseif(PLUGIN_CLAP)
-    sfizz_ui_install(clap "${SFIZZ2_CLAP_DIR}/sfizz.clap" "${CLAP_PLUGIN_INSTALL_DIR}" PROGRAM)
+    sfizz_plugins_install(clap "${SFIZZ2_CLAP_DIR}/sfizz.clap" "${CLAP_PLUGIN_INSTALL_DIR}" PROGRAM)
 endif()
 if(PLUGIN_VST3)
-    sfizz_ui_install(vst "${SFIZZ2_CLAP_DIR}/sfizz.vst3" "${VST3_PLUGIN_INSTALL_DIR}")
+    sfizz_plugins_install(vst "${SFIZZ2_CLAP_DIR}/sfizz.vst3" "${VST3_PLUGIN_INSTALL_DIR}")
 endif()
 if(PLUGIN_AU)
-    sfizz_ui_install(au "${SFIZZ2_CLAP_DIR}/sfizz.component" "${AU_PLUGIN_INSTALL_DIR}")
+    sfizz_plugins_install(au "${SFIZZ2_CLAP_DIR}/sfizz.component" "${AU_PLUGIN_INSTALL_DIR}")
 endif()

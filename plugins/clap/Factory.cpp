@@ -22,7 +22,7 @@ namespace {
     clap_plugin_descriptor describe(const char* id, const char* name, const char* description)
     {
         return { CLAP_VERSION, id, name, kVendor, "https://sfztools.github.io/sfizz/", "https://sfztools.github.io/sfizz/",
-            "https://github.com/sfztools/sfizz-ui/issues", PluginVersion, description, kFeatures };
+            "https://github.com/sfztools/sfizz-plugins/issues", PluginVersion, description, kFeatures };
     }
 
     struct PluginType {

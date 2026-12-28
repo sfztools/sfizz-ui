@@ -1,4 +1,4 @@
-sfizz_ui_enable_warnings()
+sfizz_plugins_enable_warnings()
 
 # A plugin with the static libsndfile is under its license
 set(LV2_PLUGIN_SPDX_LICENSE_ID "BSD-2-Clause")
@@ -39,7 +39,7 @@ add_library(sfizz2_lv2 MODULE
 )
 target_include_directories(sfizz2_lv2 PRIVATE external/ardour external/mod)
 target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::core plugins::lv2)
-if(SFIZZ_UI_BUILD_EDITOR AND NOT PLUGIN_LV2_MOD)
+if(SFIZZ_PLUGINS_BUILD_EDITOR AND NOT PLUGIN_LV2_MOD)
     # Look for the missing files of the sessions. The library is compiled in C++20, so it
     # is only there with a UI. The plugin itself stays in C++17.
     target_link_libraries(sfizz2_lv2 PRIVATE sfizz2::files)
@@ -51,11 +51,11 @@ set_target_properties(sfizz2_lv2 PROPERTIES
     OUTPUT_NAME "sfizz"
     LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
 )
-sfizz_ui_set_link_options(sfizz2_lv2 "${CMAKE_CURRENT_SOURCE_DIR}/lv2.version")
+sfizz_plugins_set_link_options(sfizz2_lv2 "${CMAKE_CURRENT_SOURCE_DIR}/lv2.version")
 
 # --- UI
 
-if(SFIZZ_UI_BUILD_LV2_UI)
+if(SFIZZ_PLUGINS_BUILD_LV2_UI)
     add_library(sfizz2_lv2_ui MODULE Lv2Ui.cpp Lv2Ids.h Ports.h)
     target_link_libraries(sfizz2_lv2_ui PRIVATE sfizz2::ui plugins::lv2)
     set_target_properties(sfizz2_lv2_ui PROPERTIES
@@ -63,13 +63,13 @@ if(SFIZZ_UI_BUILD_LV2_UI)
         OUTPUT_NAME "sfizz_ui"
         LIBRARY_OUTPUT_DIRECTORY "${SFIZZ2_BUNDLE_DIR}/Contents/Binary/$<0:>"
     )
-    sfizz_ui_set_link_options(sfizz2_lv2_ui "${CMAKE_CURRENT_SOURCE_DIR}/lv2ui.version")
+    sfizz_plugins_set_link_options(sfizz2_lv2_ui "${CMAKE_CURRENT_SOURCE_DIR}/lv2ui.version")
 endif()
 
 # --- Turtle files
 
 set(UI_LINK "")
-if(SFIZZ_UI_BUILD_LV2_UI)
+if(SFIZZ_PLUGINS_BUILD_LV2_UI)
     set(UI_LINK "ui:ui <${SFIZZ2_URI}#ui> ;")
 endif()
 
@@ -222,7 +222,7 @@ else()
     add_to_manifest("${SFIZZ1_URI}" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}")
     add_to_manifest("${SFIZZ1_URI}-multi" "<sfizz-1.ttl>, <sfizz-1-controllers.ttl>" "${SFIZZ2_URI}-multi")
 endif()
-if(SFIZZ_UI_BUILD_LV2_UI)
+if(SFIZZ_PLUGINS_BUILD_LV2_UI)
     if(WIN32)
         set(_ui_type WindowsUI)
     elseif(APPLE)
@@ -260,4 +260,4 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.md.in" "${SFIZZ2_BUNDLE_DIR}
 
 # --- Installation
 
-sfizz_ui_install(lv2 "${SFIZZ2_BUNDLE_DIR}" "${LV2_PLUGIN_INSTALL_DIR}")
+sfizz_plugins_install(lv2 "${SFIZZ2_BUNDLE_DIR}" "${LV2_PLUGIN_INSTALL_DIR}")

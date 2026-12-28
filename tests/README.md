@@ -1,6 +1,6 @@
 # Tests
 
-Configure with `-DSFIZZ_UI_TESTS=ON`, build, then run for example:
+Configure with `-DSFIZZ_PLUGINS_TESTS=ON`, build, then run for example:
 
 ```bash
 ctest --test-dir build/linux -C Release --output-on-failure

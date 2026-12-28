@@ -210,7 +210,7 @@ namespace {
     private:
         static constexpr const char* kLinks[][2] = {
             { "sfztools.github.io/sfizz", "https://sfztools.github.io/sfizz/" },
-            { "github.com/sfztools/sfizz-ui", "https://github.com/sfztools/sfizz-ui" },
+            { "github.com/sfztools/sfizz-plugins", "https://github.com/sfztools/sfizz-plugins" },
         };
         static constexpr float kLinksTop = 148.0f;
 

@@ -1,4 +1,4 @@
-sfizz_ui_enable_warnings()
+sfizz_plugins_enable_warnings()
 
 set(SFIZZ2_UI_RESOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/IBMPlexSans-Regular.ttf"
