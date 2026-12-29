@@ -1,13 +1,19 @@
 # Author and contributors
 
-Contributors to `sfizz`, in chronologic order:
+Contributors to `sfizz-plugins`.
 
-- Paul Ferrand (2019-2020) (maintainer)
-- Andrea Zanellato (2019-2020) (devops, documentation and distribution)
-- Alexander Mitchell (2020)
-- Michael Willis (2020)
-- Jean-Pierre Cimalando (2020)
-- Tobiasz "unfa" Karoń (2020)
-- Kinwie (2020)
-- Atsushi Eno (2020)
-- Dominique Würtz (2021)
+- Paul Ferrand (maintainer)
+- Andrea Zanellato (devops, documentation and distribution)
+- Jean-Pierre Cimalando
+- Olivier Humbert
+- Tobiasz "unfa" Karoń (graphics)
+- Kinwie
+- Atsushi Eno
+- Alexander Mitchell
+- Pete Savage
+- Michael Willis
+- Jesse Chappell (essej)
+- rncbc
+- oletizi
+
+The contributors to the library are in the [`AUTHORS.md` of `sfizz`](https://github.com/sfztools/sfizz/blob/main/AUTHORS.md).
