@@ -1,6 +1,6 @@
 # Author and contributors
 
-Contributors to `sfizz-plugins`. After the first three, they are in the order of their first contribution, which includes the time when the plugins were in the `sfizz` repository:
+Contributors to `sfizz-plugins`.
 
 - Paul Ferrand (maintainer)
 - Andrea Zanellato (devops, documentation and distribution)
