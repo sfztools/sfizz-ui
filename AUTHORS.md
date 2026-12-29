@@ -7,6 +7,7 @@ Contributors to `sfizz-plugins`. After the first three, they are in the order of
 - Jean-Pierre Cimalando
 - Olivier Humbert
 - Tobiasz "unfa" Karoń (graphics)
+- Kinwie
 - Atsushi Eno
 - Alexander Mitchell
 - Pete Savage
