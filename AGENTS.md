@@ -22,3 +22,5 @@ Otherwise:
 - Fix the engine in the [sfizz](https://github.com/sfztools/sfizz) repository, not
   around it here.
 - Run `ctest` with `-DSFIZZ_PLUGINS_TESTS=ON`, and add a test for each bug fixed.
+- Do not put links to agent sessions (such as `https://claude.ai/code/session_…` or a
+  `Claude-Session` trailer) in commit messages, pull requests or comments.
