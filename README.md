@@ -86,7 +86,7 @@ Other than the sfizz library and its dependencies, the plugins and the applicati
 [AudioUnitSDK]:          https://github.com/apple/AudioUnitSDK/
 [Pure Data]:             https://puredata.info/
 [our website]:           https://sfztools.github.io/sfizz/
-[developer notes]:       https://sfztools.github.io/sfizz-wiki/
+[developer notes]:       https://github.com/sfztools/sfizz/tree/main/docs
 [releases]:              https://github.com/sfztools/sfizz-plugins/releases/
 [nightly release]:       https://github.com/sfztools/sfizz-plugins/releases/tag/nightly
 [Carla]:                 https://kx.studio/Applications:Carla
