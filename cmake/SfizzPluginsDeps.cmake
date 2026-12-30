@@ -49,15 +49,15 @@ endif()
 # ---------------------------------------------------------------------------
 # sfizz library (core DSP engine)
 #
-# Always pin commits, not branches: the CI dependency cache is keyed on this
+# Always pin commits or releases, not branches: the CI dependency cache is keyed on this
 # file, so a branch would silently stay at whatever commit was cached first.
-# To update, replace the hash with a newer commit of the main branch.
+# To update, replace it with a newer commit of the main branch, or a newer release.
 # ---------------------------------------------------------------------------
 set(_enable_lto "${ENABLE_LTO}")
 CPMAddPackage(
     NAME sfizz
     GITHUB_REPOSITORY sfztools/sfizz
-    GIT_TAG 3bd6184ce966cec992eb03856e7135801eb1a61a # sfztools/sfizz#1525
+    GIT_TAG 2.0.0-rc1
     EXCLUDE_FROM_ALL YES
     SYSTEM YES
     OPTIONS
