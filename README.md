@@ -4,7 +4,7 @@
 [![Discord Badge Image]](https://discord.gg/3ArE9Mw)
 
 CLAP, VST3, AU, LV2 and Pure Data plugins and a standalone application, using the [sfizz](https://github.com/sfztools/sfizz/) library.<br/>
-Please check [our website] for more details, or [our wiki] for further information.
+Please check [our website] for more details, or the [developer notes] on filters, curves, effects and resampling.
 
 <img src="screenshot.png" width="775" alt="The sfizz plugin with an organ: its controls, key switches and keyboard">
 
@@ -86,7 +86,7 @@ Other than the sfizz library and its dependencies, the plugins and the applicati
 [AudioUnitSDK]:          https://github.com/apple/AudioUnitSDK/
 [Pure Data]:             https://puredata.info/
 [our website]:           https://sfztools.github.io/sfizz/
-[our wiki]:              https://sfztools.github.io/sfizz-wiki/
+[developer notes]:       https://github.com/sfztools/sfizz/tree/main/docs
 [releases]:              https://github.com/sfztools/sfizz-plugins/releases/
 [nightly release]:       https://github.com/sfztools/sfizz-plugins/releases/tag/nightly
 [Carla]:                 https://kx.studio/Applications:Carla
