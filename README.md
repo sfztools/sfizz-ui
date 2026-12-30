@@ -26,7 +26,7 @@ Privacy & Security. On Windows, SmartScreen may warn about it.
 The [nightly release] has the same for the development version.
 On any operating system, you might prefer to [build from source]!
 
-To play SFZ files in your own program, use the [sfizz library](https://github.com/sfztools/sfizz/) and its [API] for C and C++.
+To play SFZ files in your own program, use the [sfizz library](https://github.com/sfztools/sfizz/) and its C [API].
 
 ## Contributing to sfizz
 
